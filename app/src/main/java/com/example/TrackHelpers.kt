@@ -213,7 +213,7 @@ fun LiveTrackRecordingHUD(
 
     // Theme Colors
     val cardBgColor = if (isOutdoorMode) Color.White else Color(0xFF141A1B)
-    val cardBorderColor = if (isOutdoorMode) Color(0xFF00796B) else Color(0xFF00E5FF)
+    val cardBorderColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
     val textColor = if (isOutdoorMode) Color.Black else Color.White
     val subTextColor = if (isOutdoorMode) Color.Gray else Color(0xFFB0BEC5)
     val accentRed = Color(0xFFFF3D00)

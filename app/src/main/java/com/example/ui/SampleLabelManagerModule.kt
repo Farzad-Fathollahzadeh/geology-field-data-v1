@@ -153,12 +153,20 @@ fun SampleLabelManagerModule(
             }
         }
 
+        val isDark = com.example.ui.theme.isAppDarkTheme()
+        val passportBg = if (isDark) Color(0xFF1E2430) else MaterialTheme.colorScheme.surface
+        val passportGridBg = if (isDark) Color(0xFF262F3E) else Color(0xFFF1F5F9)
+        val passportBorder = if (isDark) Color(0xFF384252) else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+        val passportTitleColor = if (isDark) Color.White else Color(0xFF0F172A)
+        val passportLabelColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
         // Live Graphic Passport Tag Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2430)),
+            colors = CardDefaults.cardColors(containerColor = passportBg),
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF384252))
+            border = BorderStroke(1.dp, passportBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -182,12 +190,12 @@ fun SampleLabelManagerModule(
                             text = if (isFarsiMode) "پیش‌نمایش برچسب شناسنامه کیسه نمونه" else "Field Sample Passport Tag Preview",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = passportTitleColor
                         )
                     }
 
                     Surface(
-                        color = selectedQc.badgeColor.copy(alpha = 0.25f),
+                        color = selectedQc.badgeColor.copy(alpha = 0.18f),
                         shape = RoundedCornerShape(6.dp),
                         border = BorderStroke(1.dp, selectedQc.badgeColor.copy(alpha = 0.5f))
                     ) {
@@ -207,6 +215,7 @@ fun SampleLabelManagerModule(
                         .fillMaxWidth()
                         .height(130.dp)
                         .background(Color.White, RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(10.dp))
                         .padding(10.dp)
                 ) {
                     Row(
@@ -239,12 +248,12 @@ fun SampleLabelManagerModule(
                                     text = "${selectedType.enName} | ${selectedAnalysis.code}",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF455A64)
+                                    color = Color(0xFF334155)
                                 )
                                 Text(
                                     text = "Date: $currentDate",
                                     fontSize = 9.sp,
-                                    color = Color(0xFF78909C)
+                                    color = Color(0xFF64748B)
                                 )
                             }
 
@@ -263,7 +272,8 @@ fun SampleLabelManagerModule(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF262F3E), RoundedCornerShape(10.dp))
+                        .background(passportGridBg, RoundedCornerShape(10.dp))
+                        .border(0.8.dp, passportBorder, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -271,36 +281,36 @@ fun SampleLabelManagerModule(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "پروژه / ایستگاه:" else "Project / Station:", fontSize = 10.sp, color = Color(0xFF90A4AE))
-                        Text("$projectCode / $stationCode", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(if (isFarsiMode) "پروژه / ایستگاه:" else "Project / Station:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("$projectCode / $stationCode", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = passportTitleColor)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "موقعیت مکانی UTM:" else "UTM Coordinates:", fontSize = 10.sp, color = Color(0xFF90A4AE))
-                        Text(utmCoordsStr, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF81D4FA))
+                        Text(if (isFarsiMode) "موقعیت مکانی UTM:" else "UTM Coordinates:", fontSize = 10.sp, color = passportLabelColor)
+                        Text(utmCoordsStr, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "آنالیز درخواستی آزمایشگاه:" else "Lab Package:", fontSize = 10.sp, color = Color(0xFF90A4AE))
-                        Text(selectedAnalysis.label, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F))
+                        Text(if (isFarsiMode) "آنالیز درخواستی آزمایشگاه:" else "Lab Package:", fontSize = 10.sp, color = passportLabelColor)
+                        Text(selectedAnalysis.label, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "توصیف صحرایی نمونه:" else "Field Lithology:", fontSize = 10.sp, color = Color(0xFF90A4AE))
-                        Text(lithologyNotes, fontSize = 9.5.sp, color = Color(0xFFE0E0E0))
+                        Text(if (isFarsiMode) "توصیف صحرایی نمونه:" else "Field Lithology:", fontSize = 10.sp, color = passportLabelColor)
+                        Text(lithologyNotes, fontSize = 9.5.sp, color = passportTitleColor)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "نمونه‌بردار:" else "Sampler:", fontSize = 10.sp, color = Color(0xFF90A4AE))
-                        Text(samplerName, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(if (isFarsiMode) "نمونه‌بردار:" else "Sampler:", fontSize = 10.sp, color = passportLabelColor)
+                        Text(samplerName, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = passportTitleColor)
                     }
                 }
             }

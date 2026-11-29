@@ -88,6 +88,8 @@ fun StereonetScreen(
     val allObservations by viewModel.allObservations.collectAsStateWithLifecycle()
     val stations by viewModel.activeProjectStations.collectAsStateWithLifecycle()
 
+    val pendingStereonetFilter by viewModel.pendingStereonetFilter.collectAsStateWithLifecycle()
+
     var localSelectedProjectId by remember { mutableStateOf<Int?>(null) }
     var lastSyncedGlobalProjectId by remember { mutableStateOf<Int?>(null) }
 
@@ -98,7 +100,16 @@ fun StereonetScreen(
         }
     }
 
+    LaunchedEffect(pendingStereonetFilter) {
+        val req = pendingStereonetFilter
+        if (req != null && req.projectId > 0) {
+            localSelectedProjectId = req.projectId
+            lastSyncedGlobalProjectId = req.projectId
+        }
+    }
+
     val activeProject = projectList.find { it.id == localSelectedProjectId }
+        ?: pendingStereonetFilter?.let { req -> projectList.find { it.id == req.projectId } }
 
     if (activeProject == null) {
         Column(
@@ -248,11 +259,19 @@ fun StereonetWorkspace(
     val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val allObservations by viewModel.allObservations.collectAsStateWithLifecycle()
     val stations by viewModel.activeProjectStations.collectAsStateWithLifecycle()
+    val pendingStereonetFilter by viewModel.pendingStereonetFilter.collectAsStateWithLifecycle()
+
+    val activeMapFilter = remember(pendingStereonetFilter, projectId) {
+        pendingStereonetFilter?.takeIf { it.projectId <= 0 || it.projectId == projectId }
+    }
 
     // Filter project observations with valid structural measurements (dip and dipDirection)
     val projectStationIds = remember(stations) { stations.map { it.id }.toSet() }
-    val databaseJoints = remember(allObservations, projectStationIds) {
-        allObservations.filter { it.stationId in projectStationIds && it.dip != null && it.dipDirection != null }
+    val effectiveStationIds = remember(projectStationIds, activeMapFilter) {
+        activeMapFilter?.stationIds ?: projectStationIds
+    }
+    val databaseJoints = remember(allObservations, effectiveStationIds) {
+        allObservations.filter { it.stationId in effectiveStationIds && it.dip != null && it.dipDirection != null }
             .mapIndexed { idx, obs ->
                 val type = when (obs.observationType.lowercase()) {
                     "fault" -> StereonetFeatureType.FAULT
@@ -284,8 +303,11 @@ fun StereonetWorkspace(
     var frictionAngle by remember { mutableStateOf(30f) }
     var lateralLimit by remember { mutableStateOf(20f) }
 
-    // Display configuration state
-    var selectedTheme by remember { mutableStateOf(StereonetTheme.OBSIDIAN) }
+    // Display configuration state — default to crisp daylight PAPER in light/sunlight modes
+    val isAppDark = com.example.ui.theme.isAppDarkTheme()
+    var selectedTheme by remember(isAppDark) {
+        mutableStateOf(if (isAppDark) StereonetTheme.OBSIDIAN else StereonetTheme.PAPER)
+    }
     var isEqualArea by remember { mutableStateOf(true) } // Schmidt (true) vs Wulff (false)
     var isUpperHemisphere by remember { mutableStateOf(false) } // Default lower hemisphere
 
@@ -297,7 +319,7 @@ fun StereonetWorkspace(
                     name = if (isFarsiMode) "درزه‌کوه شرقی - دسته ۱" else "East Wall Joint - Set A",
                     dip = 45,
                     dipDirection = 120,
-                    color = Color(0xFF00E676),
+                    color = Color(0xFF0D47A1),
                     type = StereonetFeatureType.JOINT
                 ),
                 StereonetJoint(
@@ -376,7 +398,7 @@ fun StereonetWorkspace(
     var editJointDipQuadrant by remember { mutableStateOf("SE") }
     var editJointPlunge by remember { mutableStateOf("25") }
     var editJointTrend by remember { mutableStateOf("135") }
-    var editJointColor by remember { mutableStateOf(Color(0xFF00E676)) }
+    var editJointColor by remember { mutableStateOf(Color(0xFF0D47A1)) }
 
     var newJointName by remember { mutableStateOf("") }
     var newJointType by remember { mutableStateOf(StereonetFeatureType.JOINT) }
@@ -387,7 +409,7 @@ fun StereonetWorkspace(
     var newJointDipQuadrant by remember { mutableStateOf("SE") } // SE, NW, etc.
     var newJointPlunge by remember { mutableStateOf("25") } // for LINE
     var newJointTrend by remember { mutableStateOf("135") } // for LINE
-    var newJointColor by remember { mutableStateOf(Color(0xFF00E676)) }
+    var newJointColor by remember { mutableStateOf(Color(0xFF0D47A1)) }
 
     // Tab Workspace configuration state
     var selectedTab by remember { mutableStateOf(0) }
@@ -484,11 +506,58 @@ fun StereonetWorkspace(
                 }
 
                 TextButton(
-                    onClick = onBack,
+                    onClick = {
+                        viewModel.clearStereonetFilter()
+                        onBack()
+                    },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     modifier = Modifier.height(34.dp)
                 ) {
                     Text(if (isFarsiMode) "تغییر پروژه" else "Change Project", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                }
+            }
+        }
+
+        if (activeMapFilter != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth().testTag("stereonet_map_filter_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isFarsiMode) "فیلتر مستقیم از نقشه (${databaseJoints.size} ساختار)" else "Map Selection Filter (${databaseJoints.size} structures)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = activeMapFilter.filterSummary,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.clearStereonetFilter() },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(if (isFarsiMode) "همه داده‌ها" else "Show All", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    FilledTonalButton(
+                        onClick = { viewModel.navigateToTab(MainTab.Map) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text(if (isFarsiMode) "نقشه" else "Map", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -552,30 +621,39 @@ fun StereonetWorkspace(
                     )
 
                     // Overlay labels
+                    val isPaperNet = selectedTheme == StereonetTheme.PAPER
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(8.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                            .background(
+                                if (isPaperNet) Color(0xF0FFFFFF) else Color.Black.copy(alpha = 0.65f),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .border(
+                                0.8.dp,
+                                if (isPaperNet) Color(0xFFCBD5E1) else Color.Transparent,
+                                RoundedCornerShape(6.dp)
+                            )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = if (isFarsiMode) "شیب پله: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°" else "Slope Face: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°",
-                            color = Color.White,
+                            color = if (isPaperNet) Color(0xFF0F172A) else Color.White,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
                             text = if (isFarsiMode) "دایره اصطکاک: ${frictionAngle.toInt()}°" else "Friction Circle: ${frictionAngle.toInt()}°",
-                            color = Color(0xFFFFB74D),
+                            color = if (isPaperNet) Color(0xFFB45309) else Color(0xFFFFB74D),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
                             text = if (isFarsiMode) "💡 لمس: نشانه‌گذاری نقطه تفصیلی" else "💡 Tap: Target structural point",
-                            color = Color(0xFF00E676),
+                            color = if (isPaperNet) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -646,7 +724,7 @@ fun StereonetWorkspace(
                                                 name = if (isFarsiMode) "درزه ترسیمی ${customJoints.size + 1}" else "Quick Plot #${customJoints.size + 1}",
                                                 dip = tDip,
                                                 dipDirection = tDir,
-                                                color = Color(0xFF00E676),
+                                                color = Color(0xFF0D47A1),
                                                 type = StereonetFeatureType.JOINT
                                             )
                                             customJoints = customJoints + newJoint
@@ -2011,12 +2089,12 @@ fun StereonetWorkspace(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(
-                            Color(0xFF00E676), // Green
-                            Color(0xFFFF1744), // Red
-                            Color(0xFF2979FF), // Blue
-                            Color(0xFFFFD600), // Yellow
-                            Color(0xFFE040FB), // Magenta
-                            Color(0xFF00E5FF)  // Cyan
+                            Color(0xFF0D47A1), // Deep Cobalt
+                            Color(0xFFC62828), // Crimson
+                            Color(0xFFD97706), // Burnt Amber
+                            Color(0xFF6A1B9A), // Deep Purple
+                            Color(0xFF0277BD), // Ocean Blue
+                            Color(0xFF37474F)  // Charcoal Slate
                         ).forEach { col ->
                             val isSelectedColor = newJointColor == col
                             Box(
@@ -2228,12 +2306,12 @@ fun StereonetWorkspace(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(
-                            Color(0xFF00E676), // Green
-                            Color(0xFFFF1744), // Red
-                            Color(0xFF2979FF), // Blue
-                            Color(0xFFFFD600), // Yellow
-                            Color(0xFFE040FB), // Magenta
-                            Color(0xFF00E5FF)  // Cyan
+                            Color(0xFF0D47A1), // Deep Cobalt
+                            Color(0xFFC62828), // Crimson
+                            Color(0xFFD97706), // Burnt Amber
+                            Color(0xFF6A1B9A), // Deep Purple
+                            Color(0xFF0277BD), // Ocean Blue
+                            Color(0xFF37474F)  // Charcoal Slate
                         ).forEach { col ->
                             val isSelectedColor = editJointColor == col
                             Box(

@@ -202,12 +202,22 @@ fun FieldCompassModule(
             }
         }
 
+        val isDark = com.example.ui.theme.isAppDarkTheme()
+        val cardBg = if (isDark) Color(0xFF1B2028) else Color(0xFFFFFFFF)
+        val dialBg = if (isDark) Color(0xFF14181F) else Color(0xFFF8FAFC)
+        val readoutBg = if (isDark) Color(0xFF262D38) else Color(0xFFF1F5F9)
+        val rimBorder = if (isDark) Color(0xFF374151) else Color(0xFFCBD5E1)
+        val activeColor = if (isDark) Color(0xFF60A5FA) else Color(0xFF0D47A1)
+        val lockedColor = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+        val subLabelColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569)
+
         // Live Digital Brunton Compass Canvas Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2028)),
+            colors = CardDefaults.cardColors(containerColor = cardBg),
             shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.5.dp, if (isLocked) Color(0xFFFFB300) else Color(0xFF374151))
+            border = BorderStroke(1.5.dp, if (isLocked) lockedColor else rimBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -227,7 +237,7 @@ fun FieldCompassModule(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(if (isLocked) Color(0xFFFFB300) else Color(0xFF00E676), CircleShape)
+                                .background(if (isLocked) lockedColor else activeColor, CircleShape)
                         )
                         Text(
                             text = if (isLocked)
@@ -236,19 +246,19 @@ fun FieldCompassModule(
                                 (if (isSensorAvailable) (if (isFarsiMode) "سنسور کلاینومتر فعال" else "LIVE CLINOMETER SENSOR") else (if (isFarsiMode) "حالت شبیه‌ساز دقیق" else "CALIBRATED SENSOR")),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isLocked) Color(0xFFFFB300) else Color(0xFF00E676)
+                            color = if (isLocked) lockedColor else activeColor
                         )
                     }
 
                     Surface(
-                        color = Color(0xFF2B3442),
+                        color = if (isDark) Color(0xFF2B3442) else Color(0xFFD6E4FF),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = "Decl: $magneticDeclinationStr°",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF90CAF9),
+                            color = if (isDark) Color(0xFF93C5FD) else Color(0xFF0D47A1),
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
@@ -259,8 +269,8 @@ fun FieldCompassModule(
                     modifier = Modifier
                         .size(240.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF14181F))
-                        .border(3.dp, Color(0xFF424242), CircleShape),
+                        .background(dialBg)
+                        .border(3.dp, if (isDark) Color(0xFF475569) else Color(0xFF0F172A), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     BruntonCompassDialCanvas(
@@ -269,6 +279,7 @@ fun FieldCompassModule(
                         pitch = pitchRaw,
                         roll = rollRaw,
                         isLocked = isLocked,
+                        isDark = isDark,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -277,7 +288,8 @@ fun FieldCompassModule(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF262D38), RoundedCornerShape(12.dp))
+                        .background(readoutBg, RoundedCornerShape(12.dp))
+                        .border(1.dp, rimBorder, RoundedCornerShape(12.dp))
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
@@ -286,20 +298,20 @@ fun FieldCompassModule(
                         Text(
                             text = if (isFarsiMode) "آزیموت حقیقی" else "True Azimuth",
                             fontSize = 10.sp,
-                            color = Color(0xFF90A4AE)
+                            color = subLabelColor
                         )
                         Text(
                             text = "${displayAzimuth.toInt()}°",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF64B5F6)
+                            color = if (isDark) Color(0xFF64B5F6) else Color(0xFF0D47A1)
                         )
                         Text(
                             text = getCompassBearingLabel(displayAzimuth.toDouble()),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF81D4FA)
+                            color = if (isDark) Color(0xFF93C5FD) else Color(0xFF1E3A8A)
                         )
                     }
 
@@ -307,26 +319,26 @@ fun FieldCompassModule(
                         modifier = Modifier
                             .height(36.dp)
                             .width(1.dp),
-                        color = Color(0xFF3E4A59)
+                        color = rimBorder
                     )
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (isFarsiMode) "زاویه شیب (Dip)" else "Dip Angle",
                             fontSize = 10.sp,
-                            color = Color(0xFF90A4AE)
+                            color = subLabelColor
                         )
                         Text(
                             text = "${displayDip.toInt()}°",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
-                            color = Color(0xFFFF8A65)
+                            color = if (isDark) Color(0xFFFF8A65) else Color(0xFFB45309)
                         )
                         Text(
                             text = "Plunge",
                             fontSize = 10.sp,
-                            color = Color(0xFFB0BEC5)
+                            color = subLabelColor
                         )
                     }
 
@@ -334,27 +346,27 @@ fun FieldCompassModule(
                         modifier = Modifier
                             .height(36.dp)
                             .width(1.dp),
-                        color = Color(0xFF3E4A59)
+                        color = rimBorder
                     )
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (isFarsiMode) "جهت شیب (DipDir)" else "Dip Direction",
                             fontSize = 10.sp,
-                            color = Color(0xFF90A4AE)
+                            color = subLabelColor
                         )
                         Text(
                             text = "${displayDipDir.toInt()}°",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Black,
                             fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF81C784)
+                            color = if (isDark) Color(0xFFF472B6) else Color(0xFF880E4F)
                         )
                         Text(
                             text = getCompassBearingLabel(displayDipDir.toDouble()),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFA5D6A7)
+                            color = if (isDark) Color(0xFFF9A8D4) else Color(0xFF880E4F)
                         )
                     }
                 }
@@ -416,7 +428,7 @@ fun FieldCompassModule(
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF2E7D32)
+                            containerColor = MaterialTheme.colorScheme.secondary
                         ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -635,6 +647,7 @@ fun BruntonCompassDialCanvas(
     pitch: Float,
     roll: Float,
     isLocked: Boolean,
+    isDark: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -645,13 +658,13 @@ fun BruntonCompassDialCanvas(
 
         // Draw Outer Rim & Ticks
         drawCircle(
-            color = Color(0xFF263238),
+            color = if (isDark) Color(0xFF475569) else Color(0xFFCBD5E1),
             radius = radius,
             center = center,
             style = Stroke(width = 4f)
         )
 
-        // Draw 360 degree degree tick marks (every 10 deg)
+        // Draw 360 degree tick marks (every 10 deg)
         for (deg in 0 until 360 step 10) {
             val rad = Math.toRadians(deg.toDouble() - azimuth - 90.0)
             val isMajor = deg % 30 == 0
@@ -665,7 +678,7 @@ fun BruntonCompassDialCanvas(
                 (center.y + radius * sin(rad)).toFloat()
             )
             drawLine(
-                color = if (deg == 0) Color(0xFFFF5252) else Color(0xFF78909C),
+                color = if (deg == 0) Color(0xFFC62828) else (if (isDark) Color(0xFF94A3B8) else Color(0xFF334155)),
                 start = start,
                 end = end,
                 strokeWidth = if (isMajor) 2.5f else 1.2f
@@ -687,7 +700,13 @@ fun BruntonCompassDialCanvas(
             val tx = (center.x + textR * cos(rad)).toFloat()
             val ty = (center.y + textR * sin(rad) + 10f).toFloat()
 
-            cardinalPaint.color = if (label == "N") android.graphics.Color.parseColor("#FF5252") else android.graphics.Color.parseColor("#ECEFF1")
+            cardinalPaint.color = if (label == "N") {
+                android.graphics.Color.parseColor("#C62828")
+            } else if (isDark) {
+                android.graphics.Color.parseColor("#ECEFF1")
+            } else {
+                android.graphics.Color.parseColor("#0F172A")
+            }
             drawContext.canvas.nativeCanvas.drawText(label, tx, ty, cardinalPaint)
         }
 
@@ -698,21 +717,21 @@ fun BruntonCompassDialCanvas(
 
         // Bullseye target rings
         drawCircle(
-            color = Color(0xFF37474F),
+            color = if (isDark) Color(0xFF475569) else Color(0xFF64748B),
             radius = radius * 0.35f,
             center = center,
             style = Stroke(width = 1.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f))
         )
         drawCircle(
-            color = Color(0xFF455A64),
+            color = if (isDark) Color(0xFF64748B) else Color(0xFF334155),
             radius = 16f,
             center = center,
-            style = Stroke(width = 1.5f)
+            style = Stroke(width = 1.8f)
         )
 
-        // Green Spirit Bubble
+        // High-Contrast Amber/Cobalt Spirit Bubble
         drawCircle(
-            color = Color(0xFF00E676).copy(alpha = 0.75f),
+            color = (if (isDark) Color(0xFFFBBF24) else Color(0xFF0D47A1)).copy(alpha = 0.85f),
             radius = 14f,
             center = Offset(center.x + bubbleOffsetX, center.y + bubbleOffsetY)
         )
@@ -729,7 +748,7 @@ fun BruntonCompassDialCanvas(
             lineTo(center.x + 10f, center.y - radius + 32f)
             close()
         }
-        drawPath(path = needlePath, color = Color(0xFFFF5252))
+        drawPath(path = needlePath, color = Color(0xFFC62828))
 
         // Dip Direction Vector Line
         val dipRad = Math.toRadians((azimuth + 90.0) - azimuth - 90.0) // 90 deg right
@@ -738,7 +757,7 @@ fun BruntonCompassDialCanvas(
             (center.y + (radius * 0.7f) * sin(dipRad)).toFloat()
         )
         drawLine(
-            color = Color(0xFF69F0AE),
+            color = if (isDark) Color(0xFF60A5FA) else Color(0xFFB45309),
             start = center,
             end = dipEnd,
             strokeWidth = 3f,

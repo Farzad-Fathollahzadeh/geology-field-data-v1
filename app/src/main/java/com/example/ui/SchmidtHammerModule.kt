@@ -169,12 +169,20 @@ fun SchmidtHammerModule(
             }
         }
 
+        val isDark = com.example.ui.theme.isAppDarkTheme()
+        val kpiCardBg = if (isDark) Color(0xFF1E2530) else MaterialTheme.colorScheme.surface
+        val kpiBoxBg = if (isDark) Color(0xFF263242) else Color(0xFFF1F5F9)
+        val badgeBg = if (isDark) Color(0xFF2C3848) else Color(0xFFD6E4FF)
+        val kpiBorder = if (isDark) Color(0xFF374151) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+        val labelMuted = if (isDark) Color(0xFFB0BEC5) else Color(0xFF475569)
+
         // Result KPI Dashboard Card
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2530)),
+            colors = CardDefaults.cardColors(containerColor = kpiCardBg),
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0xFF374151))
+            border = BorderStroke(1.dp, kpiBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -184,7 +192,7 @@ fun SchmidtHammerModule(
                     text = if (isFarsiMode) "نتایج محاسباتی مقاومت فشاری و عدد بازگشت (ISRM)" else "ISRM Rebound & Strength Results",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF81D4FA)
+                    color = MaterialTheme.colorScheme.primary
                 )
 
                 Row(
@@ -195,26 +203,27 @@ fun SchmidtHammerModule(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .background(Color(0xFF263242), RoundedCornerShape(12.dp))
+                            .background(kpiBoxBg, RoundedCornerShape(12.dp))
+                            .border(0.8.dp, kpiBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = if (isFarsiMode) "عدد بازگشت تصحیح‌شده (R)" else "Corrected R Value",
                                 fontSize = 10.sp,
-                                color = Color(0xFFB0BEC5)
+                                color = labelMuted
                             )
                             Text(
                                 text = df1.format(correctedR),
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color(0xFF64B5F6)
+                                color = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "Raw Avg: ${df1.format(meanRaw)} (+${angleCorrection})",
                                 fontSize = 9.sp,
-                                color = Color(0xFF90A4AE)
+                                color = labelMuted
                             )
                         }
                     }
@@ -223,26 +232,27 @@ fun SchmidtHammerModule(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .background(Color(0xFF263242), RoundedCornerShape(12.dp))
+                            .background(kpiBoxBg, RoundedCornerShape(12.dp))
+                            .border(0.8.dp, kpiBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = if (isFarsiMode) "مقاومت فشاری (UCS/JCS)" else "Estimated UCS (MPa)",
                                 fontSize = 10.sp,
-                                color = Color(0xFFB0BEC5)
+                                color = labelMuted
                             )
                             Text(
                                 text = "${df1.format(ucsMillerMPa)} MPa",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color(0xFFFFB74D)
+                                color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
                                 text = "Deere & Miller (1966)",
                                 fontSize = 9.sp,
-                                color = Color(0xFF90A4AE)
+                                color = labelMuted
                             )
                         }
                     }
@@ -250,7 +260,7 @@ fun SchmidtHammerModule(
 
                 // Classification Badge
                 Surface(
-                    color = Color(0xFF2C3848),
+                    color = badgeBg,
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -262,13 +272,13 @@ fun SchmidtHammerModule(
                         Text(
                             text = if (isFarsiMode) "رده‌بندی سختی ISRM:" else "ISRM Rock Hardness:",
                             fontSize = 11.sp,
-                            color = Color(0xFFB0BEC5)
+                            color = if (isDark) Color(0xFFB0BEC5) else Color(0xFF1E293B)
                         )
                         Text(
                             text = hardnessClass,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF81C784)
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

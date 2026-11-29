@@ -1,16 +1,23 @@
 package com.example.ui.gis
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,11 +25,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.Sample
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 
 @Composable
@@ -35,12 +48,37 @@ fun SamplePointSheet(
     modifier: Modifier = Modifier,
     isOutdoorMode: Boolean = false
 ) {
+    val context = LocalContext.current
     val scrollState = rememberScrollState()
 
     // Core state forms conforming to specs
     var sampleIdInput by remember { mutableStateOf("SMP-C" + System.currentTimeMillis().toString().takeLast(4)) }
     var sampleType by remember { mutableStateOf("Hand Specimen") }
     var description by remember { mutableStateOf("") }
+    var attachedPhotoPath by remember { mutableStateOf<String?>(null) }
+    var showPhotoAnnotator by remember { mutableStateOf(false) }
+    val liveCompassAzimuth by com.example.ui.rememberDeviceCompassAzimuth(180)
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val dir = File(context.filesDir, "sample_photos").apply { if (!exists()) mkdirs() }
+                val destFile = File(dir, "SMP_${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (destFile.exists() && destFile.length() > 0L) {
+                    attachedPhotoPath = destFile.absolutePath
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Could not load photo: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val sampleTypes = listOf("Hand Specimen", "Core Run Segment", "Soil Grid Sample", "Stream Sediment", "Channel Chip")
 
@@ -218,24 +256,84 @@ fun SamplePointSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Optional camera snap simulator
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(textColor.copy(alpha = 0.04f))
-                        .clickable {
-                            // capture mock camera photo
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                // Specimen photo attachment via Android Photo Picker
+                if (attachedPhotoPath != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                     ) {
-                        Icon(imageVector = Icons.Default.AddAPhoto, contentDescription = "Add image", tint = accentColor)
-                        Text("Add Sample Specimen Closeup Photo", fontSize = 11.sp, color = textColor)
+                        AsyncImage(
+                            model = attachedPhotoPath,
+                            contentDescription = "Sample specimen closeup photo",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                        )
+                        IconButton(
+                            onClick = { attachedPhotoPath = null },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .size(34.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                .testTag("remove_sample_photo_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Remove sample photo",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showPhotoAnnotator = true },
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = Color.Black.copy(alpha = 0.72f),
+                                contentColor = Color(0xFF00E5FF)
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(8.dp)
+                                .height(36.dp)
+                                .testTag("annotate_sample_photo_btn")
+                        ) {
+                            Icon(Icons.Default.Draw, contentDescription = "Annotate sample photo", modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Annotate Sketch", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(textColor.copy(alpha = 0.05f))
+                            .border(1.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                            .clickable {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .testTag("add_sample_photo_btn"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.AddAPhoto, contentDescription = "Add image", tint = accentColor)
+                            Text("Attach Sample Specimen Closeup Photo", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                        }
                     }
                 }
             }
@@ -249,7 +347,7 @@ fun SamplePointSheet(
                     sampleCodeId = sampleIdInput,
                     sampleType = sampleType,
                     description = description,
-                    photoPath = null
+                    photoPath = attachedPhotoPath
                 )
                 onSave(sampleObj)
             },
@@ -258,6 +356,7 @@ fun SamplePointSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .testTag("commit_sample_btn")
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,5 +370,18 @@ fun SamplePointSheet(
                 )
             }
         }
+    }
+
+    if (showPhotoAnnotator && attachedPhotoPath != null) {
+        com.example.ui.OutcropPhotoAnnotatorDialog(
+            photoPath = attachedPhotoPath!!,
+            initialAzimuthDeg = liveCompassAzimuth,
+            isFarsiMode = false,
+            onDismiss = { showPhotoAnnotator = false },
+            onAnnotatedSaved = { newPath ->
+                attachedPhotoPath = newPath
+                showPhotoAnnotator = false
+            }
+        )
     }
 }

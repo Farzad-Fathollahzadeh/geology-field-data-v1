@@ -398,6 +398,50 @@ data class RockMechanicsEvaluation(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "geological_contacts",
+    foreignKeys = [
+        ForeignKey(
+            entity = Project::class,
+            parentColumns = ["id"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [androidx.room.Index(value = ["projectId"])]
+)
+data class GeologicalContactEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val projectId: Int,
+    val name: String,
+    val type: String, // "FORMATION_CONTACT", "FAULT_CONTACT", "GRADATIONAL_CONTACT"
+    val colorHex: String,
+    val pointsJson: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "project_picklists",
+    foreignKeys = [
+        ForeignKey(
+            entity = Project::class,
+            parentColumns = ["id"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [androidx.room.Index(value = ["projectId"])]
+)
+data class ProjectPicklistEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val projectId: Int,
+    val category: String, // "LITHOLOGY", "FORMATION", "ALTERATION", "MINERALIZATION"
+    val label: String,
+    val code: String = "",
+    val colorHex: String = "#4CAF50",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 
 // --- DAO ---
 
@@ -576,6 +620,45 @@ interface GeologyDao {
 
     @Query("DELETE FROM field_sites WHERE id = :id")
     suspend fun deleteFieldSiteById(id: Long)
+
+    // Geological Contacts / Boundaries
+    @Query("SELECT * FROM geological_contacts ORDER BY createdAt DESC")
+    fun getAllContacts(): Flow<List<GeologicalContactEntity>>
+
+    @Query("SELECT * FROM geological_contacts WHERE projectId = :projectId ORDER BY createdAt DESC")
+    fun getContactsForProject(projectId: Int): Flow<List<GeologicalContactEntity>>
+
+    @Query("SELECT * FROM geological_contacts WHERE projectId = :projectId ORDER BY createdAt DESC")
+    suspend fun getContactsForProjectSync(projectId: Int): List<GeologicalContactEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertContact(contact: GeologicalContactEntity)
+
+    @Query("DELETE FROM geological_contacts WHERE id = :id")
+    suspend fun deleteContactById(id: String)
+
+    // Observation / Sample photo updates (for annotated outcrop sketches)
+    @Query("UPDATE observations SET photoPath = :photoPath, updatedAt = :updatedAt WHERE id = :obsId")
+    suspend fun updateObservationPhotoPath(obsId: Int, photoPath: String?, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE samples SET photoPath = :photoPath, updatedAt = :updatedAt WHERE id = :sampleId")
+    suspend fun updateSamplePhotoPath(sampleId: Int, photoPath: String?, updatedAt: Long = System.currentTimeMillis())
+
+    // Controlled Project Picklists (Lithology / Formation / Alteration / Mineralization)
+    @Query("SELECT * FROM project_picklists ORDER BY category ASC, label ASC")
+    fun getAllPicklists(): Flow<List<ProjectPicklistEntity>>
+
+    @Query("SELECT * FROM project_picklists WHERE projectId = :projectId ORDER BY category ASC, label ASC")
+    fun getPicklistsForProject(projectId: Int): Flow<List<ProjectPicklistEntity>>
+
+    @Query("SELECT * FROM project_picklists WHERE projectId = :projectId ORDER BY category ASC, label ASC")
+    suspend fun getPicklistsForProjectSync(projectId: Int): List<ProjectPicklistEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPicklistItem(item: ProjectPicklistEntity): Long
+
+    @Query("DELETE FROM project_picklists WHERE id = :id")
+    suspend fun deletePicklistItemById(id: Int)
 }
 
 
@@ -592,9 +675,11 @@ interface GeologyDao {
         BoreholeDailyReport::class,
         BoreholeCoreRun::class,
         RockMechanicsEvaluation::class,
-        FieldSite::class
+        FieldSite::class,
+        GeologicalContactEntity::class,
+        ProjectPicklistEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 abstract class GeologyDatabase : RoomDatabase() {
@@ -604,6 +689,43 @@ abstract class GeologyDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: GeologyDatabase? = null
 
+        val MIGRATION_10_11 = object : androidx.room.migration.Migration(10, 11) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `geological_contacts` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`projectId` INTEGER NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, " +
+                        "`colorHex` TEXT NOT NULL, " +
+                        "`pointsJson` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`), " +
+                        "FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" +
+                    ")"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_geological_contacts_projectId` ON `geological_contacts` (`projectId`)")
+            }
+        }
+
+        val MIGRATION_11_12 = object : androidx.room.migration.Migration(11, 12) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `project_picklists` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`projectId` INTEGER NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`label` TEXT NOT NULL, " +
+                        "`code` TEXT NOT NULL, " +
+                        "`colorHex` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" +
+                    ")"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_project_picklists_projectId` ON `project_picklists` (`projectId`)")
+            }
+        }
+
         fun getInstance(context: android.content.Context): GeologyDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
@@ -612,6 +734,7 @@ abstract class GeologyDatabase : RoomDatabase() {
                     "geology_db"
                 )
                 .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
                 .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

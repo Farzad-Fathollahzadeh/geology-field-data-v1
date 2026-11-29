@@ -188,12 +188,20 @@ object UserMapManager {
         }
     }
 
-    // --- MBTILES MAP OVERLAYS MANAGEMENT ---
+    // --- MBTILES & SAS.PLANET SQLITEDB OVERLAYS MANAGEMENT ---
+
+    data class MbtilesFileInfo(
+        val tileCount: Int,
+        val minZoom: Int,
+        val maxZoom: Int
+    )
 
     fun getImportedMbtilesFiles(context: Context): List<File> {
         val dir = getMbtilesDir(context)
         val files = dir.listFiles { _, name ->
-            name.endsWith(".mbtiles", ignoreCase = true) || name.endsWith(".sqlite", ignoreCase = true)
+            name.endsWith(".mbtiles", ignoreCase = true) ||
+                name.endsWith(".sqlite", ignoreCase = true) ||
+                name.endsWith(".sqlitedb", ignoreCase = true)
         }
         return files?.sortedByDescending { it.lastModified() } ?: emptyList()
     }
@@ -242,9 +250,23 @@ object UserMapManager {
 
     fun deleteMbtilesFile(context: Context, fileName: String) {
         val file = File(getMbtilesDir(context), fileName)
-        if (file.exists()) file.delete()
         MbtilesDatabaseCache.closeDatabase(file)
+        if (file.exists()) file.delete()
         toggleMbtilesActive(context, fileName, false)
+    }
+
+    fun exportMbtilesToUri(context: Context, file: File, destUri: Uri): Result<Long> {
+        return try {
+            if (!file.exists()) return Result.failure(Exception("فایل نقشه یافت نشد."))
+            context.contentResolver.openOutputStream(destUri)?.use { output ->
+                file.inputStream().use { input ->
+                    input.copyTo(output)
+                }
+            } ?: return Result.failure(Exception("امکان نوشتن در مسیر انتخابی وجود ندارد."))
+            Result.success(file.length())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     fun importMbtilesFromUri(
@@ -256,13 +278,17 @@ object UserMapManager {
             onProgress(0.1f, "در حال آماده‌سازی فایل نقشه...")
             val rawName = queryFileName(context, uri) ?: "imported_map_${System.currentTimeMillis()}.mbtiles"
             val sanitized = rawName.replace(Regex("[^a-zA-Z0-9_\\-\\.]"), "_")
-            val finalName = if (sanitized.endsWith(".mbtiles", true) || sanitized.endsWith(".sqlite", true)) {
+            val finalName = if (sanitized.endsWith(".mbtiles", true) ||
+                sanitized.endsWith(".sqlite", true) ||
+                sanitized.endsWith(".sqlitedb", true)
+            ) {
                 sanitized
             } else {
                 "$sanitized.mbtiles"
             }
 
             val destFile = File(getMbtilesDir(context), finalName)
+            MbtilesDatabaseCache.closeDatabase(destFile)
             onProgress(0.3f, "در حال کپی پایگاه داده کاشی‌های نقشه...")
 
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -277,9 +303,17 @@ object UserMapManager {
 
             onProgress(0.85f, "در حال اعتبارسنجی یکپارچگی نقشه...")
             val db = MbtilesDatabaseCache.getDatabase(destFile)
-            if (db == null) {
+            val hasTilesTable = try {
+                db?.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='tiles'", null)?.use { c ->
+                    c.moveToFirst()
+                } ?: false
+            } catch (_: Exception) {
+                false
+            }
+            if (db == null || !hasTilesTable) {
+                MbtilesDatabaseCache.closeDatabase(destFile)
                 destFile.delete()
-                return Result.failure(Exception("فایل MBTiles معتبر نیست یا آسیب دیده است."))
+                return Result.failure(Exception("فایل MBTiles / SQLite معتبر نیست یا جدول tiles ندارد."))
             }
 
             // Set active by default
@@ -291,23 +325,137 @@ object UserMapManager {
         }
     }
 
-    fun getMbtilesBounds(file: File): DoubleArray? {
-        // Returns [minLon, minLat, maxLon, maxLat] if found in metadata table
-        return try {
-            val db = MbtilesDatabaseCache.getDatabase(file) ?: return null
-            var cursor = db.rawQuery("SELECT value FROM metadata WHERE name = 'bounds'", null)
-            var boundsStr: String? = null
-            if (cursor.moveToFirst()) {
-                boundsStr = cursor.getString(0)
-            }
-            cursor.close()
-
-            if (boundsStr != null) {
-                val parts = boundsStr.split(",").mapNotNull { it.trim().toDoubleOrNull() }
-                if (parts.size >= 4) {
-                    return doubleArrayOf(parts[0], parts[1], parts[2], parts[3])
+    private fun isSqlitedbBigPlanetInverted(db: android.database.sqlite.SQLiteDatabase, rawMinZ: Int, rawMaxZ: Int): Boolean {
+        if (rawMinZ < 0) return true
+        try {
+            db.rawQuery("SELECT tilenumbering FROM info LIMIT 1", null).use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) {
+                    return c.getString(0).equals("BigPlanet", ignoreCase = true)
                 }
             }
+        } catch (_: Exception) {}
+        return rawMaxZ <= 7 && rawMinZ >= 0
+    }
+
+    fun getMbtilesInfo(file: File): MbtilesFileInfo? {
+        return try {
+            val db = MbtilesDatabaseCache.getDatabase(file) ?: return null
+            try {
+                db.rawQuery("SELECT COUNT(*), MIN(zoom_level), MAX(zoom_level) FROM tiles", null).use { c ->
+                    if (c.moveToFirst()) {
+                        val cnt = c.getInt(0)
+                        if (cnt <= 0 || c.isNull(1) || c.isNull(2)) return null
+                        return MbtilesFileInfo(
+                            tileCount = cnt,
+                            minZoom = c.getInt(1).coerceIn(0, 21),
+                            maxZoom = c.getInt(2).coerceIn(0, 21)
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+                // RMaps / SAS.Planet .sqlitedb schema: tiles(x, y, z, s, image)
+                db.rawQuery("SELECT COUNT(*), MIN(z), MAX(z) FROM tiles", null).use { c ->
+                    if (c.moveToFirst()) {
+                        val cnt = c.getInt(0)
+                        if (cnt <= 0 || c.isNull(1) || c.isNull(2)) return null
+                        val rawMin = c.getInt(1)
+                        val rawMax = c.getInt(2)
+                        val inverted = isSqlitedbBigPlanetInverted(db, rawMin, rawMax)
+                        val (minZ, maxZ) = if (inverted) {
+                            Pair((17 - rawMax).coerceIn(0, 21), (17 - rawMin).coerceIn(0, 21))
+                        } else {
+                            Pair(rawMin.coerceIn(0, 21), rawMax.coerceIn(0, 21))
+                        }
+                        return MbtilesFileInfo(cnt, minOf(minZ, maxZ), maxOf(minZ, maxZ))
+                    }
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun getMbtilesBounds(file: File): DoubleArray? {
+        // Returns [minLon, minLat, maxLon, maxLat] from metadata or calculated from tiles table
+        return try {
+            val db = MbtilesDatabaseCache.getDatabase(file) ?: return null
+            try {
+                db.rawQuery("SELECT value FROM metadata WHERE name = 'bounds'", null).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val parts = cursor.getString(0)?.split(",")?.mapNotNull { it.trim().toDoubleOrNull() }
+                        if (parts != null && parts.size >= 4 &&
+                            parts[0] < parts[2] && parts[1] < parts[3] &&
+                            parts[0] >= -180.0 && parts[2] <= 180.0 &&
+                            parts[1] >= -90.0 && parts[3] <= 90.0
+                        ) {
+                            return doubleArrayOf(parts[0], parts[1], parts[2], parts[3])
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
+            // Fallback: compute bounds from tiles table at max available zoom
+            try {
+                db.rawQuery(
+                    "SELECT zoom_level, MIN(tile_column), MAX(tile_column), MIN(tile_row), MAX(tile_row) " +
+                        "FROM tiles WHERE zoom_level = (SELECT MAX(zoom_level) FROM tiles)",
+                    null
+                ).use { c ->
+                    if (c.moveToFirst() && !c.isNull(0) && !c.isNull(1) && !c.isNull(2) && !c.isNull(3) && !c.isNull(4)) {
+                        val z = c.getInt(0).coerceIn(0, 21)
+                        val minX = c.getInt(1)
+                        val maxX = c.getInt(2)
+                        val minTmsY = c.getInt(3)
+                        val maxTmsY = c.getInt(4)
+                        val n = (1 shl z).toDouble()
+                        val minLon = minX / n * 360.0 - 180.0
+                        val maxLon = (maxX + 1) / n * 360.0 - 180.0
+                        val minY = (1 shl z) - 1 - maxTmsY
+                        val maxY = (1 shl z) - 1 - minTmsY
+                        val maxLat = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1.0 - 2.0 * minY / n))))
+                        val minLat = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1.0 - 2.0 * (maxY + 1) / n))))
+                        return doubleArrayOf(minLon, minLat, maxLon, maxLat)
+                    }
+                }
+            } catch (_: Exception) {}
+
+            try {
+                var minZ = 0
+                var maxZ = 0
+                var hasRange = false
+                db.rawQuery("SELECT MIN(z), MAX(z) FROM tiles", null).use { rc ->
+                    if (rc.moveToFirst() && !rc.isNull(0) && !rc.isNull(1)) {
+                        minZ = rc.getInt(0)
+                        maxZ = rc.getInt(1)
+                        hasRange = true
+                    }
+                }
+                if (hasRange) {
+                    val inverted = isSqlitedbBigPlanetInverted(db, minZ, maxZ)
+                    val targetRawZ = if (inverted) minZ else maxZ
+                    db.rawQuery(
+                        "SELECT z, MIN(x), MAX(x), MIN(y), MAX(y) FROM tiles WHERE z = ?",
+                        arrayOf(targetRawZ.toString())
+                    ).use { c ->
+                        if (c.moveToFirst() && !c.isNull(0) && !c.isNull(1) && !c.isNull(2) && !c.isNull(3) && !c.isNull(4)) {
+                            val rawZ = c.getInt(0)
+                            val z = (if (inverted) 17 - rawZ else rawZ).coerceIn(0, 21)
+                            val minX = c.getInt(1)
+                            val maxX = c.getInt(2)
+                            val minY = c.getInt(3)
+                            val maxY = c.getInt(4)
+                            val n = (1 shl z).toDouble()
+                            val minLon = minX / n * 360.0 - 180.0
+                            val maxLon = (maxX + 1) / n * 360.0 - 180.0
+                            val maxLat = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1.0 - 2.0 * minY / n))))
+                            val minLat = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1.0 - 2.0 * (maxY + 1) / n))))
+                            return doubleArrayOf(minLon, minLat, maxLon, maxLat)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+
             null
         } catch (e: Exception) {
             null

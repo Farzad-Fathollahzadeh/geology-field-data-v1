@@ -1814,15 +1814,34 @@ fun CoreRunsPanel(
                                 }
                             }
                             
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SuggestionChip(
-                                    onClick = {},
-                                    label = { Text("Lithology: " + run.lithology, fontSize = 10.sp) }
-                                )
-                                SuggestionChip(
-                                    onClick = {},
-                                    label = { Text("Alt: " + run.alteration, fontSize = 10.sp) }
-                                )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Lithology: ${run.lithology}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Alt: ${run.alteration}",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
 
                             if (run.mineralization.isNotBlank()) {

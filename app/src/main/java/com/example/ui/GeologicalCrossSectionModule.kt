@@ -32,6 +32,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.GeologyViewModel
+import com.example.MainTab
 import java.text.DecimalFormat
 import java.util.Locale
 import kotlin.math.*
@@ -83,9 +86,27 @@ data class GeoFault(
 // Geological Cross-Section Component
 // -------------------------------------------------------------
 
+private fun matchLithoPatternFromName(raw: String): LithoPattern {
+    val s = raw.lowercase(Locale.US)
+    return when {
+        s.contains("limestone") || s.contains("آهک") || s.contains("carbonate") -> LithoPattern.LIMESTONE
+        s.contains("dolomit") || s.contains("دولومیت") -> LithoPattern.DOLOMITE
+        s.contains("sand") || s.contains("ماسه") -> LithoPattern.SANDSTONE
+        s.contains("shale") || s.contains("marl") || s.contains("silt") || s.contains("شیل") -> LithoPattern.SHALE
+        s.contains("conglom") || s.contains("کنگلومرا") -> LithoPattern.CONGLOMERATE
+        s.contains("basalt") || s.contains("بازالت") -> LithoPattern.BASALT
+        s.contains("andesit") || s.contains("آندزیت") || s.contains("dacit") -> LithoPattern.ANDESITE
+        s.contains("gran") || s.contains("diorit") || s.contains("گرانیت") -> LithoPattern.GRANITE
+        s.contains("schist") || s.contains("gneiss") || s.contains("شیست") -> LithoPattern.SCHIST
+        s.contains("alluv") || s.contains("soil") || s.contains("آبرفت") -> LithoPattern.ALLUVIUM
+        else -> LithoPattern.LIMESTONE
+    }
+}
+
 @Composable
 fun GeologicalCrossSectionModule(
-    isFarsiMode: Boolean = true
+    isFarsiMode: Boolean = true,
+    viewModel: GeologyViewModel? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -158,12 +179,78 @@ fun GeologicalCrossSectionModule(
     val faultDip = faultDipStr.toDoubleOrNull() ?: 60.0
     val faultThrow = faultThrowStr.toDoubleOrNull() ?: 45.0
 
+    var activeMapSeedSummary by remember { mutableStateOf<String?>(null) }
+    val pendingCrossSectionState = viewModel?.pendingCrossSection?.collectAsStateWithLifecycle()
+    val pendingCrossSection = pendingCrossSectionState?.value
+
+    LaunchedEffect(pendingCrossSection) {
+        val req = pendingCrossSection ?: return@LaunchedEffect
+        sectionAzimuthStr = String.format(Locale.US, "%03d", req.azimuthDeg)
+        sectionLengthStr = req.lengthMeters.toInt().coerceAtLeast(150).toString()
+        baseElevationStr = req.baseElevationM.toInt().toString()
+        maxElevationRelStr = req.reliefM.toInt().coerceIn(30, 1500).toString()
+        hasFault = req.hasFault
+        faultDipStr = req.faultDip.toInt().coerceIn(15, 89).toString()
+        if (req.seedFormations.isNotEmpty()) {
+            formations = req.seedFormations.mapIndexed { idx, seed ->
+                GeoFormationLayer(
+                    id = "map_${req.seq}_$idx",
+                    name = seed.name,
+                    pattern = matchLithoPatternFromName(seed.lithologyName),
+                    trueThickness = seed.thicknessMeters.coerceIn(30.0, 500.0),
+                    trueDip = seed.trueDip.coerceIn(1.0, 89.0),
+                    trueDipDir = seed.trueDipDir.coerceIn(0.0, 359.0)
+                )
+            }
+        }
+        activeMapSeedSummary = req.summary
+        viewModel.consumePendingCrossSection()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (activeMapSeedSummary != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.Timeline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isFarsiMode) "مقطع تولیدشده از خط A–A' نقشه" else "Profile Seeded from Map Line A–A'",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = activeMapSeedSummary ?: "",
+                            fontSize = 10.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (viewModel != null) {
+                        FilledTonalButton(
+                            onClick = { viewModel.navigateToTab(MainTab.Map) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(if (isFarsiMode) "بازگشت به نقشه" else "Back to Map", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
         // Hero Header Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -328,7 +415,7 @@ fun GeologicalCrossSectionModule(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(Color(0xFF00E676), CircleShape)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
                         )
                         Text(
                             text = if (isFarsiMode) "پیش‌نمایش شماتیک مقطع زمین‌شناسی" else "Live Geological Cross-Section",

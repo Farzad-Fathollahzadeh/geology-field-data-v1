@@ -242,6 +242,29 @@ object SasPlanetCatalog {
             maxZoom = 20,
             contentType = "image/png",
             isBuiltIn = true
+        ),
+        SasMapSource(
+            id = "sas_bing_hybrid",
+            name = "Bing Maps Hybrid",
+            nameFa = "ترکیبی بینگ (Bing Hybrid)",
+            category = "Satellite",
+            urlTemplate = "https://ecn.t{s}.tiles.virtualearth.net/tiles/h{q}.jpeg?g=14571",
+            subdomains = listOf("0", "1", "2", "3"),
+            addressing = SasTileAddressing.QUADKEY,
+            maxZoom = 20,
+            contentType = "image/jpeg",
+            referer = "https://www.bing.com/maps",
+            isBuiltIn = true
+        ),
+        SasMapSource(
+            id = "sas_sentinel2_cloudless",
+            name = "Sentinel-2 Cloudless (EOX)",
+            nameFa = "ماهواره Sentinel-2 بدون ابر",
+            category = "Geology",
+            urlTemplate = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg",
+            maxZoom = 15,
+            contentType = "image/jpeg",
+            isBuiltIn = true
         )
     )
 
@@ -302,6 +325,7 @@ object SasPlanetCatalog {
 object SasZmpStorage {
     private const val PREFS_NAME = "sas_planet_zmp_prefs"
     private const val KEY_ZMP_SOURCES = "sas_zmp_sources_json"
+    private const val KEY_CUSTOM_XYZ_SOURCE = "sas_custom_xyz_source_json"
 
     fun getCustomSources(context: Context): List<SasMapSource> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -311,7 +335,8 @@ object SasZmpStorage {
             val list = mutableListOf<SasMapSource>()
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                list.add(SasMapSource.fromJson(obj))
+                val src = SasMapSource.fromJson(obj)
+                if (src.id != "custom_xyz_server") list.add(src)
             }
             list
         } catch (e: Exception) {
@@ -321,14 +346,35 @@ object SasZmpStorage {
 
     fun saveCustomSources(context: Context, sources: List<SasMapSource>) {
         val arr = JSONArray()
-        sources.forEach { arr.put(it.toJson()) }
+        sources.filter { it.id != "custom_xyz_server" }.forEach { arr.put(it.toJson()) }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_ZMP_SOURCES, arr.toString())
             .apply()
     }
 
+    fun saveCustomXyzSource(context: Context, source: SasMapSource) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CUSTOM_XYZ_SOURCE, source.toJson().toString())
+            .apply()
+    }
+
+    fun getCustomXyzSource(context: Context): SasMapSource? {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_CUSTOM_XYZ_SOURCE, null) ?: return null
+        return try {
+            SasMapSource.fromJson(JSONObject(raw))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun addOrUpdateSource(context: Context, source: SasMapSource) {
+        if (source.id == "custom_xyz_server") {
+            saveCustomXyzSource(context, source)
+            return
+        }
         val current = getCustomSources(context).toMutableList()
         current.removeAll { it.id == source.id }
         current.add(0, source)
@@ -336,14 +382,23 @@ object SasZmpStorage {
     }
 
     fun deleteSource(context: Context, id: String) {
+        if (id == "custom_xyz_server") {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(KEY_CUSTOM_XYZ_SOURCE).apply()
+            return
+        }
         val current = getCustomSources(context).toMutableList()
         current.removeAll { it.id == id }
         saveCustomSources(context, current)
     }
 
     fun findSourceById(context: Context, id: String): SasMapSource? {
+        if (id == "custom_xyz_server") {
+            getCustomXyzSource(context)?.let { return it }
+        }
         return SasPlanetCatalog.allBuiltIn().find { it.id == id }
             ?: getCustomSources(context).find { it.id == id }
+            ?: getCustomXyzSource(context)?.takeIf { it.id == id }
     }
 }
 
@@ -408,6 +463,99 @@ object SasZmpParser {
         }
     }
 
+    fun importFromUrl(rawUrl: String): Result<SasMapSource> {
+        return try {
+            val normalizedUrl = normalizeGitHubUrl(rawUrl.trim())
+            if (normalizedUrl.endsWith(".zmp", ignoreCase = true)) {
+                val connection = URL(normalizedUrl).openConnection() as HttpURLConnection
+                try {
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 8000
+                    connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                    connection.connect()
+                    if (connection.responseCode !in 200..299) {
+                        return Result.failure(Exception("خطای دریافت فایل ZMP (HTTP ${connection.responseCode})"))
+                    }
+                    var paramsText: String? = null
+                    var scriptText: String? = null
+                    connection.inputStream.use { stream ->
+                        val zis = ZipInputStream(stream)
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            val entryName = entry.name.lowercase()
+                            if (!entry.isDirectory) {
+                                if (entryName == "params.txt" || entryName.endsWith("/params.txt")) {
+                                    paramsText = zis.readBytes().toString(Charsets.UTF_8)
+                                } else if (entryName == "geturlscript.txt" || entryName.endsWith("/geturlscript.txt")) {
+                                    scriptText = zis.readBytes().toString(Charsets.UTF_8)
+                                }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                    }
+                    val rawParams = paramsText ?: return Result.failure(Exception("فایل params.txt در ZMP یافت نشد."))
+                    val parsed = parseParamsAndScript(rawParams, scriptText, normalizedUrl.substringAfterLast("/"))
+                    if (parsed.urlTemplate.isBlank()) {
+                        return Result.failure(Exception("DefURLBase در فایل ZMP معتبر نیست."))
+                    }
+                    Result.success(parsed)
+                } finally {
+                    connection.disconnect()
+                }
+            } else {
+                val connection = URL(normalizedUrl).openConnection() as HttpURLConnection
+                val paramsText = try {
+                    connection.connectTimeout = 8000
+                    connection.readTimeout = 8000
+                    connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                    connection.connect()
+                    if (connection.responseCode !in 200..299) {
+                        return Result.failure(Exception("خطای دریافت params.txt (HTTP ${connection.responseCode})"))
+                    }
+                    connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                } finally {
+                    connection.disconnect()
+                }
+                val baseDirUrl = normalizedUrl.substringBeforeLast("/", "")
+                val scriptText = if (baseDirUrl.isNotBlank() && normalizedUrl.endsWith("params.txt", ignoreCase = true)) {
+                    var scConn: HttpURLConnection? = null
+                    try {
+                        scConn = URL("$baseDirUrl/GetUrlScript.txt").openConnection() as HttpURLConnection
+                        scConn.connectTimeout = 4000
+                        scConn.readTimeout = 4000
+                        scConn.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                        if (scConn.responseCode == 200) {
+                            scConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        } else null
+                    } catch (_: Exception) {
+                        null
+                    } finally {
+                        scConn?.disconnect()
+                    }
+                } else null
+
+                val parsed = parseParamsAndScript(paramsText, scriptText, "GitHub ZMP")
+                if (parsed.urlTemplate.isBlank()) {
+                    return Result.failure(Exception("کلید DefURLBase در params.txt یافت نشد."))
+                }
+                Result.success(parsed)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun normalizeGitHubUrl(url: String): String {
+        // Convert GitHub blob URLs (e.g. https://github.com/sasgis/sas.planet.src/blob/...) to raw.githubusercontent.com
+        return if (url.contains("github.com/") && url.contains("/blob/")) {
+            url.replace("https://github.com/", "https://raw.githubusercontent.com/")
+                .replace("/blob/", "/")
+        } else {
+            url
+        }
+    }
+
     fun parseParamsAndScript(
         paramsText: String,
         scriptText: String? = null,
@@ -432,21 +580,23 @@ object SasZmpParser {
             ?: "zmp_${UUID.randomUUID().toString().take(8)}"
         val name = map["name_en"] ?: map["name"] ?: fallbackName.removeSuffix(".zmp")
         val nameFa = map["name"] ?: name
-        var defUrlBase = map["defurlbase"] ?: ""
+        var defUrlBase = (map["defurlbase"] ?: "").trim().trim('"', '\'')
         val sradiusB = map["sradiusb"]?.toDoubleOrNull()
         val rawProjCode = map["projection"]?.toIntOrNull()
         val projCode = rawProjCode ?: if (sradiusB != null && sradiusB < 6360000.0) 2 else 1
         val isOverlay = (map["aslayer"]?.toIntOrNull() ?: 0) == 1
-        val ext = map["ext"]?.lowercase() ?: ".png"
+        val ext = (map["ext"]?.lowercase() ?: ".png").let { if (it.startsWith(".")) it else ".$it" }
         val contentType = if (ext.contains("jpg") || ext.contains("jpeg")) "image/jpeg" else "image/png"
-        val maxZoom = map["maxzoom"]?.toIntOrNull() ?: 20
-        val minZoom = map["minzoom"]?.toIntOrNull() ?: 1
+        val rawMaxZoom = map["maxzoom"]?.toIntOrNull() ?: 20
+        val rawMinZoom = map["minzoom"]?.toIntOrNull() ?: 1
+        val minZoom = rawMinZoom.coerceIn(0, 21)
+        val maxZoom = rawMaxZoom.coerceIn(minZoom, 21)
 
-        // Parse RequestHead for Referer and User-Agent
+        // Parse RequestHead for Referer and User-Agent (do not split on ';' inside User-Agent!)
         val requestHead = map["requesthead"] ?: ""
         var referer: String? = null
         var userAgent: String? = null
-        for (part in requestHead.split("\\r\\n", "\n", ";")) {
+        for (part in requestHead.split("\\r\\n", "\r\n", "\n")) {
             val p = part.trim()
             if (p.startsWith("Referer:", ignoreCase = true)) {
                 referer = p.substringAfter(":").trim()
@@ -457,6 +607,11 @@ object SasZmpParser {
 
         var addressing = SasTileAddressing.XYZ
         val subdomains = mutableListOf<String>()
+        var isZyxOrder = false
+        var isZMinusOne = false
+        var isWmsBbox = false
+        var isEpsg4326 = projCode == 3 || (map["epsg"]?.toIntOrNull() == 4326) || defUrlBase.contains("4326")
+        var isQueryXyz = false
 
         // Analyze GetUrlScript.txt if present and DefURLBase doesn't already have {x}/{y}/{z}
         if (scriptText != null) {
@@ -467,6 +622,27 @@ object SasZmpParser {
                 addressing = SasTileAddressing.TMS
             } else if (lowerScript.contains("getz+1") || lowerScript.contains("getz + 1")) {
                 addressing = SasTileAddressing.Z_PLUS_1
+            } else if (lowerScript.contains("getz-1") || lowerScript.contains("getz - 1")) {
+                isZMinusOne = true
+            }
+
+            if (lowerScript.contains("getlmetr") || lowerScript.contains("getllon") || lowerScript.contains("bbox=")) {
+                isWmsBbox = true
+                if (lowerScript.contains("getllon") || lowerScript.contains("4326")) {
+                    isEpsg4326 = true
+                }
+            }
+
+            if (lowerScript.contains("x='+") || lowerScript.contains("&x=") || lowerScript.contains("?x=")) {
+                isQueryXyz = true
+            }
+
+            // Detect ArcGIS/WMTS z/y/x ordering in GetUrlScript.txt
+            val idxZ = lowerScript.indexOf("getz")
+            val idxY = lowerScript.indexOf("gety")
+            val idxX = lowerScript.indexOf("getx")
+            if (idxZ >= 0 && idxY > idxZ && idxX > idxY) {
+                isZyxOrder = true
             }
 
             // Detect common subdomain arrays in GetUrlScript.txt
@@ -481,15 +657,46 @@ object SasZmpParser {
         var urlTemplate = defUrlBase
         if (urlTemplate.isNotBlank() &&
             !urlTemplate.contains("{x}", ignoreCase = true) &&
-            !urlTemplate.contains("{q}", ignoreCase = true)
+            !urlTemplate.contains("{q}", ignoreCase = true) &&
+            !urlTemplate.contains("{bbox}", ignoreCase = true) &&
+            !urlTemplate.contains("{bbox4326}", ignoreCase = true) &&
+            !urlTemplate.contains("{bbox4326_yx}", ignoreCase = true)
         ) {
-            if (addressing == SasTileAddressing.QUADKEY) {
-                urlTemplate = "${urlTemplate.trimEnd('/')}/{q}$ext"
+            val yToken = if (addressing == SasTileAddressing.TMS) "{-y}" else "{y}"
+            val zToken = when {
+                addressing == SasTileAddressing.Z_PLUS_1 -> "{z+1}"
+                isZMinusOne -> "{z-1}"
+                else -> "{z}"
+            }
+            if (isWmsBbox || urlTemplate.contains("request=getmap", ignoreCase = true)) {
+                val sep = if (urlTemplate.contains("?")) "&" else "?"
+                val isWms130 = urlTemplate.contains("version=1.3", ignoreCase = true)
+                val bboxToken = when {
+                    isEpsg4326 && isWms130 -> "{bbox4326_yx}"
+                    isEpsg4326 -> "{bbox4326}"
+                    else -> "{bbox}"
+                }
+                val hasBboxParam = urlTemplate.contains("bbox=", ignoreCase = true)
+                urlTemplate = if (hasBboxParam) {
+                    if (urlTemplate.endsWith("=")) "$urlTemplate$bboxToken" else urlTemplate
+                } else {
+                    "${urlTemplate}$sep" + "BBOX=$bboxToken&WIDTH=256&HEIGHT=256"
+                }
+            } else if (addressing == SasTileAddressing.QUADKEY) {
+                urlTemplate = if (urlTemplate.contains("?") || urlTemplate.endsWith("=")) {
+                    "$urlTemplate{q}"
+                } else {
+                    "${urlTemplate.trimEnd('/')}/{q}$ext"
+                }
+            } else if (isQueryXyz || urlTemplate.contains("?")) {
+                val sep = if (urlTemplate.endsWith("?") || urlTemplate.endsWith("&")) "" else "&"
+                urlTemplate = "${urlTemplate}$sep" + "x={x}&y=$yToken&z=$zToken"
             } else {
-                // Standard SAS.Planet REST fallback if script wasn't explicit
-                val yToken = if (addressing == SasTileAddressing.TMS) "{-y}" else "{y}"
-                val zToken = if (addressing == SasTileAddressing.Z_PLUS_1) "{z+1}" else "{z}"
-                urlTemplate = "${urlTemplate.trimEnd('/')}/$zToken/{x}/$yToken$ext"
+                urlTemplate = if (isZyxOrder || urlTemplate.contains("/MapServer/tile", ignoreCase = true)) {
+                    "${urlTemplate.trimEnd('/')}/$zToken/$yToken/{x}"
+                } else {
+                    "${urlTemplate.trimEnd('/')}/$zToken/{x}/$yToken$ext"
+                }
             }
         }
 
@@ -573,25 +780,63 @@ object SasTileProxy {
         return quadKey.toString()
     }
 
-    fun resolveRemoteUrl(source: SasMapSource, z: Int, x: Int, y: Int): String {
-        val effectiveY = when (source.projection) {
-            SasProjection.ELLIPTICAL_MERCATOR -> webMercatorYToEllipticalY(z, y)
-            else -> y
+    private fun tileToBbox3857(x: Int, y: Int, z: Int): String {
+        val originShift = 20037508.342789244
+        val n = (1 shl z).toDouble()
+        val tileSize = (2.0 * originShift) / n
+        val minX = -originShift + x * tileSize
+        val maxX = -originShift + (x + 1) * tileSize
+        val maxY = originShift - y * tileSize
+        val minY = originShift - (y + 1) * tileSize
+        return String.format(java.util.Locale.US, "%.4f,%.4f,%.4f,%.4f", minX, minY, maxX, maxY)
+    }
+
+    private fun tileToBbox4326(x: Int, y: Int, z: Int, yxAxisOrder: Boolean = false): String {
+        val n = (1 shl z).toDouble()
+        val minLon = x / n * 360.0 - 180.0
+        val maxLon = (x + 1) / n * 360.0 - 180.0
+        val maxLat = Math.toDegrees(atan(sinh(PI * (1.0 - 2.0 * y / n))))
+        val minLat = Math.toDegrees(atan(sinh(PI * (1.0 - 2.0 * (y + 1) / n))))
+        return if (yxAxisOrder) {
+            String.format(java.util.Locale.US, "%.6f,%.6f,%.6f,%.6f", minLat, minLon, maxLat, maxLon)
+        } else {
+            String.format(java.util.Locale.US, "%.6f,%.6f,%.6f,%.6f", minLon, minLat, maxLon, maxLat)
         }
-        val tmsY = (1 shl z) - 1 - effectiveY
-        val quadKey = tileXYToQuadKey(x, effectiveY, z)
+    }
+
+    fun resolveRemoteUrl(source: SasMapSource, z: Int, x: Int, y: Int): String {
+        val safeZ = z.coerceIn(0, 22)
+        val n = 1 shl safeZ
+        val safeX = ((x % n) + n) % n
+        val safeY = y.coerceIn(0, n - 1)
+
+        val effectiveY = when (source.projection) {
+            SasProjection.ELLIPTICAL_MERCATOR -> webMercatorYToEllipticalY(safeZ, safeY)
+            else -> safeY
+        }
+        val tmsY = (n - 1) - effectiveY
+        val quadKey = tileXYToQuadKey(safeX, effectiveY, safeZ)
         val sub = if (source.subdomains.isNotEmpty()) {
-            source.subdomains[((x + y).let { if (it < 0) -it else it }) % source.subdomains.size]
+            source.subdomains[((safeX + safeY).let { if (it < 0) -it else it }) % source.subdomains.size]
         } else {
             ""
         }
 
         var finalUrl = source.urlTemplate
+        if (finalUrl.contains("{bbox}")) {
+            finalUrl = finalUrl.replace("{bbox}", tileToBbox3857(safeX, effectiveY, safeZ))
+        }
+        if (finalUrl.contains("{bbox4326}")) {
+            finalUrl = finalUrl.replace("{bbox4326}", tileToBbox4326(safeX, effectiveY, safeZ, yxAxisOrder = false))
+        }
+        if (finalUrl.contains("{bbox4326_yx}")) {
+            finalUrl = finalUrl.replace("{bbox4326_yx}", tileToBbox4326(safeX, effectiveY, safeZ, yxAxisOrder = true))
+        }
         finalUrl = finalUrl
-            .replace("{z+1}", (z + 1).toString())
-            .replace("{z-1}", (z - 1).coerceAtLeast(0).toString())
-            .replace("{z}", z.toString())
-            .replace("{x}", x.toString())
+            .replace("{z+1}", (safeZ + 1).toString())
+            .replace("{z-1}", (safeZ - 1).coerceAtLeast(0).toString())
+            .replace("{z}", safeZ.toString())
+            .replace("{x}", safeX.toString())
             .replace("{-y}", tmsY.toString())
             .replace("{y}", if (source.addressing == SasTileAddressing.TMS) tmsY.toString() else effectiveY.toString())
             .replace("{q}", quadKey)
@@ -637,8 +882,9 @@ object SasTileProxy {
             return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
         }
 
+        var connection: HttpURLConnection? = null
         try {
-            val connection = URL(remoteUrl).openConnection() as HttpURLConnection
+            connection = URL(remoteUrl).openConnection() as HttpURLConnection
             connection.connectTimeout = 4000
             connection.readTimeout = 4000
             connection.useCaches = false
@@ -661,6 +907,8 @@ object SasTileProxy {
             }
         } catch (_: Exception) {
             // Fail gracefully when offline or server unreachable
+        } finally {
+            connection?.disconnect()
         }
 
         return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
@@ -752,8 +1000,9 @@ object SasAreaDownloader {
         val helper = TileCacheDatabaseHelper.getInstance(context)
         if (helper.getTile(remoteUrl) != null) return 0
 
+        var connection: HttpURLConnection? = null
         return try {
-            val connection = URL(remoteUrl).openConnection() as HttpURLConnection
+            connection = URL(remoteUrl).openConnection() as HttpURLConnection
             connection.connectTimeout = 4500
             connection.readTimeout = 4500
             connection.useCaches = false
@@ -775,6 +1024,8 @@ object SasAreaDownloader {
             } else -1
         } catch (_: Exception) {
             -1
+        } finally {
+            connection?.disconnect()
         }
     }
 

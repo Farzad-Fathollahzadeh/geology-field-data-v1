@@ -3786,7 +3786,7 @@ fun DynamicSupportPanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Design Bolt Length (L):", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(String.format(Locale.US, "%.2f meters", boltLength), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF00C853))
+                    Text(String.format(Locale.US, "%.2f meters", boltLength), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                 }
 
                 Row(

@@ -73,6 +73,14 @@ fun ToolsContent(
 ) {
     var selectedToolTab by remember { mutableStateOf(0) } // 0 = Mineral ID, 1 = Lithology, 2 = QAPF Plotter, 3 = Structural Geometry, 4 = Converter, 5 = Developer Profile
     val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
+    val requestedToolTab by viewModel.requestedToolTab.collectAsStateWithLifecycle()
+
+    LaunchedEffect(requestedToolTab) {
+        requestedToolTab?.let { targetTab ->
+            selectedToolTab = targetTab.coerceIn(0, 12)
+            viewModel.consumeRequestedToolTab()
+        }
+    }
 
     val primaryColor = MaterialTheme.colorScheme.primary
 
@@ -256,7 +264,7 @@ fun ToolsContent(
                 0 -> FieldCompassModule(isFarsiMode)
                 1 -> SchmidtHammerModule(isFarsiMode)
                 2 -> MiningEconomicsModule(isFarsiMode)
-                3 -> GeologicalCrossSectionModule(isFarsiMode)
+                3 -> GeologicalCrossSectionModule(isFarsiMode = isFarsiMode, viewModel = viewModel)
                 4 -> AiGeoAssistantModule(isFarsiMode)
                 5 -> SampleLabelManagerModule(viewModel, isFarsiMode)
                 6 -> MineralIdHelper(viewModel)
@@ -1653,7 +1661,7 @@ fun MineralIdHelper(viewModel: GeologyViewModel) {
                                 Box(
                                     modifier = Modifier
                                         .background(
-                                            color = if (bestMatch.second >= 85) Color(0xFF00C853).copy(alpha = 0.15f) else Color(0xFFFFB300).copy(alpha = 0.15f),
+                                            color = if (bestMatch.second >= 85) Color(0xFF0D47A1).copy(alpha = 0.14f) else Color(0xFFFFB300).copy(alpha = 0.18f),
                                             shape = RoundedCornerShape(12.dp)
                                         )
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1662,7 +1670,7 @@ fun MineralIdHelper(viewModel: GeologyViewModel) {
                                         text = "${bestMatch.second}% MATCH",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 12.sp,
-                                        color = if (bestMatch.second >= 85) Color(0xFF003300) else Color(0xFFE65100)
+                                        color = if (bestMatch.second >= 85) Color(0xFF0D47A1) else Color(0xFFB45309)
                                     )
                                 }
                             }

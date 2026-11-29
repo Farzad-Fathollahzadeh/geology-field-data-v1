@@ -180,13 +180,21 @@ fun MiningEconomicsModule(
             }
         }
 
+        val isDark = com.example.ui.theme.isAppDarkTheme()
+        val kpiCardBg = if (isDark) Color(0xFF1E2430) else MaterialTheme.colorScheme.surface
+        val kpiBoxBg = if (isDark) Color(0xFF263242) else Color(0xFFF1F5F9)
+        val tableBg = if (isDark) Color(0xFF161B22) else Color(0xFFF8FAFC)
+        val kpiBorder = if (isDark) Color(0xFF384252) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+        val labelMuted = if (isDark) Color(0xFFB0BEC5) else Color(0xFF475569)
+        val titleInk = if (isDark) Color.White else Color(0xFF0F172A)
+
         // Summary KPI Display Dashboard
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2430)),
+            colors = CardDefaults.cardColors(containerColor = kpiCardBg),
             shape = RoundedCornerShape(18.dp),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.5.dp),
-            border = BorderStroke(1.dp, Color(0xFF384252))
+            border = BorderStroke(1.dp, kpiBorder)
         ) {
             Column(
                 modifier = Modifier.padding(16.dp),
@@ -196,7 +204,7 @@ fun MiningEconomicsModule(
                     text = if (isFarsiMode) "نتایج اقتصادی و عیارهای معادل کانسنگ" else "Economic Valuation & Normalized Equivalence",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFFCA28)
+                    color = MaterialTheme.colorScheme.primary
                 )
 
                 Row(
@@ -207,27 +215,27 @@ fun MiningEconomicsModule(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .background(Color(0xFF263242), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFF455A64), RoundedCornerShape(12.dp))
+                            .background(kpiBoxBg, RoundedCornerShape(12.dp))
+                            .border(1.dp, kpiBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = if (isFarsiMode) "عیار معادل مس" else "Copper Equivalent",
                                 fontSize = 10.sp,
-                                color = Color(0xFFB0BEC5)
+                                color = labelMuted
                             )
                             Text(
                                 text = "${df2.format(cuEq)} %",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color(0xFFFF8A65)
+                                color = if (isDark) Color(0xFFFF8A65) else Color(0xFFB45309)
                             )
                             Text(
                                 text = "CuEq (Cu+Au+Mo+Ag)",
                                 fontSize = 9.sp,
-                                color = Color(0xFF90A4AE)
+                                color = labelMuted
                             )
                         }
                     }
@@ -236,27 +244,27 @@ fun MiningEconomicsModule(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .background(Color(0xFF263242), RoundedCornerShape(12.dp))
-                            .border(1.dp, Color(0xFF455A64), RoundedCornerShape(12.dp))
+                            .background(kpiBoxBg, RoundedCornerShape(12.dp))
+                            .border(1.dp, kpiBorder, RoundedCornerShape(12.dp))
                             .padding(12.dp)
                     ) {
                         Column {
                             Text(
                                 text = if (isFarsiMode) "عیار معادل طلا" else "Gold Equivalent",
                                 fontSize = 10.sp,
-                                color = Color(0xFFB0BEC5)
+                                color = labelMuted
                             )
                             Text(
                                 text = "${df2.format(auEq)} g/t",
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Black,
                                 fontFamily = FontFamily.Monospace,
-                                color = Color(0xFFFFD54F)
+                                color = if (isDark) Color(0xFFFFD54F) else Color(0xFF0D47A1)
                             )
                             Text(
                                 text = "AuEq (Au+Cu+Mo+Ag)",
                                 fontSize = 9.sp,
-                                color = Color(0xFF90A4AE)
+                                color = labelMuted
                             )
                         }
                     }
@@ -266,7 +274,8 @@ fun MiningEconomicsModule(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color(0xFF161B22), RoundedCornerShape(10.dp))
+                        .background(tableBg, RoundedCornerShape(10.dp))
+                        .border(0.8.dp, kpiBorder, RoundedCornerShape(10.dp))
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -274,43 +283,43 @@ fun MiningEconomicsModule(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "ارزش ناخالص درجا (NSR):" else "Gross Value (NSR/t):", fontSize = 11.sp, color = Color(0xFF90A4AE))
-                        Text("$${df2.format(totalNSRPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF81C784))
+                        Text(if (isFarsiMode) "ارزش ناخالص درجا (NSR):" else "Gross Value (NSR/t):", fontSize = 11.sp, color = labelMuted)
+                        Text("$${df2.format(totalNSRPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "مجموع هزینه عملیاتی (OPEX):" else "Total OPEX/t:", fontSize = 11.sp, color = Color(0xFF90A4AE))
-                        Text("$${df2.format(totalOpexPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFFAB91))
+                        Text(if (isFarsiMode) "مجموع هزینه عملیاتی (OPEX):" else "Total OPEX/t:", fontSize = 11.sp, color = labelMuted)
+                        Text("$${df2.format(totalOpexPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isDark) Color(0xFFFFAB91) else Color(0xFF9A3412))
                     }
-                    Divider(color = Color(0xFF30363D))
+                    Divider(color = kpiBorder)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "حاشیه سود خالص (Net Margin):" else "Net Margin / Profit:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(if (isFarsiMode) "حاشیه سود خالص (Net Margin):" else "Net Margin / Profit:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleInk)
                         Text(
                             text = "$${df2.format(netMarginPerTonne)} / tonne",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Black,
-                            color = if (netMarginPerTonne >= 0) Color(0xFF00E676) else Color(0xFFFF5252)
+                            color = if (netMarginPerTonne >= 0) (if (isDark) Color(0xFF60A5FA) else Color(0xFF0D47A1)) else Color(0xFFC62828)
                         )
                     }
-                    Divider(color = Color(0xFF30363D))
+                    Divider(color = kpiBorder)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off CuEq):" else "Break-even Cut-off (CuEq):", fontSize = 10.5.sp, color = Color(0xFFFFD54F))
-                        Text("${df3.format(breakEvenCuEq)} % CuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F))
+                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off CuEq):" else "Break-even Cut-off (CuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text("${df3.format(breakEvenCuEq)} % CuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off AuEq):" else "Break-even Cut-off (AuEq):", fontSize = 10.5.sp, color = Color(0xFFFFD54F))
-                        Text("${df3.format(breakEvenAuEq)} g/t AuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFFD54F))
+                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off AuEq):" else "Break-even Cut-off (AuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text("${df3.format(breakEvenAuEq)} g/t AuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }

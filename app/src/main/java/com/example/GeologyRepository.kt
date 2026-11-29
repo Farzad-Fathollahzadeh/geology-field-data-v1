@@ -58,6 +58,20 @@ class GeologyRepository(
         }
         .flowOn(ioDispatcher)
 
+    val allContacts: Flow<List<GeologicalContactEntity>> = dao.getAllContacts()
+        .catch { e ->
+            Log.e(TAG, "Error fetching geological contacts flow", e)
+            emit(emptyList())
+        }
+        .flowOn(ioDispatcher)
+
+    val allPicklists: Flow<List<ProjectPicklistEntity>> = dao.getAllPicklists()
+        .catch { e ->
+            Log.e(TAG, "Error fetching project picklists flow", e)
+            emit(emptyList())
+        }
+        .flowOn(ioDispatcher)
+
     fun getProjectById(id: Int): Flow<Project?> = dao.getProjectById(id)
         .catch { e ->
             Log.e(TAG, "Error fetching project $id", e)
@@ -124,6 +138,13 @@ class GeologyRepository(
     fun getRockMechanicsEvaluationsForProject(projectId: Int): Flow<List<RockMechanicsEvaluation>> = dao.getRockMechanicsEvaluationsForProject(projectId)
         .catch { e ->
             Log.e(TAG, "Error fetching rock mechanics for project $projectId", e)
+            emit(emptyList())
+        }
+        .flowOn(ioDispatcher)
+
+    fun getContactsForProject(projectId: Int): Flow<List<GeologicalContactEntity>> = dao.getContactsForProject(projectId)
+        .catch { e ->
+            Log.e(TAG, "Error fetching contacts for project $projectId", e)
             emit(emptyList())
         }
         .flowOn(ioDispatcher)
@@ -299,6 +320,22 @@ class GeologyRepository(
         }
     }
 
+    suspend fun insertContact(contact: GeologicalContactEntity) = withContext(ioDispatcher) {
+        try {
+            dao.insertContact(contact)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting geological contact", e)
+        }
+    }
+
+    suspend fun deleteContactById(id: String) = withContext(ioDispatcher) {
+        try {
+            dao.deleteContactById(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting geological contact $id", e)
+        }
+    }
+
     // --- SYNCHRONOUS/EXPORT BATCH QUERIES ---
 
     suspend fun getStationsForProjectSync(projectId: Int): List<Station> = withContext(ioDispatcher) {
@@ -315,6 +352,39 @@ class GeologyRepository(
 
     suspend fun getTracksForProjectSync(projectId: Int): List<Track> = withContext(ioDispatcher) {
         try { dao.getTracksForProjectSync(projectId) } catch (e: Exception) { emptyList() }
+    }
+
+    suspend fun getContactsForProjectSync(projectId: Int): List<GeologicalContactEntity> = withContext(ioDispatcher) {
+        try { dao.getContactsForProjectSync(projectId) } catch (e: Exception) { emptyList() }
+    }
+
+    suspend fun getPicklistsForProjectSync(projectId: Int): List<ProjectPicklistEntity> = withContext(ioDispatcher) {
+        try { dao.getPicklistsForProjectSync(projectId) } catch (e: Exception) { emptyList() }
+    }
+
+    suspend fun insertPicklistItem(item: ProjectPicklistEntity): Long = withContext(ioDispatcher) {
+        try {
+            dao.insertPicklistItem(item)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting picklist item", e)
+            -1L
+        }
+    }
+
+    suspend fun deletePicklistItemById(id: Int) = withContext(ioDispatcher) {
+        try {
+            dao.deletePicklistItemById(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting picklist item $id", e)
+        }
+    }
+
+    suspend fun updateObservationPhotoPath(obsId: Int, photoPath: String?) = withContext(ioDispatcher) {
+        try {
+            dao.updateObservationPhotoPath(obsId, photoPath)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error updating observation photo path", e)
+        }
     }
 
     suspend fun getBoreholesForProjectSync(projectId: Int): List<Borehole> = withContext(ioDispatcher) {

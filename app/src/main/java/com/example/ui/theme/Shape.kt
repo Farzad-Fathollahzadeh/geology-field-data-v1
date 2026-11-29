@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
@@ -68,20 +67,12 @@ object GeoCardStyle {
         CardDefaults.elevatedCardElevation(defaultElevation = defaultElevation)
 
     @Composable
-    fun containerColor(): Color {
-        val isDark = isSystemInDarkTheme()
-        return if (isDark) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.surface
-        }
-    }
+    fun containerColor(): Color = MaterialTheme.colorScheme.surface
 
     @Composable
     fun elevatedContainerColor(): Color {
-        val isDark = isSystemInDarkTheme()
-        return if (isDark) {
-            Color(0xFF222623)
+        return if (isAppDarkTheme()) {
+            MaterialTheme.colorScheme.surfaceVariant
         } else {
             Color(0xFFFFFFFF)
         }

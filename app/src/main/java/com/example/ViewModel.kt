@@ -45,6 +45,62 @@ data class MapCoordinate(
     val lon: Double
 )
 
+// --- APP-WIDE TAB & MAP COORDINATION ---
+enum class MainTab {
+    Home, GeologicalMapping, BoreholeLogging, RockMechanics, Stereonet, Map, Tools
+}
+
+data class MapPanCommand(
+    val seq: Long,
+    val centerLat: Double = 0.0,
+    val centerLon: Double = 0.0,
+    val zoom: Int? = null,
+    val south: Double? = null,
+    val west: Double? = null,
+    val north: Double? = null,
+    val east: Double? = null,
+    val targetStation: Station? = null
+)
+
+data class GeologicalContact(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val name: String,
+    val type: String, // "FORMATION_CONTACT", "FAULT_CONTACT", "GRADATIONAL_CONTACT"
+    val points: List<Station>,
+    val colorHex: String
+)
+
+data class StereonetFilterRequest(
+    val projectId: Int,
+    val stationIds: Set<Int>,
+    val filterSummary: String
+)
+
+data class CrossSectionFormationSeed(
+    val name: String,
+    val lithologyName: String,
+    val trueDip: Double,
+    val trueDipDir: Double,
+    val thicknessMeters: Double = 120.0
+)
+
+data class CrossSectionLaunchRequest(
+    val seq: Long = System.nanoTime(),
+    val azimuthDeg: Int,
+    val lengthMeters: Double,
+    val startLat: Double,
+    val startLon: Double,
+    val endLat: Double,
+    val endLon: Double,
+    val baseElevationM: Double,
+    val reliefM: Double,
+    val seedFormations: List<CrossSectionFormationSeed>,
+    val hasFault: Boolean = false,
+    val faultPositionRatio: Float = 0.5f,
+    val faultDip: Double = 65.0,
+    val summary: String = ""
+)
+
 // --- SPATIAL DATA OVERLAY MODELS ---
 data class Coord(val lat: Double, val lon: Double)
 
@@ -100,16 +156,319 @@ class GeologyViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Persistent Geological Contacts / Boundaries synced with active project
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val activeProjectContacts: StateFlow<List<GeologicalContact>> = combine(
+        _activeProject,
+        allStations,
+        repository.allContacts
+    ) { proj, stationsList, entities ->
+        val stationById = stationsList.associateBy { it.id }
+        val relevant = if (proj != null) {
+            entities.filter { it.projectId == proj.id }
+        } else {
+            entities
+        }
+        relevant.map { entity ->
+            GeologicalContact(
+                id = entity.id,
+                name = entity.name,
+                type = entity.type,
+                points = deserializeContactPoints(entity.pointsJson, entity.projectId, stationById),
+                colorHex = entity.colorHex
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Controlled Picklists synced with active project
+    val activeProjectPicklists: StateFlow<List<ProjectPicklistEntity>> = combine(
+        _activeProject,
+        repository.allPicklists
+    ) { proj, items ->
+        if (proj != null) items.filter { it.projectId == proj.id } else items
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Cross-App Navigation Requests (Map <-> Station / Project / Stereonet / CrossSection)
+    private val _requestedTab = MutableStateFlow<MainTab?>(null)
+    val requestedTab: StateFlow<MainTab?> = _requestedTab
+
+    private val _requestedToolTab = MutableStateFlow<Int?>(null)
+    val requestedToolTab: StateFlow<Int?> = _requestedToolTab
+
+    private val _pendingMapFocus = MutableStateFlow<MapPanCommand?>(null)
+    val pendingMapFocus: StateFlow<MapPanCommand?> = _pendingMapFocus
+
+    private val _pendingStereonetFilter = MutableStateFlow<StereonetFilterRequest?>(null)
+    val pendingStereonetFilter: StateFlow<StereonetFilterRequest?> = _pendingStereonetFilter
+
+    private val _pendingCrossSection = MutableStateFlow<CrossSectionLaunchRequest?>(null)
+    val pendingCrossSection: StateFlow<CrossSectionLaunchRequest?> = _pendingCrossSection
+
+    fun navigateToTab(tab: MainTab) {
+        _requestedTab.value = tab
+    }
+
+    fun consumeTabNavigationRequest() {
+        _requestedTab.value = null
+    }
+
+    fun consumeMapFocusRequest() {
+        _pendingMapFocus.value = null
+    }
+
+    fun openMapSelectionInStereonet(projectId: Int, stationIds: Set<Int>, summary: String) {
+        if (projectId > 0) loadProject(projectId)
+        _pendingStereonetFilter.value = StereonetFilterRequest(
+            projectId = projectId,
+            stationIds = stationIds,
+            filterSummary = summary
+        )
+        _requestedTab.value = MainTab.Stereonet
+    }
+
+    fun clearStereonetFilter() {
+        _pendingStereonetFilter.value = null
+    }
+
+    fun openCrossSectionFromMap(request: CrossSectionLaunchRequest) {
+        _pendingCrossSection.value = request
+        _requestedToolTab.value = 3 // Cross-Section tab in ToolsModule
+        _requestedTab.value = MainTab.Tools
+    }
+
+    fun consumePendingCrossSection() {
+        _pendingCrossSection.value = null
+    }
+
+    fun consumeRequestedToolTab() {
+        _requestedToolTab.value = null
+    }
+
+    fun addProjectPicklistItem(
+        projectId: Int,
+        category: String,
+        label: String,
+        code: String = "",
+        colorHex: String = "#4CAF50"
+    ) {
+        if (projectId <= 0 || label.isBlank()) return
+        viewModelScope.launch {
+            repository.insertPicklistItem(
+                ProjectPicklistEntity(
+                    projectId = projectId,
+                    category = category,
+                    label = label.trim(),
+                    code = code.trim(),
+                    colorHex = colorHex
+                )
+            )
+        }
+    }
+
+    fun deleteProjectPicklistItem(id: Int) {
+        viewModelScope.launch {
+            repository.deletePicklistItemById(id)
+        }
+    }
+
+    fun seedStandardProjectPicklists(projectId: Int) {
+        if (projectId <= 0) return
+        viewModelScope.launch {
+            val existing = repository.getPicklistsForProjectSync(projectId)
+            val existingKeys = existing.map { "${it.category}:${it.label.lowercase()}" }.toSet()
+            val defaults = listOf(
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Limestone", code = "Ls", colorHex = "#64B5F6"),
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Sandstone", code = "Ss", colorHex = "#FFD54F"),
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Shale / Marl", code = "Sh", colorHex = "#A1887F"),
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Andesite", code = "An", colorHex = "#8D6E63"),
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Granodiorite", code = "Gd", colorHex = "#F06292"),
+                ProjectPicklistEntity(projectId = projectId, category = "LITHOLOGY", label = "Basalt", code = "Bs", colorHex = "#607D8B"),
+                ProjectPicklistEntity(projectId = projectId, category = "ALTERATION", label = "Potassic", code = "Pot", colorHex = "#FF7043"),
+                ProjectPicklistEntity(projectId = projectId, category = "ALTERATION", label = "Phyllic (QSP)", code = "Phy", colorHex = "#FFEE58"),
+                ProjectPicklistEntity(projectId = projectId, category = "ALTERATION", label = "Argillic", code = "Arg", colorHex = "#BCAAA4"),
+                ProjectPicklistEntity(projectId = projectId, category = "ALTERATION", label = "Propylitic", code = "Pro", colorHex = "#66BB6A"),
+                ProjectPicklistEntity(projectId = projectId, category = "MINERALIZATION", label = "Porphyry Cu-Au", code = "CuAu", colorHex = "#26C6DA"),
+                ProjectPicklistEntity(projectId = projectId, category = "MINERALIZATION", label = "Epithermal Quartz Vein", code = "EpV", colorHex = "#AB47BC")
+            )
+            defaults.forEach { item ->
+                if ("${item.category}:${item.label.lowercase()}" !in existingKeys) {
+                    repository.insertPicklistItem(item)
+                }
+            }
+        }
+    }
+
+    fun updateObservationPhotoPath(obsId: Int, photoPath: String?, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            repository.updateObservationPhotoPath(obsId, photoPath)
+            _activeStation.value?.id?.let { loadStation(it) }
+            onDone?.invoke()
+        }
+    }
+
+    fun openStationOnMap(station: Station) {
+        loadProject(station.projectId)
+        _activeStation.value = station
+        _pendingMapFocus.value = MapPanCommand(
+            seq = System.nanoTime(),
+            centerLat = station.latitude,
+            centerLon = station.longitude,
+            zoom = 17,
+            targetStation = station
+        )
+        _requestedTab.value = MainTab.Map
+    }
+
+    fun openProjectOnMap(projectId: Int, stationsList: List<Station>) {
+        loadProject(projectId)
+        if (stationsList.isNotEmpty()) {
+            val minLat = stationsList.minOf { it.latitude }
+            val maxLat = stationsList.maxOf { it.latitude }
+            val minLon = stationsList.minOf { it.longitude }
+            val maxLon = stationsList.maxOf { it.longitude }
+            val midLat = (minLat + maxLat) / 2.0
+            val midLon = (minLon + maxLon) / 2.0
+            val isSinglePoint = stationsList.size == 1 || (Math.abs(maxLat - minLat) < 1e-5 && Math.abs(maxLon - minLon) < 1e-5)
+            _pendingMapFocus.value = if (isSinglePoint) {
+                MapPanCommand(
+                    seq = System.nanoTime(),
+                    centerLat = midLat,
+                    centerLon = midLon,
+                    zoom = 16,
+                    targetStation = stationsList.firstOrNull()
+                )
+            } else {
+                val padLat = ((maxLat - minLat) * 0.15).coerceAtLeast(0.002)
+                val padLon = ((maxLon - minLon) * 0.15).coerceAtLeast(0.002)
+                MapPanCommand(
+                    seq = System.nanoTime(),
+                    centerLat = midLat,
+                    centerLon = midLon,
+                    south = minLat - padLat,
+                    west = minLon - padLon,
+                    north = maxLat + padLat,
+                    east = maxLon + padLon
+                )
+            }
+        }
+        _requestedTab.value = MainTab.Map
+    }
+
+    fun openStationDetailFromMap(stationId: Int) {
+        if (stationId <= 0) return
+        setActiveStation(stationId)
+        navigateTo(Screen.StationDetail(stationId))
+        _requestedTab.value = MainTab.GeologicalMapping
+    }
+
+    fun saveGeologicalContact(
+        name: String,
+        type: String,
+        stations: List<Station>,
+        colorHex: String,
+        onSaved: ((Boolean) -> Unit)? = null
+    ) {
+        if (stations.size < 2) {
+            onSaved?.invoke(false)
+            return
+        }
+        val targetProjectId = _activeProject.value?.id ?: stations.firstOrNull()?.projectId
+        if (targetProjectId == null || targetProjectId <= 0) {
+            onSaved?.invoke(false)
+            return
+        }
+        viewModelScope.launch {
+            val entity = GeologicalContactEntity(
+                projectId = targetProjectId,
+                name = name.ifBlank { "Contact" },
+                type = type,
+                colorHex = colorHex,
+                pointsJson = serializeContactPoints(stations)
+            )
+            repository.insertContact(entity)
+            onSaved?.invoke(true)
+        }
+    }
+
+    fun deleteGeologicalContact(contactId: String) {
+        viewModelScope.launch {
+            repository.deleteContactById(contactId)
+        }
+    }
+
+    private fun serializeContactPoints(points: List<Station>): String {
+        val arr = org.json.JSONArray()
+        points.forEach { st ->
+            arr.put(
+                org.json.JSONObject().apply {
+                    put("id", st.id)
+                    put("code", st.stationCode)
+                    put("lat", st.latitude)
+                    put("lon", st.longitude)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun deserializeContactPoints(
+        json: String,
+        projectId: Int,
+        stationById: Map<Int, Station>
+    ): List<Station> {
+        val result = mutableListOf<Station>()
+        try {
+            val arr = org.json.JSONArray(json)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optInt("id", -1)
+                val resolved = stationById[id]
+                if (resolved != null) {
+                    result.add(resolved)
+                } else {
+                    result.add(
+                        Station(
+                            id = id,
+                            projectId = projectId,
+                            stationCode = obj.optString("code", "PT-${i + 1}"),
+                            prefix = "",
+                            latitude = obj.optDouble("lat", 0.0),
+                            longitude = obj.optDouble("lon", 0.0),
+                            elevation = 0.0,
+                            accuracy = 0.0,
+                            utmEasting = 0.0,
+                            utmNorthing = 0.0,
+                            utmZone = ""
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
     // Preference State Flows
     val themeSetting = MutableStateFlow(prefs.getString("theme", "Light") ?: "Light")
     val fontSizeSetting = MutableStateFlow(prefs.getString("font_size", "Standard") ?: "Standard")
     val coordSystemSetting = MutableStateFlow(prefs.getString("coord_system", "UTM") ?: "UTM")
     val customEpsgCode = MutableStateFlow(prefs.getString("custom_epsg_code", "32639") ?: "32639")
     val isFarsiModeSetting = MutableStateFlow(prefs.getBoolean("is_farsi_mode", false))
+    val isGloveFieldModeSetting = MutableStateFlow(prefs.getBoolean("is_glove_field_mode", false))
+    val isControlledPicklistEnforced = MutableStateFlow(prefs.getBoolean("controlled_picklist_enforced", false))
     val isKalmanSmoothingEnabled = MutableStateFlow(prefs.getBoolean("kalman_smoothing", true))
     val gpsAccuracyLimit = MutableStateFlow(prefs.getFloat("gps_accuracy_limit", 20.0f))
     val gpsMinDisplacement = MutableStateFlow(prefs.getFloat("gps_min_displacement", 2.0f))
     val gpsIntervalSetting = MutableStateFlow(prefs.getString("gps_interval", "Balanced") ?: "Balanced")
+
+    fun setGloveFieldModeSetting(enabled: Boolean) {
+        isGloveFieldModeSetting.value = enabled
+        prefs.edit().putBoolean("is_glove_field_mode", enabled).apply()
+    }
+
+    fun setControlledPicklistEnforced(enabled: Boolean) {
+        isControlledPicklistEnforced.value = enabled
+        prefs.edit().putBoolean("controlled_picklist_enforced", enabled).apply()
+    }
 
     // GPS drift and noise filtering preferences
     val isMovingAverageEnabled = MutableStateFlow(prefs.getBoolean("moving_average_enabled", true))
@@ -166,6 +525,25 @@ class GeologyViewModel(
     // Initialize state
     init {
         refreshUserMaps()
+        if (customTileUrl.value.isNotBlank() && SasZmpStorage.findSourceById(application, "custom_xyz_server") == null) {
+            syncCustomTileSasSource(customTileLabel.value, customTileUrl.value)
+        }
+        viewModelScope.launch {
+            val alreadyAutoSeeded = prefs.getBoolean("sample_project_auto_seeded_v1", false)
+            val existingProjects = dao.getAllProjects().firstOrNull() ?: emptyList()
+            if (!alreadyAutoSeeded && existingProjects.isEmpty()) {
+                val res = withContext(Dispatchers.IO) {
+                    SampleProjectSeeder.seedCompleteSampleProject(application, dao, repository)
+                }
+                prefs.edit().putBoolean("sample_project_auto_seeded_v1", true).apply()
+                loadProject(res.projectId)
+            } else if (!alreadyAutoSeeded) {
+                prefs.edit().putBoolean("sample_project_auto_seeded_v1", true).apply()
+            } else if (_activeProject.value == null && existingProjects.isNotEmpty()) {
+                val preferred = SampleProjectSeeder.findExistingSampleProject(existingProjects) ?: existingProjects.first()
+                loadProject(preferred.id)
+            }
+        }
     }
 
     fun refreshUserMaps() {
@@ -186,6 +564,9 @@ class GeologyViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             TileCacheDatabaseHelper.getInstance(application).clearCache()
             sasCacheStats.value = Pair(0, 0L)
+            if (sasDownloadProgress.value?.isRunning != true) {
+                sasDownloadProgress.value = null
+            }
         }
     }
 
@@ -198,13 +579,19 @@ class GeologyViewModel(
     ) {
         sasDownloadJob?.cancel()
         sasDownloadJob = viewModelScope.launch(Dispatchers.IO) {
-            val baseSource = SasZmpStorage.findSourceById(application, activeSasSourceId.value)
+            val effectiveSourceId = if (useCustomTile.value && customTileUrl.value.isNotBlank()) {
+                "custom_xyz_server"
+            } else {
+                activeSasSourceId.value
+            }
+            val baseSource = SasZmpStorage.findSourceById(application, effectiveSourceId)
+                ?: SasZmpStorage.findSourceById(application, activeSasSourceId.value)
                 ?: SasPlanetCatalog.builtInBaseMaps.first()
             val effectiveMaxZoom = maxZoom.coerceAtMost(baseSource.maxZoom).coerceAtLeast(minZoom)
             val tiles = SasAreaDownloader.computeTileList(centerLat, centerLon, radiusKm, minZoom, effectiveMaxZoom)
-            var completed = 0
-            var skipped = 0
-            var failed = 0
+            val completed = java.util.concurrent.atomic.AtomicInteger(0)
+            val skipped = java.util.concurrent.atomic.AtomicInteger(0)
+            val failed = java.util.concurrent.atomic.AtomicInteger(0)
             sasDownloadProgress.value = SasDownloadProgress(
                 sourceId = baseSource.id,
                 sourceName = baseSource.name,
@@ -212,37 +599,52 @@ class GeologyViewModel(
                 centerLon = centerLon,
                 radiusKm = radiusKm,
                 minZoom = minZoom,
-                maxZoom = maxZoom,
+                maxZoom = effectiveMaxZoom,
                 totalTiles = tiles.size,
                 completedTiles = 0,
                 skippedCached = 0,
                 failedTiles = 0,
                 isRunning = true
             )
-            for ((z, x, y) in tiles) {
-                if (!isActive) break
-                val res = SasAreaDownloader.downloadSingleTile(application, baseSource, z, x, y)
-                when (res) {
-                    0 -> skipped++
-                    1 -> completed++
-                    else -> failed++
-                }
-                if ((completed + skipped + failed) % 5 == 0 || (completed + skipped + failed) == tiles.size) {
-                    sasDownloadProgress.value = SasDownloadProgress(
-                        sourceId = baseSource.id,
-                        sourceName = baseSource.name,
-                        centerLat = centerLat,
-                        centerLon = centerLon,
-                        radiusKm = radiusKm,
-                        minZoom = minZoom,
-                        maxZoom = maxZoom,
-                        totalTiles = tiles.size,
-                        completedTiles = completed,
-                        skippedCached = skipped,
-                        failedTiles = failed,
-                        isRunning = true
-                    )
-                }
+            val semaphore = kotlinx.coroutines.sync.Semaphore(6)
+            kotlinx.coroutines.coroutineScope {
+                tiles.map { (z, x, y) ->
+                    async(Dispatchers.IO) {
+                        if (!isActive) return@async
+                        semaphore.acquire()
+                        try {
+                            if (!isActive) return@async
+                            val res = SasAreaDownloader.downloadSingleTile(application, baseSource, z, x, y)
+                            when (res) {
+                                0 -> skipped.incrementAndGet()
+                                1 -> completed.incrementAndGet()
+                                else -> failed.incrementAndGet()
+                            }
+                            val c = completed.get()
+                            val s = skipped.get()
+                            val f = failed.get()
+                            val totalDone = c + s + f
+                            if (totalDone % 6 == 0 || totalDone == tiles.size) {
+                                sasDownloadProgress.value = SasDownloadProgress(
+                                    sourceId = baseSource.id,
+                                    sourceName = baseSource.name,
+                                    centerLat = centerLat,
+                                    centerLon = centerLon,
+                                    radiusKm = radiusKm,
+                                    minZoom = minZoom,
+                                    maxZoom = effectiveMaxZoom,
+                                    totalTiles = tiles.size,
+                                    completedTiles = c,
+                                    skippedCached = s,
+                                    failedTiles = f,
+                                    isRunning = true
+                                )
+                            }
+                        } finally {
+                            semaphore.release()
+                        }
+                    }
+                }.awaitAll()
             }
             sasDownloadProgress.value = SasDownloadProgress(
                 sourceId = baseSource.id,
@@ -251,14 +653,20 @@ class GeologyViewModel(
                 centerLon = centerLon,
                 radiusKm = radiusKm,
                 minZoom = minZoom,
-                maxZoom = maxZoom,
+                maxZoom = effectiveMaxZoom,
                 totalTiles = tiles.size,
-                completedTiles = completed,
-                skippedCached = skipped,
-                failedTiles = failed,
+                completedTiles = completed.get(),
+                skippedCached = skipped.get(),
+                failedTiles = failed.get(),
                 isRunning = false
             )
             refreshSasCacheStats()
+        }
+    }
+
+    fun dismissSasDownloadProgress() {
+        if (sasDownloadProgress.value?.isRunning != true) {
+            sasDownloadProgress.value = null
         }
     }
 
@@ -274,9 +682,10 @@ class GeologyViewModel(
             val result = withContext(Dispatchers.IO) {
                 val source = SasZmpStorage.findSourceById(application, prog.sourceId)
                     ?: SasPlanetCatalog.builtInBaseMaps.first()
-                val safeBase = (customName?.takeIf { it.isNotBlank() }
+                val rawBase = (customName?.takeIf { it.isNotBlank() }
                     ?: "SAS_${source.id}_Z${prog.minZoom}-${prog.maxZoom}_${System.currentTimeMillis() / 1000}")
-                    .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+                val safeBase = rawBase.replace(Regex("[^a-zA-Z0-9\\u0600-\\u06FF_\\-]"), "_").trim('_')
+                    .ifBlank { "SAS_${source.id}_Z${prog.minZoom}-${prog.maxZoom}_${System.currentTimeMillis() / 1000}" }
                 val fileName = if (safeBase.endsWith(".mbtiles", true)) safeBase else "$safeBase.mbtiles"
                 val destFile = java.io.File(UserMapManager.getMbtilesDir(application), fileName)
 
@@ -367,17 +776,80 @@ class GeologyViewModel(
             val result = withContext(Dispatchers.IO) {
                 SasZmpParser.importFromUri(context, uri)
             }
-            result.onSuccess { source ->
-                SasZmpStorage.addOrUpdateSource(application, source)
-                sasCustomSources.value = SasZmpStorage.getCustomSources(application)
-                if (source.isOverlay) {
-                    val current = activeSasOverlayIds.value.toMutableSet()
-                    current.add(source.id)
-                    activeSasOverlayIds.value = current
-                    prefs.edit().putStringSet("active_sas_overlay_ids", current).apply()
-                } else {
-                    setActiveSasSourceId(source.id)
+            activateImportedSasSource(result, onResult)
+        }
+    }
+
+    fun importSasZmpFromUrl(rawUrl: String, onResult: (Result<SasMapSource>) -> Unit = {}) {
+        viewModelScope.launch {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank()) {
+                onResult(Result.failure(Exception("لطفاً آدرس فایل ZMP یا params.txt را وارد کنید.")))
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) {
+                SasZmpParser.importFromUrl(trimmed)
+            }
+            activateImportedSasSource(result, onResult)
+        }
+    }
+
+    fun importSasZmpFromText(
+        paramsText: String,
+        scriptText: String? = null,
+        fallbackName: String = "Manual ZMP",
+        onResult: (Result<SasMapSource>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (paramsText.isBlank()) {
+                onResult(Result.failure(Exception("متن params.txt نمی‌تواند خالی باشد.")))
+                return@launch
+            }
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val parsed = SasZmpParser.parseParamsAndScript(paramsText, scriptText, fallbackName)
+                    if (parsed.urlTemplate.isBlank()) {
+                        Result.failure(Exception("کلید DefURLBase در متن params.txt یافت نشد."))
+                    } else {
+                        Result.success(parsed)
+                    }
+                } catch (e: Exception) {
+                    Result.failure(e)
                 }
+            }
+            activateImportedSasSource(result, onResult)
+        }
+    }
+
+    private fun activateImportedSasSource(
+        result: Result<SasMapSource>,
+        onResult: (Result<SasMapSource>) -> Unit
+    ) {
+        result.onSuccess { source ->
+            SasZmpStorage.addOrUpdateSource(application, source)
+            sasCustomSources.value = SasZmpStorage.getCustomSources(application)
+            if (source.isOverlay) {
+                val current = activeSasOverlayIds.value.toMutableSet()
+                current.add(source.id)
+                activeSasOverlayIds.value = current
+                prefs.edit().putStringSet("active_sas_overlay_ids", current).apply()
+            } else {
+                setUseCustomTile(false)
+                setActiveSasSourceId(source.id)
+            }
+        }
+        onResult(result)
+    }
+
+    fun exportMbtilesFileToUri(
+        context: Context,
+        file: java.io.File,
+        destUri: android.net.Uri,
+        onResult: (Result<Long>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                UserMapManager.exportMbtilesToUri(context, file, destUri)
             }
             onResult(result)
         }
@@ -386,6 +858,9 @@ class GeologyViewModel(
     fun deleteSasCustomSource(sourceId: String) {
         SasZmpStorage.deleteSource(application, sourceId)
         sasCustomSources.value = SasZmpStorage.getCustomSources(application)
+        if (sourceId == "custom_xyz_server") {
+            setUseCustomTile(false)
+        }
         if (activeSasSourceId.value == sourceId) {
             setActiveSasSourceId("sas_google_sat")
         }
@@ -553,16 +1028,66 @@ class GeologyViewModel(
     fun setCustomTileUrl(url: String) {
         customTileUrl.value = url
         prefs.edit().putString("custom_tile_url", url).apply()
+        syncCustomTileSasSource(customTileLabel.value, url)
     }
 
     fun setCustomTileLabel(label: String) {
         customTileLabel.value = label
         prefs.edit().putString("custom_tile_label", label).apply()
+        if (customTileUrl.value.isNotBlank()) {
+            syncCustomTileSasSource(label, customTileUrl.value)
+        }
     }
 
     fun setUseCustomTile(enabled: Boolean) {
         useCustomTile.value = enabled
         prefs.edit().putBoolean("use_custom_tile", enabled).apply()
+        if (enabled && customTileUrl.value.isNotBlank()) {
+            syncCustomTileSasSource(customTileLabel.value, customTileUrl.value)
+        }
+    }
+
+    fun saveCustomTileServer(label: String, url: String, enable: Boolean) {
+        val cleanUrl = url.trim()
+        val cleanLabel = label.trim()
+        customTileUrl.value = cleanUrl
+        customTileLabel.value = cleanLabel
+        useCustomTile.value = enable
+        prefs.edit()
+            .putString("custom_tile_url", cleanUrl)
+            .putString("custom_tile_label", cleanLabel)
+            .putBoolean("use_custom_tile", enable)
+            .apply()
+        syncCustomTileSasSource(cleanLabel, cleanUrl)
+    }
+
+    private fun syncCustomTileSasSource(label: String, rawUrl: String) {
+        val cleanUrl = rawUrl.trim()
+        if (cleanUrl.isBlank()) return
+        val addressing = when {
+            cleanUrl.contains("{q}", ignoreCase = true) -> SasTileAddressing.QUADKEY
+            cleanUrl.contains("{-y}", ignoreCase = true) -> SasTileAddressing.TMS
+            cleanUrl.contains("{z+1}", ignoreCase = true) -> SasTileAddressing.Z_PLUS_1
+            else -> SasTileAddressing.XYZ
+        }
+        val subdomains = when {
+            cleanUrl.contains("mt{s}", ignoreCase = true) -> listOf("0", "1", "2", "3")
+            cleanUrl.contains("{s}", ignoreCase = true) -> listOf("a", "b", "c")
+            else -> emptyList()
+        }
+        val displayTitle = label.trim().ifEmpty { "Custom XYZ / WMS Server" }
+        val customSrc = SasMapSource(
+            id = "custom_xyz_server",
+            name = displayTitle,
+            nameFa = displayTitle,
+            category = "Custom Server",
+            urlTemplate = cleanUrl,
+            subdomains = subdomains,
+            addressing = addressing,
+            maxZoom = 20,
+            isBuiltIn = false
+        )
+        SasZmpStorage.saveCustomXyzSource(application, customSrc)
     }
 
     fun setGpsIntervalSetting(interval: String, context: Context?) {
@@ -1196,47 +1721,85 @@ class GeologyViewModel(
     }
 
     fun seedDemoDataset(context: Context) {
+        loadOrCreateSampleProject(context, forceReload = false)
+    }
+
+    fun loadOrCreateSampleProject(
+        context: Context,
+        forceReload: Boolean = false,
+        onComplete: ((SampleSeedResult?) -> Unit)? = null
+    ) {
         viewModelScope.launch {
-            val existing = dao.getAllProjects().firstOrNull() ?: emptyList()
-            if (existing.isEmpty()) {
-                val projId = dao.insertProject(
-                    Project(
-                        name = "Zanjan Copper Exploration (Porphyry)",
-                        description = "Regional exploration geochemical drift and structural survey.",
-                        date = "1402/10/25"
-                    )
-                ).toInt()
-                
-                val stId = dao.insertStation(
-                    Station(
-                        projectId = projId,
-                        stationCode = "LITH-001",
-                        prefix = "LITH",
-                        latitude = 36.6712,
-                        longitude = 48.4842,
-                        elevation = 1640.0,
-                        accuracy = 1.8,
-                        utmEasting = 275142.1,
-                        utmNorthing = 4061482.9,
-                        utmZone = "39N"
-                    )
-                ).toInt()
-                
-                dao.insertObservation(
-                    Observation(
-                        stationId = stId,
-                        observationType = "Lithology",
-                        notes = "Moderately phyllic-altered andesite porphyry with disseminated chalcopyrite grains.",
-                        lithologyType = "Andesite Porphyry",
-                        texture = "Porphyritic",
-                        color = "Light Greenish Grey",
-                        grainSize = "Medium",
-                        lithologyAlteration = "Phyllic",
-                        lithologyMineralization = "Chalcopyrite"
-                    )
-                )
-                loadProject(projId)
+            try {
+                val existingProjects = dao.getAllProjects().firstOrNull() ?: emptyList()
+                val existingSample = SampleProjectSeeder.findExistingSampleProject(existingProjects)
+                val result = if (existingSample != null && !forceReload) {
+                    val stations = dao.getStationsForProjectSync(existingSample.id)
+                    val firstStId = stations.firstOrNull { it.stationCode == "SG-01" }?.id ?: stations.firstOrNull()?.id ?: 0
+                    val faultStId = stations.firstOrNull { it.stationCode == "SG-02" }?.id ?: firstStId
+                    val bhId = dao.getBoreholesForProjectSync(existingSample.id).firstOrNull()?.id ?: 0
+                    SampleSeedResult(existingSample.id, firstStId, faultStId, bhId)
+                } else {
+                    if (existingSample != null && forceReload) {
+                        dao.deleteProjectById(existingSample.id)
+                    }
+                    withContext(Dispatchers.IO) {
+                        SampleProjectSeeder.seedCompleteSampleProject(context, dao, repository)
+                    }
+                }
+                prefs.edit().putBoolean("sample_project_auto_seeded_v1", true).apply()
+                loadProject(result.projectId)
+                onComplete?.invoke(result)
+            } catch (_: Exception) {
+                onComplete?.invoke(null)
             }
+        }
+    }
+
+    fun openSampleProjectOnMap(projectId: Int) {
+        viewModelScope.launch {
+            val stations = dao.getStationsForProjectSync(projectId)
+            openProjectOnMap(projectId, stations)
+        }
+    }
+
+    fun openSampleCrossSection(projectId: Int) {
+        viewModelScope.launch {
+            val stations = dao.getStationsForProjectSync(projectId)
+            val obs = dao.getObservationsForProjectSync(projectId)
+            val seeds = obs.filter { it.dip != null && it.dipDirection != null }
+                .take(4)
+                .mapIndexed { idx, o ->
+                    val stCode = stations.firstOrNull { it.id == o.stationId }?.stationCode ?: "Unit ${idx + 1}"
+                    CrossSectionFormationSeed(
+                        name = "$stCode (${o.structureType ?: o.observationType})",
+                        lithologyName = o.lithologyType ?: o.alterationType ?: "Limestone",
+                        trueDip = (o.dip ?: 35).toDouble(),
+                        trueDipDir = (o.dipDirection ?: 90).toDouble(),
+                        thicknessMeters = 110.0
+                    )
+                }
+            val minLat = stations.minOfOrNull { it.latitude } ?: 38.7155
+            val maxLat = stations.maxOfOrNull { it.latitude } ?: 38.7235
+            val minLon = stations.minOfOrNull { it.longitude } ?: 46.7165
+            val maxLon = stations.maxOfOrNull { it.longitude } ?: 46.7272
+            openCrossSectionFromMap(
+                CrossSectionLaunchRequest(
+                    azimuthDeg = 60,
+                    lengthMeters = 1400.0,
+                    startLat = minLat,
+                    startLon = minLon,
+                    endLat = maxLat,
+                    endLon = maxLon,
+                    baseElevationM = 1660.0,
+                    reliefM = 120.0,
+                    seedFormations = seeds,
+                    hasFault = true,
+                    faultPositionRatio = 0.52f,
+                    faultDip = 64.0,
+                    summary = "پروژه نمونه سونگون: مقطع SW → NE از تاقدیس و گسل اصلی (۶ ایستگاه)"
+                )
+            )
         }
     }
 
@@ -1632,7 +2195,270 @@ class GeologyViewModel(
     }
 
     fun exportProjectZip(context: Context, projectId: Int) {
-        exportGeoJson(context, projectId)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val project = dao.getProjectById(projectId).firstOrNull()
+                val stations = dao.getStationsForProjectSync(projectId)
+                val observations = dao.getObservationsForProjectSync(projectId)
+                val samples = dao.getSamplesForProjectSync(projectId)
+                val boreholes = dao.getBoreholesForProjectSync(projectId)
+                val tracks = dao.getTracksForProjectSync(projectId)
+                val contactEntities = repository.getContactsForProjectSync(projectId)
+                val picklists = repository.getPicklistsForProjectSync(projectId)
+                val stationMap = stations.associateBy { it.id }
+
+                val safeProjName = (project?.name ?: "Project_$projectId")
+                    .replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+                    .ifBlank { "Project_$projectId" }
+                val dateStamp = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US).format(java.util.Date())
+                val zipFile = java.io.File(context.cacheDir, "GeoField_${safeProjName}_$dateStamp.zip")
+
+                var photosBundledCount = 0
+                val obsPhotoNameMap = mutableMapOf<Int, List<String>>()
+                val samplePhotoNameMap = mutableMapOf<Int, String>()
+
+                fun csvEscape(v: String?): String {
+                    val raw = (v ?: "").replace("\n", " ").replace("\r", " ")
+                    return "\"" + raw.replace("\"", "\"\"") + "\""
+                }
+
+                java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(zipFile))).use { zos ->
+                    // 1. Copy all real photos first and track their relative bundle filenames
+                    val addedPaths = mutableSetOf<String>()
+                    observations.forEach { obs ->
+                        val stCode = stationMap[obs.stationId]?.stationCode ?: "ST${obs.stationId}"
+                        val paths = obs.photoPath?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() } ?: emptyList()
+                        val relNames = mutableListOf<String>()
+                        paths.forEachIndexed { idx, path ->
+                            val f = java.io.File(path)
+                            if (f.exists() && f.isFile) {
+                                val ext = f.extension.ifBlank { "jpg" }
+                                val entryName = "photos/${stCode}_OBS${obs.id}_${idx + 1}.$ext"
+                                relNames.add(entryName)
+                                if (addedPaths.add(entryName)) {
+                                    zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                                    f.inputStream().use { it.copyTo(zos) }
+                                    zos.closeEntry()
+                                    photosBundledCount++
+                                }
+                            }
+                        }
+                        if (relNames.isNotEmpty()) obsPhotoNameMap[obs.id] = relNames
+                    }
+                    samples.forEach { smp ->
+                        val path = smp.photoPath?.trim()
+                        if (!path.isNullOrBlank()) {
+                            val f = java.io.File(path)
+                            if (f.exists() && f.isFile) {
+                                val ext = f.extension.ifBlank { "jpg" }
+                                val entryName = "photos/${smp.sampleCodeId}_SMP${smp.id}.$ext"
+                                samplePhotoNameMap[smp.id] = entryName
+                                if (addedPaths.add(entryName)) {
+                                    zos.putNextEntry(java.util.zip.ZipEntry(entryName))
+                                    f.inputStream().use { it.copyTo(zos) }
+                                    zos.closeEntry()
+                                    photosBundledCount++
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. GeoJSON (Stations + Contacts + Tracks with relative Photo Links)
+                    val geoFeatures = mutableListOf<String>()
+                    stations.forEach { s ->
+                        val obsList = observations.filter { it.stationId == s.id }
+                        val lithology = obsList.firstOrNull { !it.lithologyType.isNullOrEmpty() }?.lithologyType ?: "Unspecified"
+                        val strike = obsList.firstOrNull { it.strike != null }?.strike
+                        val dip = obsList.firstOrNull { it.dip != null }?.dip
+                        val dipDir = obsList.firstOrNull { it.dipDirection != null }?.dipDirection
+                        val photoListStr = obsList.flatMap { obsPhotoNameMap[it.id].orEmpty() }.joinToString(";")
+                        geoFeatures.add(
+                            """    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [${s.longitude}, ${s.latitude}, ${s.elevation}] },
+      "properties": {
+        "FEATURE_TYPE": "STATION",
+        "STATION_ID": ${s.id},
+        "STATION_CODE": "${s.stationCode.replace("\"", "\\\"")}",
+        "PREFIX": "${s.prefix}",
+        "ELEVATION_M": ${s.elevation},
+        "UTM_EASTING": ${s.utmEasting},
+        "UTM_NORTHING": ${s.utmNorthing},
+        "UTM_ZONE": "${s.utmZone}",
+        "LITHOLOGY": "${lithology.replace("\"", "\\\"")}",
+        "STRIKE": ${strike ?: "null"},
+        "DIP": ${dip ?: "null"},
+        "DIP_DIRECTION": ${dipDir ?: "null"},
+        "PHOTO_FILES": "${photoListStr.replace("\"", "\\\"")}"
+      }
+    }"""
+                        )
+                    }
+                    contactEntities.forEach { c ->
+                        val pts = deserializeContactPoints(c.pointsJson, projectId, stationMap)
+                        if (pts.size >= 2) {
+                            val coords = pts.joinToString(", ") { "[${it.longitude}, ${it.latitude}]" }
+                            geoFeatures.add(
+                                """    {
+      "type": "Feature",
+      "geometry": { "type": "LineString", "coordinates": [$coords] },
+      "properties": {
+        "FEATURE_TYPE": "GEOLOGICAL_CONTACT",
+        "NAME": "${c.name.replace("\"", "\\\"")}",
+        "BOUNDARY_TYPE": "${c.type}",
+        "COLOR": "${c.colorHex}"
+      }
+    }"""
+                            )
+                        }
+                    }
+                    tracks.forEach { t ->
+                        val pts = parseTrackCoordsForExport(t.pointsJson)
+                        if (pts.size >= 2) {
+                            val coords = pts.joinToString(", ") { "[${it.second}, ${it.first}]" }
+                            geoFeatures.add(
+                                """    {
+      "type": "Feature",
+      "geometry": { "type": "LineString", "coordinates": [$coords] },
+      "properties": {
+        "FEATURE_TYPE": "GPS_TRACK",
+        "NAME": "${t.name.replace("\"", "\\\"")}",
+        "LENGTH_M": ${t.lengthMeters},
+        "DURATION_S": ${t.durationSeconds},
+        "COLOR": "${t.colorHex}"
+      }
+    }"""
+                            )
+                        }
+                    }
+                    val geoJsonStr = "{\n  \"type\": \"FeatureCollection\",\n  \"name\": \"${(project?.name ?: "GeoField").replace("\"", "\\\"")}\",\n  \"crs\": { \"type\": \"name\", \"properties\": { \"name\": \"urn:ogc:def:crs:OGC:1.3:CRS84\" } },\n  \"features\": [\n${geoFeatures.joinToString(",\n")}\n  ]\n}"
+                    zos.putNextEntry(java.util.zip.ZipEntry("gis/project_features.geojson"))
+                    zos.write(geoJsonStr.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    // 3. KML Map
+                    val kml = StringBuilder()
+                    kml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n<Document>\n")
+                    stations.forEach { s ->
+                        kml.append("<Placemark><name>${s.stationCode}</name><description>Elev: ${s.elevation}m | Zone: ${s.utmZone}</description><Point><coordinates>${s.longitude},${s.latitude},${s.elevation}</coordinates></Point></Placemark>\n")
+                    }
+                    contactEntities.forEach { c ->
+                        val pts = deserializeContactPoints(c.pointsJson, projectId, stationMap)
+                        if (pts.size >= 2) {
+                            val coords = pts.joinToString(" ") { "${it.longitude},${it.latitude},0" }
+                            kml.append("<Placemark><name>${c.name}</name><description>${c.type}</description><LineString><tessellate>1</tessellate><coordinates>$coords</coordinates></LineString></Placemark>\n")
+                        }
+                    }
+                    kml.append("</Document>\n</kml>")
+                    zos.putNextEntry(java.util.zip.ZipEntry("gis/project_map.kml"))
+                    zos.write(kml.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    // 4. Linked Tabular CSVs (Stations, Observations, Samples, Boreholes, Picklists)
+                    val stCsv = StringBuilder("STATION_ID,STATION_CODE,PREFIX,LATITUDE,LONGITUDE,ELEVATION_M,ACCURACY_M,UTM_EASTING,UTM_NORTHING,UTM_ZONE,PHOTO_FILES\n")
+                    stations.forEach { s ->
+                        val photos = observations.filter { it.stationId == s.id }.flatMap { obsPhotoNameMap[it.id].orEmpty() }.joinToString(";")
+                        stCsv.append("${s.id},${csvEscape(s.stationCode)},${csvEscape(s.prefix)},${s.latitude},${s.longitude},${s.elevation},${s.accuracy},${s.utmEasting},${s.utmNorthing},${csvEscape(s.utmZone)},${csvEscape(photos)}\n")
+                    }
+                    zos.putNextEntry(java.util.zip.ZipEntry("tables/stations.csv"))
+                    zos.write(stCsv.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    val obsCsv = StringBuilder("OBS_ID,STATION_ID,STATION_CODE,OBS_TYPE,LITHOLOGY,TEXTURE,COLOR,ALTERATION,INTENSITY,STRIKE,DIP,DIP_DIRECTION,STRUCTURE_TYPE,FAULT_TYPE,NOTES,PHOTO_FILES\n")
+                    observations.forEach { o ->
+                        val stCode = stationMap[o.stationId]?.stationCode ?: ""
+                        val photos = obsPhotoNameMap[o.id].orEmpty().joinToString(";")
+                        obsCsv.append("${o.id},${o.stationId},${csvEscape(stCode)},${csvEscape(o.observationType)},${csvEscape(o.lithologyType)},${csvEscape(o.texture)},${csvEscape(o.color)},${csvEscape(o.alterationType ?: o.lithologyAlteration)},${csvEscape(o.intensity)},${o.strike ?: ""},${o.dip ?: ""},${o.dipDirection ?: ""},${csvEscape(o.structureType)},${csvEscape(o.faultType)},${csvEscape(o.notes)},${csvEscape(photos)}\n")
+                    }
+                    zos.putNextEntry(java.util.zip.ZipEntry("tables/structural_observations.csv"))
+                    zos.write(obsCsv.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    val smpCsv = StringBuilder("SAMPLE_ID,OBS_ID,STATION_CODE,SAMPLE_CODE,SAMPLE_TYPE,DESCRIPTION,PHOTO_FILE\n")
+                    val obsMap = observations.associateBy { it.id }
+                    samples.forEach { smp ->
+                        val stId = obsMap[smp.observationId]?.stationId
+                        val stCode = stId?.let { stationMap[it]?.stationCode } ?: ""
+                        smpCsv.append("${smp.id},${smp.observationId},${csvEscape(stCode)},${csvEscape(smp.sampleCodeId)},${csvEscape(smp.sampleType)},${csvEscape(smp.description)},${csvEscape(samplePhotoNameMap[smp.id] ?: "")}\n")
+                    }
+                    zos.putNextEntry(java.util.zip.ZipEntry("tables/samples.csv"))
+                    zos.write(smpCsv.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    val bhCsv = StringBuilder("BOREHOLE_ID,BOREHOLE_CODE,LATITUDE,LONGITUDE,ELEVATION_M,AZIMUTH,DIP,PLANNED_DEPTH_M\n")
+                    boreholes.forEach { b ->
+                        bhCsv.append("${b.id},${csvEscape(b.boreholeCode)},${b.latitude},${b.longitude},${b.elevation},${b.azimuth},${b.dip},${b.plannedDepth}\n")
+                    }
+                    zos.putNextEntry(java.util.zip.ZipEntry("tables/boreholes.csv"))
+                    zos.write(bhCsv.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    val pickCsv = StringBuilder("ID,CATEGORY,LABEL,UNIT_CODE,COLOR_HEX\n")
+                    picklists.forEach { p ->
+                        pickCsv.append("${p.id},${csvEscape(p.category)},${csvEscape(p.label)},${csvEscape(p.code)},${csvEscape(p.colorHex)}\n")
+                    }
+                    zos.putNextEntry(java.util.zip.ZipEntry("tables/project_picklists.csv"))
+                    zos.write(pickCsv.toString().toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+
+                    // 5. README for QGIS / ArcGIS Office Import
+                    val readme = """
+                        GEOFIELD PRO - FIELD-TO-OFFICE GIS PACKAGE
+                        Project: ${project?.name ?: "Project $projectId"}
+                        Date: ${project?.date ?: ""}
+                        Exported: $dateStamp
+
+                        CONTENTS:
+                        - gis/project_features.geojson : All Stations (Point), Geological Contacts (LineString), and Tracks (LineString). Open directly in QGIS / ArcGIS Pro.
+                        - gis/project_map.kml          : Google Earth & GIS compatible KML layers.
+                        - tables/stations.csv          : Relational station master table (join on STATION_ID / STATION_CODE).
+                        - tables/structural_observations.csv : Linked structural dips, strikes, lithologies, alterations, and notes.
+                        - tables/samples.csv           : Physical specimen log linked to OBS_ID and STATION_CODE.
+                        - tables/boreholes.csv         : Drillhole collars.
+                        - tables/project_picklists.csv : Controlled project vocabulary & unit color scheme.
+                        - photos/                      : Geotagged & annotated outcrop/sample photos referenced via PHOTO_FILES column ($photosBundledCount files).
+
+                        Summary: ${stations.size} stations, ${observations.size} observations, ${contactEntities.size} contacts, ${samples.size} samples, $photosBundledCount bundled photos.
+                    """.trimIndent()
+                    zos.putNextEntry(java.util.zip.ZipEntry("README_QGIS_IMPORT.txt"))
+                    zos.write(readme.toByteArray(Charsets.UTF_8))
+                    zos.closeEntry()
+                }
+
+                withContext(Dispatchers.Main) {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", zipFile)
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    android.widget.Toast.makeText(
+                        context,
+                        "ZIP Package ready: ${stations.size} stn, ${observations.size} obs, $photosBundledCount photos",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    context.startActivity(android.content.Intent.createChooser(intent, "Share Field-to-Office ZIP"))
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "ZIP Export error: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun parseTrackCoordsForExport(pointsJson: String): List<Pair<Double, Double>> {
+        val out = mutableListOf<Pair<Double, Double>>()
+        try {
+            val arr = org.json.JSONArray(pointsJson)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val lat = obj.optDouble("lat", Double.NaN)
+                val lon = obj.optDouble("lon", Double.NaN)
+                if (!lat.isNaN() && !lon.isNaN()) out.add(lat to lon)
+            }
+        } catch (_: Exception) {}
+        return out
     }
 
     fun exportGeoJson(context: Context, projectId: Int) {
@@ -1640,6 +2466,8 @@ class GeologyViewModel(
             val project = dao.getProjectById(projectId).firstOrNull()
             val stations = dao.getStationsForProjectSync(projectId)
             val observations = dao.getObservationsForProjectSync(projectId)
+            val contactEntities = repository.getContactsForProjectSync(projectId)
+            val stationMap = stations.associateBy { it.id }
             
             val geoJson = StringBuilder()
             geoJson.append("{\n")
@@ -1658,6 +2486,7 @@ class GeologyViewModel(
                 
                 val props = StringBuilder()
                 props.append("      \"properties\": {\n")
+                props.append("        \"FEATURE_TYPE\": \"STATION\",\n")
                 props.append("        \"STATION_CODE\": \"${s.stationCode}\",\n")
                 props.append("        \"PREFIX\": \"${s.prefix ?: ""}\",\n")
                 props.append("        \"ELEVATION\": ${s.elevation},\n")
@@ -1673,6 +2502,27 @@ class GeologyViewModel(
                 val feat = "    {\n      \"type\": \"Feature\",\n      \"geometry\": {\n        \"type\": \"Point\",\n        \"coordinates\": [${s.longitude}, ${s.latitude}, ${s.elevation}]\n      },\n$props\n    }"
                 features.add(feat)
             }
+            contactEntities.forEach { contact ->
+                val pts = deserializeContactPoints(contact.pointsJson, projectId, stationMap)
+                if (pts.size >= 2) {
+                    val coordsStr = pts.joinToString(", ") { "[${it.longitude}, ${it.latitude}]" }
+                    val safeName = contact.name.replace("\"", "\\\"")
+                    val feat = """    {
+      "type": "Feature",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [$coordsStr]
+      },
+      "properties": {
+        "FEATURE_TYPE": "GEOLOGICAL_CONTACT",
+        "NAME": "$safeName",
+        "BOUNDARY_TYPE": "${contact.type}",
+        "COLOR": "${contact.colorHex}"
+      }
+    }"""
+                    features.add(feat)
+                }
+            }
             geoJson.append(features.joinToString(",\n"))
             geoJson.append("\n  ]\n}")
             
@@ -1683,6 +2533,8 @@ class GeologyViewModel(
     fun exportKml(context: Context, projectId: Int) {
         viewModelScope.launch {
             val stations = dao.getStationsForProjectSync(projectId)
+            val contactEntities = repository.getContactsForProjectSync(projectId)
+            val stationMap = stations.associateBy { it.id }
             val kml = StringBuilder()
             kml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
             kml.append("<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n<Document>\n")
@@ -1690,6 +2542,16 @@ class GeologyViewModel(
                 kml.append("<Placemark>\n<name>${s.stationCode}</name>\n")
                 kml.append("<description>Elevation: ${s.elevation}m</description>\n")
                 kml.append("<Point>\n<coordinates>${s.longitude},${s.latitude},${s.elevation}</coordinates>\n</Point>\n</Placemark>\n")
+            }
+            contactEntities.forEach { contact ->
+                val pts = deserializeContactPoints(contact.pointsJson, projectId, stationMap)
+                if (pts.size >= 2) {
+                    val coordsStr = pts.joinToString(" ") { "${it.longitude},${it.latitude},0" }
+                    val safeName = contact.name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                    kml.append("<Placemark>\n<name>$safeName</name>\n")
+                    kml.append("<description>Geological Boundary: ${contact.type}</description>\n")
+                    kml.append("<LineString>\n<tessellate>1</tessellate>\n<coordinates>$coordsStr</coordinates>\n</LineString>\n</Placemark>\n")
+                }
             }
             kml.append("</Document>\n</kml>")
             shareTextFile(context, "project_${projectId}_map_points.kml", kml.toString())
