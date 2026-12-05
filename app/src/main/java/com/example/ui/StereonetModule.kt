@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.scale
@@ -44,18 +46,18 @@ import java.util.*
 // 2D NATIVE STEREONET DATA STRUCTURES & THEMES
 // -------------------------------------------------------------------------
 
-enum class StereonetTheme(val label: String, val labelFarsi: String) {
-    OBSIDIAN("Classic Obsidian", "تاریک شیک"),
-    SLATE("Slate Field", "صحرایی مات"),
-    PAPER("Pristine Paper", "کاغذ مهندسی"),
-    TERMINAL("Retro Terminal", "ترمینال قدیمی")
+enum class StereonetTheme(val label: String) {
+    OBSIDIAN("Deep Slate"),
+    SLATE("Slate Field"),
+    PAPER("Sunlight Paper"),
+    TERMINAL("High-Contrast Navy")
 }
 
-enum class StereonetFeatureType(val label: String, val labelFarsi: String) {
-    JOINT("Joint", "درزه / ناپیوستگی"),
-    PLANE("Bedding", "صفحه / لایه‌بندی"),
-    FAULT("Fault", "گسل / صفحه لغزش"),
-    LINE("Lineation", "خط‌واره / خط نقطه")
+enum class StereonetFeatureType(val label: String) {
+    JOINT("Joint"),
+    PLANE("Bedding"),
+    FAULT("Fault"),
+    LINE("Lineation")
 }
 
 data class StereonetJoint(
@@ -77,12 +79,18 @@ data class WedgeIntersection(
     val isHazard: Boolean
 )
 
+private data class RawWedgePair(
+    val jointA: StereonetJoint,
+    val jointB: StereonetJoint,
+    val plunge: Double,
+    val trend: Double
+)
+
 @Composable
 fun StereonetScreen(
     viewModel: GeologyViewModel,
     modifier: Modifier = Modifier
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val globalActiveProject by viewModel.activeProject.collectAsStateWithLifecycle()
     val projectList by viewModel.projects.collectAsStateWithLifecycle()
     val allObservations by viewModel.allObservations.collectAsStateWithLifecycle()
@@ -132,7 +140,7 @@ fun StereonetScreen(
                         path.lineTo(w, h)
                         path.lineTo(0f, h)
                         path.close()
-                        drawPath(path = path, color = Color(0xFF4CAF50).copy(alpha = 0.05f))
+                        drawPath(path = path, color = Color(0xFF0D47A1).copy(alpha = 0.06f))
                     },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)),
                 shape = RoundedCornerShape(16.dp),
@@ -151,7 +159,7 @@ fun StereonetScreen(
                     )
 
                     Text(
-                        text = if (isFarsiMode) "تحلیل استریونت دوبعدی زمین‌شناسی" else "2D Geotechnical Stereonet Analyser",
+                        text = "2D Geotechnical Stereonet Analyzer",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -159,10 +167,7 @@ fun StereonetScreen(
                     )
 
                     Text(
-                        text = if (isFarsiMode)
-                            "برای شروع تحلیل ساختاری، ترسیم دایره اصطکاک و بررسی خطر لغزش صفحه‌ای و واژگونی، لطفا یک پروژه زمین‌شناسی را انتخاب کنید."
-                        else
-                            "To begin structural projection analysis, plot friction circles, and analyze planar/toppling hazards, please select an active project.",
+                        text = "To begin structural projection analysis, plot friction circles, and analyze planar/toppling hazards, please select an active project.",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -172,7 +177,7 @@ fun StereonetScreen(
             }
 
             Text(
-                text = if (isFarsiMode) "پروژه‌های در دسترس:" else "Available Projects:",
+                text = "Available Projects:",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.secondary,
@@ -185,7 +190,7 @@ fun StereonetScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isFarsiMode) "هنوز پروژه‌ای تعریف نشده است. لطفا از بخش خانه‌ یا برداشت پروژه بسازید." else "No projects defined yet. Please create one on the Home tab.",
+                        text = "No projects defined yet. Please create one on the Home tab.",
                         color = Color.Gray,
                         fontSize = 12.5.sp,
                         textAlign = TextAlign.Center
@@ -223,7 +228,7 @@ fun StereonetScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(project.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                    Text(project.description ?: (if (isFarsiMode) "پروژه عمومی" else "General Project"), fontSize = 11.sp, color = Color.Gray)
+                                    Text(project.description ?: "General Project", fontSize = 11.sp, color = Color.Gray)
                                 }
                                 Icon(
                                     imageVector = Icons.Default.ChevronRight,
@@ -256,7 +261,6 @@ fun StereonetWorkspace(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val allObservations by viewModel.allObservations.collectAsStateWithLifecycle()
     val stations by viewModel.activeProjectStations.collectAsStateWithLifecycle()
     val pendingStereonetFilter by viewModel.pendingStereonetFilter.collectAsStateWithLifecycle()
@@ -285,10 +289,10 @@ fun StereonetWorkspace(
                     dip = obs.dip ?: 0,
                     dipDirection = obs.dipDirection ?: 0,
                     color = when (type) {
-                        StereonetFeatureType.JOINT -> Color(0xFF4CAF50)
-                        StereonetFeatureType.FAULT -> Color(0xFFF44336)
-                        StereonetFeatureType.PLANE -> Color(0xFF2196F3)
-                        StereonetFeatureType.LINE -> Color(0xFFE040FB)
+                        StereonetFeatureType.JOINT -> Color(0xFF15803D)
+                        StereonetFeatureType.FAULT -> Color(0xFFC62828)
+                        StereonetFeatureType.PLANE -> Color(0xFF0D47A1)
+                        StereonetFeatureType.LINE -> Color(0xFF7B1FA2)
                     },
                     notes = obs.notes ?: "",
                     isFromProject = true,
@@ -316,31 +320,31 @@ fun StereonetWorkspace(
         mutableStateOf(
             listOf(
                 StereonetJoint(
-                    name = if (isFarsiMode) "درزه‌کوه شرقی - دسته ۱" else "East Wall Joint - Set A",
+                    name = "East Wall Joint - Set A",
                     dip = 45,
                     dipDirection = 120,
                     color = Color(0xFF0D47A1),
                     type = StereonetFeatureType.JOINT
                 ),
                 StereonetJoint(
-                    name = if (isFarsiMode) "سطح لغزش گسل اصلی" else "Main Fault Slip Plane",
+                    name = "Main Fault Slip Plane",
                     dip = 70,
                     dipDirection = 145,
-                    color = Color(0xFFFF1744),
+                    color = Color(0xFFC62828),
                     type = StereonetFeatureType.FAULT
                 ),
                 StereonetJoint(
-                    name = if (isFarsiMode) "لایه‌بندی آهک دیواره" else "Limestone Bedding Plane",
+                    name = "Limestone Bedding Plane",
                     dip = 30,
                     dipDirection = 220,
-                    color = Color(0xFF2196F3),
+                    color = Color(0xFF0284C7),
                     type = StereonetFeatureType.PLANE
                 ),
                 StereonetJoint(
-                    name = if (isFarsiMode) "خش‌لغزش گسل (خط‌واره)" else "Fault Slickensides (Line)",
+                    name = "Fault Slickensides (Line)",
                     dip = 25, // Plunge
                     dipDirection = 135, // Trend
-                    color = Color(0xFFE040FB),
+                    color = Color(0xFF7B1FA2),
                     type = StereonetFeatureType.LINE
                 )
             )
@@ -357,30 +361,42 @@ fun StereonetWorkspace(
     var selectedJointId by remember { mutableStateOf<String?>(null) }
     val highlightedJoint = activeJointsList.find { it.id == selectedJointId }
 
-    // Calculate wedge intersections for active joints (planes only, ignoring lineations)
-    val wedgeIntersections = remember(activeJointsList, slopeDip, slopeDipDir, frictionAngle) {
-        val list = mutableListOf<WedgeIntersection>()
-        val planesOnly = activeJointsList.filter { it.type != StereonetFeatureType.LINE }
-        for (i in 0 until planesOnly.size) {
-            for (j in i + 1 until planesOnly.size) {
+    // Offload O(N^2) 3D plane-plane cross products to Dispatchers.Default; only recompute when joints change
+    val rawWedgePairs by produceState<List<RawWedgePair>>(initialValue = emptyList(), activeJointsList) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val list = ArrayList<RawWedgePair>()
+            val planesOnly = activeJointsList.filter { it.type != StereonetFeatureType.LINE }
+            for (i in 0 until planesOnly.size) {
                 val ja = planesOnly[i]
-                val jb = planesOnly[j]
-                val inter = calculatePlaneIntersection(
-                    ja.dip.toDouble(), ja.dipDirection.toDouble(),
-                    jb.dip.toDouble(), jb.dipDirection.toDouble()
-                )
-                if (inter != null) {
-                    val (plunge, trend) = inter
-                    val isHazard = isWedgeSlidingHazard(
-                        plunge, trend,
-                        slopeDip.toDouble(), slopeDipDir.toDouble(),
-                        frictionAngle.toDouble()
+                for (j in i + 1 until planesOnly.size) {
+                    val jb = planesOnly[j]
+                    val inter = calculatePlaneIntersection(
+                        ja.dip.toDouble(), ja.dipDirection.toDouble(),
+                        jb.dip.toDouble(), jb.dipDirection.toDouble()
                     )
-                    list.add(WedgeIntersection(ja, jb, plunge, trend, isHazard))
+                    if (inter != null) {
+                        list.add(RawWedgePair(ja, jb, inter.first, inter.second))
+                    }
                 }
             }
+            list
         }
-        list
+    }
+
+    // Fast kinematic hazard check as slope sliders drag
+    val wedgeIntersections = remember(rawWedgePairs, slopeDip, slopeDipDir, frictionAngle) {
+        val sDip = slopeDip.toDouble()
+        val sDir = slopeDipDir.toDouble()
+        val fric = frictionAngle.toDouble()
+        rawWedgePairs.map { pair ->
+            WedgeIntersection(
+                jointA = pair.jointA,
+                jointB = pair.jointB,
+                plunge = pair.plunge,
+                trend = pair.trend,
+                isHazard = isWedgeSlidingHazard(pair.plunge, pair.trend, sDip, sDir, fric)
+            )
+        }
     }
 
     // Inline dialog for adding custom joints
@@ -443,151 +459,151 @@ fun StereonetWorkspace(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Workspace header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(projectName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = if (isFarsiMode) "تحلیل استریونت سینماتیک پایداری شیب" else "Bilingual Kinematic Stereonet Workspace",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            // Workspace header
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // High-End PDF Report Exporter Button
-                Button(
-                    onClick = {
-                        exportStereonetToPdf(
-                            context = context,
-                            projectName = projectName,
-                            slopeDip = slopeDip.toDouble(),
-                            slopeDipDir = slopeDipDir.toDouble(),
-                            frictionAngle = frictionAngle.toDouble(),
-                            lateralLimit = lateralLimit.toDouble(),
-                            joints = activeJointsList,
-                            wedgeIntersections = wedgeIntersections,
-                            isEqualArea = isEqualArea,
-                            isUpperHemisphere = isUpperHemisphere,
-                            isFarsi = isFarsiMode
-                        )
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = "PDF Report",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(projectName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = if (isFarsiMode) "خروجی PDF" else "PDF Report",
+                        text = "Kinematic Stereonet Workspace",
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                TextButton(
-                    onClick = {
-                        viewModel.clearStereonetFilter()
-                        onBack()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Text(if (isFarsiMode) "تغییر پروژه" else "Change Project", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                }
-            }
-        }
-
-        if (activeMapFilter != null) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth().testTag("stereonet_map_filter_banner")
-            ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isFarsiMode) "فیلتر مستقیم از نقشه (${databaseJoints.size} ساختار)" else "Map Selection Filter (${databaseJoints.size} structures)",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                    // High-End PDF Report Exporter Button
+                    Button(
+                        onClick = {
+                            exportStereonetToPdf(
+                                context = context,
+                                projectName = projectName,
+                                slopeDip = slopeDip.toDouble(),
+                                slopeDipDir = slopeDipDir.toDouble(),
+                                frictionAngle = frictionAngle.toDouble(),
+                                lateralLimit = lateralLimit.toDouble(),
+                                joints = activeJointsList,
+                                wedgeIntersections = wedgeIntersections,
+                                isEqualArea = isEqualArea,
+                                isUpperHemisphere = isUpperHemisphere
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "PDF Report",
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = activeMapFilter.filterSummary,
-                            fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "PDF Report",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    OutlinedButton(
-                        onClick = { viewModel.clearStereonetFilter() },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(32.dp)
+
+                    TextButton(
+                        onClick = {
+                            viewModel.clearStereonetFilter()
+                            onBack()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.height(34.dp)
                     ) {
-                        Text(if (isFarsiMode) "همه داده‌ها" else "Show All", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    FilledTonalButton(
-                        onClick = { viewModel.navigateToTab(MainTab.Map) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Text(if (isFarsiMode) "نقشه" else "Map", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Change Project", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Stereonet Canvas Card
-            Card(
-                modifier = Modifier
-                    .weight(1.2f)
-                    .aspectRatio(1f)
-                    .align(Alignment.CenterVertically),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            when (selectedTheme) {
-                                StereonetTheme.OBSIDIAN -> Color(0xFF0C100D)
-                                StereonetTheme.SLATE -> Color(0xFF263238)
-                                StereonetTheme.PAPER -> Color(0xFFFFFFFF)
-                                StereonetTheme.TERMINAL -> Color(0xFF001100)
-                            }
-                        )
+            if (activeMapFilter != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth().testTag("stereonet_map_filter_banner")
                 ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.FilterAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Map Selection Filter (${databaseJoints.size} structures)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = activeMapFilter.filterSummary,
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.clearStereonetFilter() },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Show All", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.navigateToTab(MainTab.Map) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(32.dp)
+                        ) {
+                            Text("Map", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Stereonet Canvas Card
+                Card(
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .aspectRatio(1f)
+                        .align(Alignment.CenterVertically),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                when (selectedTheme) {
+                                    StereonetTheme.OBSIDIAN -> Color(0xFF0F172A)
+                                    StereonetTheme.SLATE -> Color(0xFF1E293B)
+                                    StereonetTheme.PAPER -> Color(0xFFFFFFFF)
+                                    StereonetTheme.TERMINAL -> Color(0xFF0B1120)
+                                }
+                            )
+                    ) {
                     StereonetCanvas(
                         slopeDip = slopeDip.toDouble(),
                         slopeDipDir = slopeDipDir.toDouble(),
@@ -638,21 +654,21 @@ fun StereonetWorkspace(
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode) "شیب پله: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°" else "Slope Face: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°",
+                            text = "Slope Face: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°",
                             color = if (isPaperNet) Color(0xFF0F172A) else Color.White,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = if (isFarsiMode) "دایره اصطکاک: ${frictionAngle.toInt()}°" else "Friction Circle: ${frictionAngle.toInt()}°",
+                            text = "Friction Circle: ${frictionAngle.toInt()}°",
                             color = if (isPaperNet) Color(0xFFB45309) else Color(0xFFFFB74D),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace
                         )
                         Text(
-                            text = if (isFarsiMode) "💡 لمس: نشانه‌گذاری نقطه تفصیلی" else "💡 Tap: Target structural point",
+                            text = "Tap canvas: Target structural point",
                             color = if (isPaperNet) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                             fontSize = 8.5.sp,
                             fontWeight = FontWeight.Bold
@@ -694,7 +710,7 @@ fun StereonetWorkspace(
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
-                                            text = if (isFarsiMode) "هدف: شیب ${targetDip}° / جهت شیب ${targetDipDir}°" else "Target: Dip ${targetDip}° / Dip Dir ${targetDipDir}°",
+                                            text = "Target: Dip ${targetDip}° / Dip Dir ${targetDipDir}°",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -721,7 +737,7 @@ fun StereonetWorkspace(
                                             val tDip = targetDip ?: return@Button
                                             val tDir = targetDipDir ?: return@Button
                                             val newJoint = StereonetJoint(
-                                                name = if (isFarsiMode) "درزه ترسیمی ${customJoints.size + 1}" else "Quick Plot #${customJoints.size + 1}",
+                                                name = "Quick Plot #${customJoints.size + 1}",
                                                 dip = tDip,
                                                 dipDirection = tDir,
                                                 color = Color(0xFF0D47A1),
@@ -731,14 +747,14 @@ fun StereonetWorkspace(
                                             selectedJointId = newJoint.id
                                             targetDip = null
                                             targetDipDir = null
-                                            Toast.makeText(context, if (isFarsiMode) "با موفقیت ثبت شد" else "Successfully plotted!", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Successfully plotted!", Toast.LENGTH_SHORT).show()
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
                                         modifier = Modifier.weight(1f).height(26.dp),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
-                                        Text(if (isFarsiMode) "ترسیم سریع" else "Quick Plot", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                        Text("Quick Plot", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
                                     }
                                     
                                     // 2. Add with details
@@ -751,7 +767,7 @@ fun StereonetWorkspace(
                                         modifier = Modifier.weight(1f).height(26.dp),
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
-                                        Text(if (isFarsiMode) "ثبت با جزییات" else "Plot Feature", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                        Text("Plot Feature", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                                     }
                                 }
                             }
@@ -796,7 +812,7 @@ fun StereonetWorkspace(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode) "تنظیمات تصویر" else "Projection Engine",
+                            text = "Projection Engine",
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.primary
@@ -808,7 +824,7 @@ fun StereonetWorkspace(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (isFarsiMode) "شبکه مساوی (اشمیت)" else "Equal Area (Schmidt)", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("Equal Area (Schmidt)", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Switch(
                                 checked = isEqualArea,
                                 onCheckedChange = { isEqualArea = it },
@@ -821,7 +837,7 @@ fun StereonetWorkspace(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (isFarsiMode) "نیمکره شمالی" else "Upper Hemisphere", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("Upper Hemisphere", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Switch(
                                 checked = isUpperHemisphere,
                                 onCheckedChange = { isUpperHemisphere = it },
@@ -837,7 +853,7 @@ fun StereonetWorkspace(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (isFarsiMode) "نمایش کل برداشت‌های پروژه" else "Plot GIS Project Joints", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            Text("Plot GIS Project Joints", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                             Switch(
                                 checked = showDatabaseJoints,
                                 onCheckedChange = { showDatabaseJoints = it },
@@ -847,7 +863,7 @@ fun StereonetWorkspace(
 
                         if (showDatabaseJoints) {
                             Text(
-                                text = if (isFarsiMode) "${databaseJoints.size} درزه از پایگاه‌داده بارگذاری شد" else "Loaded ${databaseJoints.size} database joints",
+                                text = "Loaded ${databaseJoints.size} database joints",
                                 fontSize = 8.5.sp,
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.Bold
@@ -868,7 +884,7 @@ fun StereonetWorkspace(
                     ) {
                         Icon(Icons.Default.Gesture, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         Text(
-                            text = if (isFarsiMode) "می‌توانید شیب شیروانی را مستقیماً با کشیدن انگشت روی استریونت تغییر دهید!" else "Tip: Drag on stereonet to interactive shift slope face angle!",
+                            text = "Tip: Drag or tap stereonet to inspect structural dips and intersections.",
                             fontSize = 8.sp,
                             lineHeight = 11.sp,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -885,8 +901,7 @@ fun StereonetWorkspace(
             frictionAngle = frictionAngle.toDouble(),
             lateralLimit = lateralLimit.toDouble(),
             joints = activeJointsList,
-            wedgeIntersections = wedgeIntersections,
-            isFarsiMode = isFarsiMode
+            wedgeIntersections = wedgeIntersections
         )
 
         // Tab selection row above scrollable content
@@ -900,7 +915,7 @@ fun StereonetWorkspace(
                 onClick = { selectedTab = 0 }
             ) {
                 Text(
-                    text = if (isFarsiMode) "داده‌ها و لایه‌ها" else "Data & Layers",
+                    text = "Data & Layers",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -911,7 +926,7 @@ fun StereonetWorkspace(
                 onClick = { selectedTab = 1 }
             ) {
                 Text(
-                    text = if (isFarsiMode) "شیروانی" else "Slope",
+                    text = "Slope",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -922,7 +937,7 @@ fun StereonetWorkspace(
                 onClick = { selectedTab = 2 }
             ) {
                 Text(
-                    text = if (isFarsiMode) "آمار" else "Stats",
+                    text = "Stats",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -933,7 +948,7 @@ fun StereonetWorkspace(
                 onClick = { selectedTab = 3 }
             ) {
                 Text(
-                    text = if (isFarsiMode) "چین و تنش" else "Fold & Stress",
+                    text = "Fold & Stress",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -944,7 +959,7 @@ fun StereonetWorkspace(
                 onClick = { selectedTab = 4 }
             ) {
                 Text(
-                    text = if (isFarsiMode) "دوران سه‌بعدی" else "3D Rotate",
+                    text = "3D Rotate",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 10.dp)
@@ -971,7 +986,7 @@ fun StereonetWorkspace(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "مدیریت لایه‌های نمایشی استریونت" else "Stereonet Layer Visibility Control",
+                                text = "Stereonet Layer Visibility Control",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -1002,7 +1017,7 @@ fun StereonetWorkspace(
                                             modifier = Modifier.scale(0.8f)
                                         )
                                         Text(
-                                            text = if (isFarsiMode) fType.labelFarsi.take(12) else fType.label,
+                                            text = fType.label,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -1023,7 +1038,7 @@ fun StereonetWorkspace(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "تبدیل خودکار استانداردهای زمین‌شناسی" else "Geological Standards Auto-Converter",
+                                text = "Geological Standards Auto-Converter",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.secondary
@@ -1040,7 +1055,7 @@ fun StereonetWorkspace(
                                     ),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(if (isFarsiMode) "جهت شیب / شیب" else "Dip Direction / Dip", fontSize = 8.sp)
+                                    Text("Dip Direction / Dip", fontSize = 8.sp)
                                 }
                                 Button(
                                     onClick = { converterInputStandard = 1 },
@@ -1049,7 +1064,7 @@ fun StereonetWorkspace(
                                     ),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(if (isFarsiMode) "قاعده دست راست (RHR)" else "Right Hand Rule (RHR)", fontSize = 8.sp)
+                                    Text("Right Hand Rule (RHR)", fontSize = 8.sp)
                                 }
                             }
 
@@ -1061,7 +1076,7 @@ fun StereonetWorkspace(
                                 OutlinedTextField(
                                     value = convDip,
                                     onValueChange = { convDip = it },
-                                    label = { Text(if (isFarsiMode) "شیب" else "Dip", fontSize = 8.sp) },
+                                    label = { Text("Dip", fontSize = 8.sp) },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f)
                                 )
@@ -1070,11 +1085,7 @@ fun StereonetWorkspace(
                                     onValueChange = { convDipDirOrStrike = it },
                                     label = {
                                         Text(
-                                            if (converterInputStandard == 0) {
-                                                if (isFarsiMode) "جهت شیب" else "Dip Dir"
-                                            } else {
-                                                if (isFarsiMode) "امتداد (Strike)" else "Strike"
-                                            },
+                                            if (converterInputStandard == 0) "Dip Dir" else "Strike",
                                             fontSize = 8.sp
                                         )
                                     },
@@ -1085,7 +1096,7 @@ fun StereonetWorkspace(
                                     OutlinedTextField(
                                         value = convRhrQuadrant,
                                         onValueChange = { convRhrQuadrant = it },
-                                        label = { Text(if (isFarsiMode) "ربع" else "Quad", fontSize = 8.sp) },
+                                        label = { Text("Quad", fontSize = 8.sp) },
                                         modifier = Modifier.weight(0.8f)
                                     )
                                 }
@@ -1117,7 +1128,7 @@ fun StereonetWorkspace(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "نتایج تبدیل به سایر استانداردها:" else "Conversions to other formats:",
+                                    text = "Conversions to other formats:",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.secondary
@@ -1145,19 +1156,19 @@ fun StereonetWorkspace(
                                         }
 
                                         customJoints = customJoints + StereonetJoint(
-                                            name = if (isFarsiMode) "صفحه تبدیل شده" else "Converted Plane",
+                                            name = "Converted Plane",
                                             dip = parsedDip,
                                             dipDirection = parsedDipDir,
-                                            color = Color(0xFF2979FF),
+                                            color = Color(0xFF0D47A1),
                                             type = StereonetFeatureType.PLANE,
                                             notes = "Converted via standards tool"
                                         )
-                                        Toast.makeText(context, if (isFarsiMode) "به استریونت اضافه شد" else "Added converted plane", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Added converted plane", Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.fillMaxWidth().height(28.dp),
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text(if (isFarsiMode) "ترسیم مستقیم این صفحه" else "Plot Converted Plane", fontSize = 9.sp)
+                                    Text("Plot Converted Plane", fontSize = 9.sp)
                                 }
                             }
                         }
@@ -1178,7 +1189,7 @@ fun StereonetWorkspace(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "لیست درزه‌ها و صفحات ساختاری" else "Logged Structural Planes (Discontinuities)",
+                                    text = "Logged Structural Planes (Discontinuities)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.primary
@@ -1192,7 +1203,7 @@ fun StereonetWorkspace(
                                 ) {
                                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(12.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (isFarsiMode) "افزودن درزه" else "Add Plane", fontSize = 10.sp)
+                                    Text("Add Plane", fontSize = 10.sp)
                                 }
                             }
 
@@ -1204,7 +1215,7 @@ fun StereonetWorkspace(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = if (isFarsiMode) "هیچ درزه‌ای اضافه نشده است." else "No discontinuities to plot.",
+                                        text = "No discontinuities to plot.",
                                         fontSize = 11.sp,
                                         color = Color.Gray
                                     )
@@ -1257,7 +1268,7 @@ fun StereonetWorkspace(
                                                             .padding(horizontal = 4.dp, vertical = 1.dp)
                                                     ) {
                                                         Text(
-                                                            text = if (isFarsiMode) joint.type.labelFarsi else joint.type.label,
+                                                            text = joint.type.label,
                                                             fontSize = 7.5.sp,
                                                             color = joint.color,
                                                             fontWeight = FontWeight.Bold
@@ -1276,9 +1287,9 @@ fun StereonetWorkspace(
                                                 }
                                                 Text(
                                                     text = if (joint.type == StereonetFeatureType.LINE) {
-                                                        if (isFarsiMode) "پلنج (انحراف): ${joint.dip}° / روند: ${joint.dipDirection}°" else "Plunge: ${joint.dip}° / Trend: ${joint.dipDirection}°"
+                                                        "Plunge: ${joint.dip}° / Trend: ${joint.dipDirection}°"
                                                     } else {
-                                                        if (isFarsiMode) "شیب: ${joint.dip}° / جهت شیب: ${joint.dipDirection}°" else "Dip: ${joint.dip}° / Dip Direction: ${joint.dipDirection}°"
+                                                        "Dip: ${joint.dip}° / Dip Direction: ${joint.dipDirection}°"
                                                     },
                                                     fontSize = 9.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1297,7 +1308,7 @@ fun StereonetWorkspace(
                                                                 .background(Color(0xFFFFCDD2))
                                                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                                                         ) {
-                                                            Text(if (isFarsiMode) "خطر لغزش" else "Planar Hazard", color = Color(0xFFC62828), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                            Text("Planar Hazard", color = Color(0xFFC62828), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                                         }
                                                     }
                                                     if (!isToppleSafe) {
@@ -1307,17 +1318,17 @@ fun StereonetWorkspace(
                                                                 .background(Color(0xFFFFE0B2))
                                                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                                                         ) {
-                                                            Text(if (isFarsiMode) "خطر واژگونی" else "Toppling Hazard", color = Color(0xFFE65100), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                            Text("Toppling Hazard", color = Color(0xFFE65100), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                                         }
                                                     }
                                                     if (isPlanarSafe && isToppleSafe) {
                                                         Box(
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(4.dp))
-                                                                .background(Color(0xFFC8E6C9))
+                                                                .background(Color(0xFFDCFCE7))
                                                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                                                         ) {
-                                                            Text(if (isFarsiMode) "پایدار" else "Stable", color = Color(0xFF2E7D32), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                            Text("Stable", color = Color(0xFF15803D), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                                         }
                                                     }
                                                 } else {
@@ -1327,7 +1338,7 @@ fun StereonetWorkspace(
                                                             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
                                                             .padding(horizontal = 4.dp, vertical = 2.dp)
                                                     ) {
-                                                        Text(if (isFarsiMode) "نقطه خط" else "Line Point", color = MaterialTheme.colorScheme.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                                        Text("Line Point", color = MaterialTheme.colorScheme.primary, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
 
@@ -1406,7 +1417,7 @@ fun StereonetWorkspace(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "پارامترهای هندسی شیروانی سنگی" else "Rock Slope Face Parameters",
+                                text = "Rock Slope Face Parameters",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -1415,7 +1426,7 @@ fun StereonetWorkspace(
                             // Slope Dip Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "زاویه شیب شیروانی" else "Slope Face Dip Angle", fontSize = 11.sp)
+                                    Text("Slope Face Dip Angle", fontSize = 11.sp)
                                     Text("${slopeDip.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1429,7 +1440,7 @@ fun StereonetWorkspace(
                             // Slope Dip Direction Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "جهت شیب شیروانی (Dip Direction)" else "Slope Face Dip Direction (Azimuth)", fontSize = 11.sp)
+                                    Text("Slope Face Dip Direction (Azimuth)", fontSize = 11.sp)
                                     Text("${slopeDipDir.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1443,7 +1454,7 @@ fun StereonetWorkspace(
                             // Basal Friction Angle Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "زاویه اصطکاک مبنای سنگ (φ)" else "Basal Rock Friction Angle (φ)", fontSize = 11.sp)
+                                    Text("Basal Rock Friction Angle (φ)", fontSize = 11.sp)
                                     Text("${frictionAngle.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1457,7 +1468,7 @@ fun StereonetWorkspace(
                             // Lateral Limit Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "محدوده جانبی انحراف صفحات لغزش" else "Planar Sliding Lateral Boundary Limit", fontSize = 11.sp)
+                                    Text("Planar Sliding Lateral Boundary Limit", fontSize = 11.sp)
                                     Text("±${lateralLimit.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1485,7 +1496,7 @@ fun StereonetWorkspace(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "نتایج محاسبات آماری فیشر و بردار میانگین" else "Fisher Statistics & Mean Vector Analysis",
+                                text = "Fisher Statistics & Mean Vector Analysis",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -1504,12 +1515,12 @@ fun StereonetWorkspace(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(if (isFarsiMode) "میانگین قطب درزه‌ها (Poles Mean Vector):" else "Mean Poles Vector:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("Mean Poles Vector:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Text("• Plunge: ${String.format("%.1f", meanPlunge)}° / Trend: ${String.format("%.1f", meanTrend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                     
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                                     
-                                    Text(if (isFarsiMode) "صفحه میانگین نماینده (Representative Mean Plane):" else "Mean Plane Orientation:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("Representative Mean Plane Orientation:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Text("• Clar (Dip/DipDir): ${String.format("%.1f", meanDip)}°/${String.format("%.1f", meanDipDir)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                     
                                     val rhrStrike = (meanDipDir - 90.0 + 360.0) % 360.0
@@ -1548,7 +1559,7 @@ fun StereonetWorkspace(
                                             .padding(10.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(if (isFarsiMode) "پارامترهای آماری توزیع فیشر (Fisher Density):" else "Fisher Dispersion Parameters:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                                        Text("Fisher Dispersion Parameters:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
                                         Text("• Population size (N): $N", fontSize = 10.sp)
                                         Text("• Resultant Vector Length (R): ${String.format("%.4f", R)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                         Text("• Precision Parameter (k): ${String.format("%.1f", k)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
@@ -1557,7 +1568,7 @@ fun StereonetWorkspace(
                                 }
                             } else {
                                 Text(
-                                    text = if (isFarsiMode) "جهت محاسبه بردار میانگین حداقل یک صفحه ترسیم کنید." else "Please plot at least 1 plane to compute mean vector.",
+                                    text = "Please plot at least 1 plane to compute mean vector.",
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
                                     color = Color.Gray
@@ -1571,11 +1582,11 @@ fun StereonetWorkspace(
                                 val s3 = eigenResult.eigenvalues[2]
 
                                 val shapeDesc = if (s1 > 0.75 && s2 < 0.15) {
-                                    if (isFarsiMode) "خوشه‌ای متراکم (ترجیحی موازی)" else "Tight cluster (Highly uniform joints)"
+                                    "Tight cluster (Highly uniform joints)"
                                 } else if (s1 > 0.45 && s2 > 0.35 && s3 < 0.12) {
-                                    if (isFarsiMode) "کمربند صفحه‌ای (چین‌خورده یا چرخیده)" else "Bedding girdle (Girdle distribution/Folded)"
+                                    "Bedding girdle (Girdle distribution/Folded)"
                                 } else {
-                                    if (isFarsiMode) "تصادفی / پراکنده" else "Randomly scattered / Isotropic"
+                                    "Randomly scattered / Isotropic"
                                 }
 
                                 Column(
@@ -1585,15 +1596,15 @@ fun StereonetWorkspace(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(if (isFarsiMode) "آنالیز تانسور جهت‌یافتگی (Orientation Tensor):" else "Eigenvalue Shape Analysis:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary)
-                                    Text("• S1 (حداکثر تراکم): ${String.format("%.4f", s1)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                    Text("• S2 (تراکم میانی): ${String.format("%.4f", s2)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                    Text("• S3 (حداقل تراکم): ${String.format("%.4f", s3)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text("Eigenvalue Shape Analysis (Orientation Tensor):", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.tertiary)
+                                    Text("• S1 (Maximum cluster): ${String.format("%.4f", s1)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text("• S2 (Intermediate): ${String.format("%.4f", s2)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text("• S3 (Minimum pole normal): ${String.format("%.4f", s3)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                     
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                                     
                                     Text(
-                                        text = if (isFarsiMode) "تفسیر ساختار زمین‌شناسی: $shapeDesc" else "Interpretation: $shapeDesc",
+                                        text = "Interpretation: $shapeDesc",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp
                                     )
@@ -1616,7 +1627,7 @@ fun StereonetWorkspace(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "محاسبه محور چین‌خوردگی (Fold Axis β-axis)" else "Fold Axis & Cylindrical Fold Analysis",
+                                text = "Fold Axis (β-Axis) & Cylindrical Fold Analysis",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -1648,7 +1659,7 @@ fun StereonetWorkspace(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(if (isFarsiMode) "مشخصات هندسی محور چین (Fold β-Axis):" else "Computed Fold Axis (β-Axis):", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("Computed Fold Axis (β-Axis):", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Text("• Plunge: ${String.format("%.1f", foldPlunge)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                                     Text("• Trend (Azimuth): ${String.format("%.1f", foldTrend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
 
@@ -1657,16 +1668,15 @@ fun StereonetWorkspace(
                                     // Cylindrical fold criteria: S1 ~= S2 >> S3
                                     val cylPercent = ((s2 - s3) / s1 * 100.0).coerceIn(0.0, 100.0)
                                     Text(
-                                        text = if (isFarsiMode) "درجه استوانه‌ای بودن چین (Cylindrical Degree): ${String.format("%.1f", cylPercent)}%" 
-                                               else "Folding Cylindricity Index: ${String.format("%.1f", cylPercent)}%",
+                                        text = "Folding Cylindricity Index: ${String.format("%.1f", cylPercent)}%",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (cylPercent > 60) Color(0xFF2E7D32) else Color(0xFFE65100)
+                                        color = if (cylPercent > 60) Color(0xFF15803D) else Color(0xFFD97706)
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = if (isFarsiMode) "جهت تحلیل تاشدگی چین و محاسبه بتا، حداقل دو لایه‌بندی متفاوت ترسیم کنید." else "Please plot at least 2 distinct Beddings to compute Fold β-axis.",
+                                    text = "Please plot at least 2 distinct Beddings to compute Fold β-axis.",
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
                                     color = Color.Gray
@@ -1677,7 +1687,7 @@ fun StereonetWorkspace(
 
                             // PALEOSTRESS ANALYSIS (STRESS INVERSION)
                             Text(
-                                text = if (isFarsiMode) "وارون‌سازی تنش دیرینه ساختاری (Paleostress Inversion)" else "Paleostress Analysis (Stress Inversion)",
+                                text = "Paleostress Analysis (Stress Inversion)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.secondary
@@ -1691,11 +1701,11 @@ fun StereonetWorkspace(
                                 val avgDip = sumNormalDip / faultsList.size
 
                                 val regime = if (avgDip < 45) {
-                                    if (isFarsiMode) "رژیم زمین‌ساختی فشاری (شاهد راندگی و معکوس)" else "Andersonian Thrust/Reverse Regime (Horizontal Compression)"
+                                    "Andersonian Thrust/Reverse Regime (Horizontal Compression)"
                                 } else if (avgDip > 65) {
-                                    if (isFarsiMode) "رژیم زمین‌ساختی کششی (شاهد گسل‌های نرمال)" else "Andersonian Normal/Extensional Regime (Vertical σ1)"
+                                    "Andersonian Normal/Extensional Regime (Vertical σ1)"
                                 } else {
-                                    if (isFarsiMode) "رژیم زمین‌ساختی امتدادلغز (برشی جانبی)" else "Andersonian Strike-Slip Regime (Horizontal Shear)"
+                                    "Andersonian Strike-Slip Regime (Horizontal Shear)"
                                 }
 
                                 Column(
@@ -1705,26 +1715,26 @@ fun StereonetWorkspace(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text(if (isFarsiMode) "رژیم تنش زمین‌ساختی حاکم (Tectonic Regime):" else "Tectonic Stress State:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("Tectonic Stress State:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                     Text(regime, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                                     
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
-                                    Text(if (isFarsiMode) "راستای تنش‌های اصلی تخمینی:" else "Estimated Principal Stress Axes:", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Estimated Principal Stress Axes:", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                                     if (avgDip > 65) {
-                                        Text("• σ1 (عمودی): Plunge ~80° / Trend ~0°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                                        Text("• σ3 (کشش افقی): Plunge ~10° / Trend ~90°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ1 (Vertical): Plunge ~80° / Trend ~0°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ3 (Horizontal ext.): Plunge ~10° / Trend ~90°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                                     } else if (avgDip < 45) {
-                                        Text("• σ1 (فشار افقی): Plunge ~10° / Trend ~180°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                                        Text("• σ3 (عمودی): Plunge ~80° / Trend ~0°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ1 (Horizontal comp.): Plunge ~10° / Trend ~180°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ3 (Vertical): Plunge ~80° / Trend ~0°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                                     } else {
-                                        Text("• σ1 (بیشینه افقی): Plunge ~15° / Trend ~45°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
-                                        Text("• σ2 (متوسط عمودی): Plunge ~75° / Trend ~225°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ1 (Max horizontal): Plunge ~15° / Trend ~45°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• σ2 (Vertical inter.): Plunge ~75° / Trend ~225°", fontSize = 9.sp, fontFamily = FontFamily.Monospace)
                                     }
                                 }
                             } else {
                                 Text(
-                                    text = if (isFarsiMode) "هیچ گسلی (Fault) جهت برآورد وارون‌سازی تنش ثبت نشده است." else "Please add at least 1 Fault feature to calculate paleostress inversion.",
+                                    text = "Please add at least 1 Fault feature to calculate paleostress inversion.",
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
                                     color = Color.Gray
@@ -1750,7 +1760,7 @@ fun StereonetWorkspace(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "دوران سه‌بعدی داده‌های استریونت حول محورها" else "3D Rotation Transforms (X, Y, Z Matrix)",
+                                    text = "3D Rotation Transforms (X, Y, Z Matrix)",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.primary
@@ -1762,14 +1772,14 @@ fun StereonetWorkspace(
                                         rotZ = 0f
                                     }
                                 ) {
-                                    Text(if (isFarsiMode) "بازنشانی دوران" else "Reset Rotation", fontSize = 10.sp)
+                                    Text("Reset Rotation", fontSize = 10.sp)
                                 }
                             }
 
                             // Rotation X
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "دوران حول محور افقی X" else "Rotate around X-Axis", fontSize = 11.sp)
+                                    Text("Rotate around X-Axis", fontSize = 11.sp)
                                     Text("${rotX.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1783,7 +1793,7 @@ fun StereonetWorkspace(
                             // Rotation Y
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "دوران حول محور قائم Y" else "Rotate around Y-Axis", fontSize = 11.sp)
+                                    Text("Rotate around Y-Axis", fontSize = 11.sp)
                                     Text("${rotY.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1797,7 +1807,7 @@ fun StereonetWorkspace(
                             // Rotation Z
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "دوران حول محور قائم Z" else "Rotate around Z-Axis (Spin)", fontSize = 11.sp)
+                                    Text("Rotate around Z-Axis (Spin)", fontSize = 11.sp)
                                     Text("${rotZ.toInt()}°", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1811,7 +1821,7 @@ fun StereonetWorkspace(
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                             Text(
-                                text = if (isFarsiMode) "اندازه نمادها و برچسب‌های متنی استریونت" else "Symbol Sizes & Label Settings",
+                                text = "Symbol Sizes & Label Settings",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.secondary
@@ -1820,7 +1830,7 @@ fun StereonetWorkspace(
                             // Point Size Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "اندازه نقطه‌ها / نمادها" else "Symbol Point Size", fontSize = 11.sp)
+                                    Text("Symbol Point Size", fontSize = 11.sp)
                                     Text("${pointSize.toInt()} dp", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1834,7 +1844,7 @@ fun StereonetWorkspace(
                             // Zoom Scale Slider
                             Column {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(if (isFarsiMode) "ضریب بزرگنمایی استریونت" else "Zoom Scale", fontSize = 11.sp)
+                                    Text("Zoom Scale", fontSize = 11.sp)
                                     Text("${String.format("%.1f", zoomScale)}x", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                                 }
                                 Slider(
@@ -1851,7 +1861,7 @@ fun StereonetWorkspace(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(if (isFarsiMode) "نمایش برچسب متنی نام عوارض روی استریونت" else "Show Feature Name Labels on Net", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text("Show Feature Name Labels on Net", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 Switch(
                                     checked = showLabels,
                                     onCheckedChange = { showLabels = it }
@@ -1862,47 +1872,78 @@ fun StereonetWorkspace(
                 }
             }
         }
-    }
+        }
 
     if (showAddJointDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddJointDialog = false },
-            title = {
-                Text(
-                    text = if (isFarsiMode) "ثبت عارضه ساختاری جدید" else "Add New Structural Feature",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-            },
-            text = {
+        BackHandler { showAddJointDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showAddJointDialog = false },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Add New Structural Feature",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp
+                            )
+                            Text(
+                                text = "Plot plane or lineation onto stereonet",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider()
+
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState())
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp)
                 ) {
                     OutlinedTextField(
                         value = newJointName,
                         onValueChange = { newJointName = it },
-                        label = { Text(if (isFarsiMode) "عنوان عارضه (اختیاری)" else "Feature Name (Optional)") },
+                        label = { Text("Feature Name (Optional)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp)
                     )
 
-                    // Type Selector Segmented-like row
                     Text(
-                        text = if (isFarsiMode) "نوع عارضه زمین‌شناسی:" else "Geological Feature Type:",
-                        fontSize = 11.sp,
+                        text = "Geological Feature Type",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         StereonetFeatureType.values().forEach { type ->
                             val isSelected = newJointType == type
                             Card(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 48.dp)
                                     .clickable { newJointType = type },
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
@@ -1914,12 +1955,12 @@ fun StereonetWorkspace(
                                 )
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                    modifier = Modifier.fillMaxSize().padding(vertical = 10.dp, horizontal = 4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = if (isFarsiMode) type.labelFarsi.substringBefore(" ") else type.label,
-                                        fontSize = 8.5.sp,
+                                        text = type.label,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.Center,
@@ -1931,10 +1972,9 @@ fun StereonetWorkspace(
                     }
 
                     if (newJointType == StereonetFeatureType.LINE) {
-                        // Lineation: Trend & Plunge
                         Text(
-                            text = if (isFarsiMode) "مختصات بردار (خط نقطه):" else "Vector Coordinates (Lineation):",
-                            fontSize = 11.sp,
+                            text = "Vector Coordinates (Lineation)",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -1942,26 +1982,24 @@ fun StereonetWorkspace(
                             OutlinedTextField(
                                 value = newJointPlunge,
                                 onValueChange = { newJointPlunge = it },
-                                label = { Text(if (isFarsiMode) "پلنج/زاویه (0-90)" else "Plunge°") },
+                                label = { Text("Plunge° (0-90)") },
                                 modifier = Modifier.weight(1f),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(10.dp)
                             )
-
                             OutlinedTextField(
                                 value = newJointTrend,
                                 onValueChange = { newJointTrend = it },
-                                label = { Text(if (isFarsiMode) "روند/آزیموت (0-360)" else "Trend°") },
+                                label = { Text("Trend° (0-360)") },
                                 modifier = Modifier.weight(1f),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(10.dp)
                             )
                         }
                     } else {
-                        // Planar Features: Choose between Dip/DipDir and Strike/Dip
                         Text(
-                            text = if (isFarsiMode) "فرمت ورود اطلاعات صفحه:" else "Plane Data Entering Format:",
-                            fontSize = 11.sp,
+                            text = "Plane Data Format",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -1969,14 +2007,12 @@ fun StereonetWorkspace(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                (if (isFarsiMode) "شیب و جهت شیب" else "Dip & Dip Dir") to 0,
-                                (if (isFarsiMode) "امتداد و شیب" else "Strike & Dip") to 1
-                            ).forEach { (lbl, idx) ->
+                            listOf("Dip & Dip Dir" to 0, "Strike & Dip" to 1).forEach { (lbl, idx) ->
                                 val isSelected = newJointInputFormat == idx
                                 Card(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .clickable { newJointInputFormat = idx },
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer
@@ -1988,38 +2024,35 @@ fun StereonetWorkspace(
                                     )
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(6.dp),
+                                        modifier = Modifier.fillMaxSize().padding(10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(lbl, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                        Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
 
                         if (newJointInputFormat == 0) {
-                            // Dip / Dip Dir
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedTextField(
                                     value = newJointDip,
                                     onValueChange = { newJointDip = it },
-                                    label = { Text(if (isFarsiMode) "زاویه شیب (0-90)" else "Dip°") },
+                                    label = { Text("Dip° (0-90)") },
                                     modifier = Modifier.weight(1f),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
-
                                 OutlinedTextField(
                                     value = newJointDipDir,
                                     onValueChange = { newJointDipDir = it },
-                                    label = { Text(if (isFarsiMode) "جهت شیب (0-360)" else "Dip Dir°") },
+                                    label = { Text("Dip Dir° (0-360)") },
                                     modifier = Modifier.weight(1f),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
                             }
                         } else {
-                            // Strike / Dip
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -2027,32 +2060,30 @@ fun StereonetWorkspace(
                                 OutlinedTextField(
                                     value = newJointStrike,
                                     onValueChange = { newJointStrike = it },
-                                    label = { Text(if (isFarsiMode) "امتداد (0-360)" else "Strike°") },
+                                    label = { Text("Strike°") },
                                     modifier = Modifier.weight(1.1f),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
-
                                 OutlinedTextField(
                                     value = newJointDip,
                                     onValueChange = { newJointDip = it },
-                                    label = { Text(if (isFarsiMode) "شیب (0-90)" else "Dip°") },
+                                    label = { Text("Dip°") },
                                     modifier = Modifier.weight(1f),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 )
-
                                 var expandedQuadrant by remember { mutableStateOf(false) }
                                 Box(modifier = Modifier.weight(1f)) {
                                     OutlinedTextField(
                                         value = newJointDipQuadrant,
                                         onValueChange = {},
                                         readOnly = true,
-                                        label = { Text(if (isFarsiMode) "جهت" else "Side") },
-                                        shape = RoundedCornerShape(8.dp),
+                                        label = { Text("Side") },
+                                        shape = RoundedCornerShape(10.dp),
                                         trailingIcon = {
                                             IconButton(onClick = { expandedQuadrant = true }) {
-                                                Icon(Icons.Default.ArrowDropDown, null)
+                                                Icon(Icons.Default.ArrowDropDown, contentDescription = "Select quadrant")
                                             }
                                         },
                                         modifier = Modifier.fillMaxWidth()
@@ -2076,165 +2107,199 @@ fun StereonetWorkspace(
                         }
                     }
 
-                    // Choose colors row
                     Text(
-                        text = if (isFarsiMode) "انتخاب رنگ بندی اختصاصی نماد روی استریونت:" else "Choose Custom Stereonet Color Symbol:",
-                        fontSize = 11.sp,
+                        text = "Choose Stereonet Color Symbol",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(
-                            Color(0xFF0D47A1), // Deep Cobalt
-                            Color(0xFFC62828), // Crimson
-                            Color(0xFFD97706), // Burnt Amber
-                            Color(0xFF6A1B9A), // Deep Purple
-                            Color(0xFF0277BD), // Ocean Blue
-                            Color(0xFF37474F)  // Charcoal Slate
+                            Color(0xFF0D47A1),
+                            Color(0xFFC62828),
+                            Color(0xFFD97706),
+                            Color(0xFF6A1B9A),
+                            Color(0xFF0284C7),
+                            Color(0xFF334155)
                         ).forEach { col ->
                             val isSelectedColor = newJointColor == col
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(col)
                                     .border(
-                                        2.dp,
+                                        2.5.dp,
                                         if (isSelectedColor) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                        RoundedCornerShape(14.dp)
+                                        RoundedCornerShape(18.dp)
                                     )
                                     .clickable { newJointColor = col }
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val parsedDip: Int
-                        val parsedDipDir: Int
 
-                        if (newJointType == StereonetFeatureType.LINE) {
-                            val plungeVal = newJointPlunge.toIntOrNull() ?: 25
-                            val trendVal = newJointTrend.toIntOrNull() ?: 135
-                            parsedDip = plungeVal.coerceIn(0, 90)
-                            parsedDipDir = trendVal.coerceIn(0, 360)
-                        } else {
-                            if (newJointInputFormat == 0) {
-                                parsedDip = (newJointDip.toIntOrNull() ?: 45).coerceIn(0, 90)
-                                parsedDipDir = (newJointDipDir.toIntOrNull() ?: 120).coerceIn(0, 360)
-                            } else {
-                                val strikeVal = (newJointStrike.toIntOrNull() ?: 30).toDouble().coerceIn(0.0, 360.0)
-                                val dipVal = (newJointDip.toIntOrNull() ?: 45).toDouble().coerceIn(0.0, 90.0)
-                                val resolvedDipDir = resolveStrikeToDipDirection(strikeVal, newJointDipQuadrant)
-                                parsedDip = dipVal.toInt()
-                                parsedDipDir = resolvedDipDir.toInt()
-                            }
+                HorizontalDivider()
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddJointDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
                         }
+                        Button(
+                            onClick = {
+                                val parsedDip: Int
+                                val parsedDipDir: Int
+                                if (newJointType == StereonetFeatureType.LINE) {
+                                    val plungeVal = newJointPlunge.toIntOrNull() ?: 25
+                                    val trendVal = newJointTrend.toIntOrNull() ?: 135
+                                    parsedDip = plungeVal.coerceIn(0, 90)
+                                    parsedDipDir = trendVal.coerceIn(0, 360)
+                                } else {
+                                    if (newJointInputFormat == 0) {
+                                        parsedDip = (newJointDip.toIntOrNull() ?: 45).coerceIn(0, 90)
+                                        parsedDipDir = (newJointDipDir.toIntOrNull() ?: 120).coerceIn(0, 360)
+                                    } else {
+                                        val strikeVal = (newJointStrike.toIntOrNull() ?: 30).toDouble().coerceIn(0.0, 360.0)
+                                        val dipVal = (newJointDip.toIntOrNull() ?: 45).toDouble().coerceIn(0.0, 90.0)
+                                        val resolvedDipDir = resolveStrikeToDipDirection(strikeVal, newJointDipQuadrant)
+                                        parsedDip = dipVal.toInt()
+                                        parsedDipDir = resolvedDipDir.toInt()
+                                    }
+                                }
 
-                        val nameStr = if (newJointName.isBlank()) {
-                            when (newJointType) {
-                                StereonetFeatureType.JOINT -> if (isFarsiMode) "درزه جدید" else "New Joint"
-                                StereonetFeatureType.PLANE -> if (isFarsiMode) "لایه‌بندی جدید" else "New Bedding"
-                                StereonetFeatureType.FAULT -> if (isFarsiMode) "گسل جدید" else "New Fault"
-                                StereonetFeatureType.LINE -> if (isFarsiMode) "خط‌واره جدید" else "New Lineation"
-                            }
-                        } else newJointName
+                                val nameStr = if (newJointName.isBlank()) {
+                                    when (newJointType) {
+                                        StereonetFeatureType.JOINT -> "New Joint"
+                                        StereonetFeatureType.PLANE -> "New Bedding"
+                                        StereonetFeatureType.FAULT -> "New Fault"
+                                        StereonetFeatureType.LINE -> "New Lineation"
+                                    }
+                                } else newJointName
 
-                        val notesStr = if (newJointType != StereonetFeatureType.LINE && newJointInputFormat == 1) {
-                            if (isFarsiMode) "ثبت با امتداد: ${newJointStrike}° / شیب: ${newJointDip}° ${newJointDipQuadrant}"
-                            else "Entered via Strike/Dip: ${newJointStrike}° / ${newJointDip}° ${newJointDipQuadrant}"
-                        } else ""
+                                val notesStr = if (newJointType != StereonetFeatureType.LINE && newJointInputFormat == 1) {
+                                    "Entered via Strike/Dip: ${newJointStrike}° / ${newJointDip}° ${newJointDipQuadrant}"
+                                } else ""
 
-                        customJoints = customJoints + StereonetJoint(
-                            name = nameStr,
-                            dip = parsedDip,
-                            dipDirection = parsedDipDir,
-                            color = newJointColor,
-                            type = newJointType,
-                            notes = notesStr
-                        )
-                        showAddJointDialog = false
-                        newJointName = ""
-                        newJointDip = "45"
-                        newJointDipDir = "120"
-                        newJointStrike = "30"
-                        newJointPlunge = "25"
-                        newJointTrend = "135"
-                        Toast.makeText(context, if (isFarsiMode) "با موفقیت ترسیم شد" else "Added successfully", Toast.LENGTH_SHORT).show()
+                                customJoints = customJoints + StereonetJoint(
+                                    name = nameStr,
+                                    dip = parsedDip,
+                                    dipDirection = parsedDipDir,
+                                    color = newJointColor,
+                                    type = newJointType,
+                                    notes = notesStr
+                                )
+                                showAddJointDialog = false
+                                newJointName = ""
+                                newJointDip = "45"
+                                newJointDipDir = "120"
+                                newJointStrike = "30"
+                                newJointPlunge = "25"
+                                newJointTrend = "135"
+                                Toast.makeText(context, "Added successfully", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Plot Feature", fontWeight = FontWeight.Bold)
+                        }
                     }
-                ) {
-                    Text(if (isFarsiMode) "تأیید" else "Plot Feature")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddJointDialog = false }) {
-                    Text(if (isFarsiMode) "لغو" else "Cancel")
                 }
             }
-        )
+        }
     }
 
     if (showEditJointDialog && editingJointId != null) {
-        AlertDialog(
-            onDismissRequest = { showEditJointDialog = false },
-            title = {
-                Text(
-                    text = if (isFarsiMode) "ویرایش عارضه ساختاری" else "Edit Structural Feature",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BackHandler { showEditJointDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showEditJointDialog = false },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Text(
+                            text = "Edit Structural Feature",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider()
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp)
+                ) {
                     OutlinedTextField(
                         value = editJointName,
                         onValueChange = { editJointName = it },
-                        label = { Text(if (isFarsiMode) "نام عارضه (مثلاً درزه J1)" else "Feature Name (e.g., J1 Joint)") },
+                        label = { Text("Feature Name (e.g., J1 Joint)") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    // Feature Type Segmented Buttons
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         StereonetFeatureType.values().forEach { fType ->
                             Button(
                                 onClick = { editJointType = fType },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (editJointType == fType) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = if (editJointType == fType) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (editJointType == fType) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                 ),
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
-                                Text(if (isFarsiMode) fType.labelFarsi.take(8) else fType.label, fontSize = 8.sp, maxLines = 1)
+                                Text(fType.label, fontSize = 10.sp, maxLines = 1)
                             }
                         }
                     }
 
                     if (editJointType != StereonetFeatureType.LINE) {
-                        // Choice of input format: Dip/DipDirection or Strike/Dip
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { editJointInputFormat = 0 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (editJointInputFormat == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = if (editJointInputFormat == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (editJointInputFormat == 0) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
                                 ),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
-                                Text(if (isFarsiMode) "جهت شیب / شیب" else "Dip Dir / Dip", fontSize = 10.sp)
+                                Text("Dip Dir / Dip", fontSize = 11.sp)
                             }
                             Button(
                                 onClick = { editJointInputFormat = 1 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (editJointInputFormat == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = if (editJointInputFormat == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (editJointInputFormat == 1) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
                                 ),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                             ) {
-                                Text(if (isFarsiMode) "قاعده دست راست" else "Strike/Dip (RHR)", fontSize = 10.sp)
+                                Text("Strike/Dip (RHR)", fontSize = 11.sp)
                             }
                         }
 
@@ -2242,14 +2307,14 @@ fun StereonetWorkspace(
                             OutlinedTextField(
                                 value = editJointDip,
                                 onValueChange = { editJointDip = it },
-                                label = { Text(if (isFarsiMode) "زاویه شیب (Dip) (بین ۰ تا ۹۰)" else "Dip Angle (0-90)") },
+                                label = { Text("Dip Angle (0-90)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = editJointDipDir,
                                 onValueChange = { editJointDipDir = it },
-                                label = { Text(if (isFarsiMode) "جهت شیب (Dip Direction) (۰ تا ۳۶۰)" else "Dip Direction (0-360)") },
+                                label = { Text("Dip Direction (0-360)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -2257,251 +2322,295 @@ fun StereonetWorkspace(
                             OutlinedTextField(
                                 value = editJointStrike,
                                 onValueChange = { editJointStrike = it },
-                                label = { Text(if (isFarsiMode) "امتداد صفحه (Strike) (۰ تا ۳۶۰)" else "Strike (0-360)") },
+                                label = { Text("Strike (0-360)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = editJointDip,
                                 onValueChange = { editJointDip = it },
-                                label = { Text(if (isFarsiMode) "زاویه شیب (Dip) (بین ۰ تا ۹۰)" else "Dip Angle (0-90)") },
+                                label = { Text("Dip Angle (0-90)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
                                 value = editJointDipQuadrant,
                                 onValueChange = { editJointDipQuadrant = it },
-                                label = { Text(if (isFarsiMode) "جهت شیب صفحه (مثلاً SE یا NW)" else "Dip Quadrant (e.g., SE, NW)") },
+                                label = { Text("Dip Quadrant (e.g., SE, NW)") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                     } else {
-                        // Line feature inputs
                         OutlinedTextField(
                             value = editJointPlunge,
                             onValueChange = { editJointPlunge = it },
-                            label = { Text(if (isFarsiMode) "انحراف خط (Plunge) (۰ تا ۹۰)" else "Line Plunge (0-90)") },
+                            label = { Text("Line Plunge (0-90)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = editJointTrend,
                             onValueChange = { editJointTrend = it },
-                            label = { Text(if (isFarsiMode) "روند خط (Trend) (۰ تا ۳۶۰)" else "Line Trend (0-360)") },
+                            label = { Text("Line Trend (0-360)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
-                    // Choose colors row
                     Text(
-                        text = if (isFarsiMode) "انتخاب رنگ بندی اختصاصی نماد روی استریونت:" else "Choose Custom Stereonet Color Symbol:",
-                        fontSize = 11.sp,
+                        text = "Choose Stereonet Color Symbol",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(
-                            Color(0xFF0D47A1), // Deep Cobalt
-                            Color(0xFFC62828), // Crimson
-                            Color(0xFFD97706), // Burnt Amber
-                            Color(0xFF6A1B9A), // Deep Purple
-                            Color(0xFF0277BD), // Ocean Blue
-                            Color(0xFF37474F)  // Charcoal Slate
+                            Color(0xFF0D47A1),
+                            Color(0xFFC62828),
+                            Color(0xFFD97706),
+                            Color(0xFF6A1B9A),
+                            Color(0xFF0284C7),
+                            Color(0xFF334155)
                         ).forEach { col ->
                             val isSelectedColor = editJointColor == col
                             Box(
                                 modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(col)
                                     .border(
-                                        2.dp,
+                                        2.5.dp,
                                         if (isSelectedColor) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                        RoundedCornerShape(14.dp)
+                                        RoundedCornerShape(18.dp)
                                     )
                                     .clickable { editJointColor = col }
                             )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val parsedDip: Int
-                        val parsedDipDir: Int
 
-                        if (editJointType == StereonetFeatureType.LINE) {
-                            val plungeVal = editJointPlunge.toIntOrNull() ?: 25
-                            val trendVal = editJointTrend.toIntOrNull() ?: 135
-                            parsedDip = plungeVal.coerceIn(0, 90)
-                            parsedDipDir = trendVal.coerceIn(0, 360)
-                        } else {
-                            if (editJointInputFormat == 0) {
-                                parsedDip = (editJointDip.toIntOrNull() ?: 45).coerceIn(0, 90)
-                                parsedDipDir = (editJointDipDir.toIntOrNull() ?: 120).coerceIn(0, 360)
-                            } else {
-                                val strikeVal = (editJointStrike.toIntOrNull() ?: 30).toDouble().coerceIn(0.0, 360.0)
-                                val dipVal = (editJointDip.toIntOrNull() ?: 45).toDouble().coerceIn(0.0, 90.0)
-                                val resolvedDipDir = resolveStrikeToDipDirection(strikeVal, editJointDipQuadrant)
-                                parsedDip = dipVal.toInt()
-                                parsedDipDir = resolvedDipDir.toInt()
-                            }
+                HorizontalDivider()
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditJointDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
                         }
+                        Button(
+                            onClick = {
+                                val parsedDip: Int
+                                val parsedDipDir: Int
+                                if (editJointType == StereonetFeatureType.LINE) {
+                                    val plungeVal = editJointPlunge.toIntOrNull() ?: 25
+                                    val trendVal = editJointTrend.toIntOrNull() ?: 135
+                                    parsedDip = plungeVal.coerceIn(0, 90)
+                                    parsedDipDir = trendVal.coerceIn(0, 360)
+                                } else {
+                                    if (editJointInputFormat == 0) {
+                                        parsedDip = (editJointDip.toIntOrNull() ?: 45).coerceIn(0, 90)
+                                        parsedDipDir = (editJointDipDir.toIntOrNull() ?: 120).coerceIn(0, 360)
+                                    } else {
+                                        val strikeVal = (editJointStrike.toIntOrNull() ?: 30).toDouble().coerceIn(0.0, 360.0)
+                                        val dipVal = (editJointDip.toIntOrNull() ?: 45).toDouble().coerceIn(0.0, 90.0)
+                                        val resolvedDipDir = resolveStrikeToDipDirection(strikeVal, editJointDipQuadrant)
+                                        parsedDip = dipVal.toInt()
+                                        parsedDipDir = resolvedDipDir.toInt()
+                                    }
+                                }
 
-                        val notesStr = if (editJointType != StereonetFeatureType.LINE && editJointInputFormat == 1) {
-                            if (isFarsiMode) "ثبت با امتداد: ${editJointStrike}° / شیب: ${editJointDip}° ${editJointDipQuadrant}"
-                            else "Entered via Strike/Dip: ${editJointStrike}° / ${editJointDip}° ${editJointDipQuadrant}"
-                        } else ""
+                                val notesStr = if (editJointType != StereonetFeatureType.LINE && editJointInputFormat == 1) {
+                                    "Entered via Strike/Dip: ${editJointStrike}° / ${editJointDip}° ${editJointDipQuadrant}"
+                                } else ""
 
-                        customJoints = customJoints.map {
-                            if (it.id == editingJointId) {
-                                it.copy(
-                                    name = editJointName.ifBlank { it.name },
-                                    dip = parsedDip,
-                                    dipDirection = parsedDipDir,
-                                    color = editJointColor,
-                                    type = editJointType,
-                                    notes = notesStr
-                                )
-                            } else it
+                                customJoints = customJoints.map {
+                                    if (it.id == editingJointId) {
+                                        it.copy(
+                                            name = editJointName.ifBlank { it.name },
+                                            dip = parsedDip,
+                                            dipDirection = parsedDipDir,
+                                            color = editJointColor,
+                                            type = editJointType,
+                                            notes = notesStr
+                                        )
+                                    } else it
+                                }
+                                showEditJointDialog = false
+                                Toast.makeText(context, "Updated successfully", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Update Feature", fontWeight = FontWeight.Bold)
                         }
-                        showEditJointDialog = false
-                        Toast.makeText(context, if (isFarsiMode) "با موفقیت ویرایش شد" else "Updated successfully", Toast.LENGTH_SHORT).show()
                     }
-                ) {
-                    Text(if (isFarsiMode) "به‌روزرسانی" else "Update Feature")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditJointDialog = false }) {
-                    Text(if (isFarsiMode) "لغو" else "Cancel")
                 }
             }
-        )
+        }
     }
 
     var selectedStationForSave by remember { mutableStateOf<Int?>(null) }
     if (savingJointToProject != null) {
         val jointToSave = savingJointToProject!!
-        AlertDialog(
-            onDismissRequest = { savingJointToProject = null },
-            title = {
-                Text(
-                    text = if (isFarsiMode) "ذخیره در ایستگاه‌های پروژه" else "Save to Project Station",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (isFarsiMode) 
-                            "عارضه: ${jointToSave.name}\nنوع: ${jointToSave.type.labelFarsi}\nشیب: ${jointToSave.dip}° / جهت شیب: ${jointToSave.dipDirection}°" 
-                            else "Feature: ${jointToSave.name}\nType: ${jointToSave.type.label}\nDip: ${jointToSave.dip}° / Dip Dir: ${jointToSave.dipDirection}°",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    
+        BackHandler { savingJointToProject = null }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { savingJointToProject = null },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Text(
+                            text = "Save to Project Station",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "Feature: ${jointToSave.name}\nType: ${jointToSave.type.label}\nDip: ${jointToSave.dip}° / Dip Dir: ${jointToSave.dipDirection}°",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+
                     if (stations.isEmpty()) {
                         Text(
-                            text = if (isFarsiMode) 
-                                "⚠️ هیچ ایستگاهی در این پروژه پیدا نشد! لطفاً ابتدا یک ایستگاه در بخش برداشت‌ها بسازید."
-                                else "⚠️ No stations found. Please create a geological mapping station first.",
+                            text = "No stations found. Please create a geological mapping station first.",
                             color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     } else {
                         Text(
-                            text = if (isFarsiMode) "ایستگاه مقصد را انتخاب کنید:" else "Select target station:",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            text = "Select Target Station",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
-                        
                         LazyColumn(
-                            modifier = Modifier.heightIn(max = 180.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(stations) { station ->
                                 val isSelected = selectedStationForSave == station.id
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .heightIn(min = 52.dp)
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(
-                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                                         )
                                         .clickable { selectedStationForSave = station.id }
-                                        .padding(8.dp),
+                                        .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     RadioButton(
                                         selected = isSelected,
                                         onClick = { selectedStationForSave = station.id }
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Column {
-                                        Text(station.stationCode, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        Text("Prefix: ${station.prefix}", fontSize = 10.sp, color = Color.Gray)
+                                        Text(station.stationCode, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text("Prefix: ${station.prefix}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                if (stations.isNotEmpty()) {
-                    Button(
-                        enabled = selectedStationForSave != null,
-                        onClick = {
-                            val stId = selectedStationForSave!!
-                            val station = stations.firstOrNull { it.id == stId }
-                            val obsType = when (jointToSave.type) {
-                                StereonetFeatureType.FAULT -> "Fault"
-                                StereonetFeatureType.PLANE -> "Structure"
-                                StereonetFeatureType.LINE -> "Structure"
-                                else -> "Joint"
-                            }
-                            
-                            viewModel.saveObservation(
-                                stationId = stId,
-                                obsType = obsType,
-                                notes = if (isFarsiMode) "اضافه شده از بخش تحلیل استریونت - ${jointToSave.notes}" else "Added from Stereonet - ${jointToSave.notes}",
-                                photoPath = null,
-                                dip = jointToSave.dip,
-                                dipDirection = jointToSave.dipDirection,
-                                strike = ((jointToSave.dipDirection - 90 + 360) % 360),
-                                onSaved = {}
-                            )
-                            
-                            Toast.makeText(
-                                context,
-                                if (isFarsiMode) "عارضه با موفقیت به ایستگاه ${station?.stationCode} اضافه شد!" 
-                                else "Successfully added feature to station ${station?.stationCode}!",
-                                Toast.LENGTH_LONG
-                            ).show()
-                            
-                            savingJointToProject = null
-                        }
+
+                HorizontalDivider()
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(if (isFarsiMode) "ذخیره" else "Save")
+                        OutlinedButton(
+                            onClick = { savingJointToProject = null },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (stations.isNotEmpty()) {
+                            Button(
+                                enabled = selectedStationForSave != null,
+                                onClick = {
+                                    val stId = selectedStationForSave!!
+                                    val station = stations.firstOrNull { it.id == stId }
+                                    val obsType = when (jointToSave.type) {
+                                        StereonetFeatureType.FAULT -> "Fault"
+                                        StereonetFeatureType.PLANE -> "Structure"
+                                        StereonetFeatureType.LINE -> "Structure"
+                                        else -> "Joint"
+                                    }
+
+                                    viewModel.saveObservation(
+                                        stationId = stId,
+                                        obsType = obsType,
+                                        notes = "Added from Stereonet - ${jointToSave.notes}",
+                                        photoPath = null,
+                                        dip = jointToSave.dip,
+                                        dipDirection = jointToSave.dipDirection,
+                                        strike = ((jointToSave.dipDirection - 90 + 360) % 360),
+                                        onSaved = {}
+                                    )
+
+                                    Toast.makeText(
+                                        context,
+                                        "Successfully added feature to station ${station?.stationCode}!",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+
+                                    savingJointToProject = null
+                                },
+                                modifier = Modifier.weight(1.4f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Save to Station", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { savingJointToProject = null }) {
-                    Text(if (isFarsiMode) "انصراف" else "Cancel")
-                }
             }
-        )
+        }
+    }
     }
 }
 
@@ -2539,6 +2648,34 @@ fun StereonetCanvas(
     targetDipDir: Int? = null,
     modifier: Modifier = Modifier
 ) {
+    val boldMonoTypeface = remember {
+        android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+    }
+    val normalMonoTypeface = remember {
+        android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
+    }
+    val textPaint = remember {
+        android.graphics.Paint().apply {
+            typeface = boldMonoTypeface
+            isAntiAlias = true
+        }
+    }
+    val labelPaint = remember {
+        android.graphics.Paint().apply {
+            typeface = normalMonoTypeface
+            isAntiAlias = true
+        }
+    }
+    val frictionDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f) }
+    val faultThinDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
+    val faultBoldDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f) }
+    val planarZonePath = remember { Path() }
+    val slopePath = remember { Path() }
+    val triPath = remember { Path() }
+    val jointPath = remember { Path() }
+    val highlightPath = remember { Path() }
+    val diamondPath = remember { Path() }
+
     Canvas(
         modifier = modifier
             .clip(androidx.compose.ui.graphics.RectangleShape)
@@ -2582,22 +2719,22 @@ fun StereonetCanvas(
 
         // Retrieve theme colors
         val gridColor = when (theme) {
-            StereonetTheme.OBSIDIAN -> Color(0xFF00FFCC).copy(alpha = 0.2f)
-            StereonetTheme.SLATE -> Color(0xFFECEFF1).copy(alpha = 0.25f)
-            StereonetTheme.PAPER -> Color(0xFF757575).copy(alpha = 0.2f)
-            StereonetTheme.TERMINAL -> Color(0xFF00FF00).copy(alpha = 0.25f)
+            StereonetTheme.OBSIDIAN -> Color(0xFF38BDF8).copy(alpha = 0.22f)
+            StereonetTheme.SLATE -> Color(0xFFE2E8F0).copy(alpha = 0.25f)
+            StereonetTheme.PAPER -> Color(0xFF64748B).copy(alpha = 0.25f)
+            StereonetTheme.TERMINAL -> Color(0xFF60A5FA).copy(alpha = 0.25f)
         }
         val labelColor = when (theme) {
-            StereonetTheme.OBSIDIAN -> Color(0xFF00E676)
-            StereonetTheme.SLATE -> Color(0xFFCFD8DC)
-            StereonetTheme.PAPER -> Color(0xFF212121)
-            StereonetTheme.TERMINAL -> Color(0xFF00FF00)
+            StereonetTheme.OBSIDIAN -> Color(0xFF60A5FA)
+            StereonetTheme.SLATE -> Color(0xFFE2E8F0)
+            StereonetTheme.PAPER -> Color(0xFF0F172A)
+            StereonetTheme.TERMINAL -> Color(0xFF93C5FD)
         }
         val boundaryColor = when (theme) {
-            StereonetTheme.OBSIDIAN -> Color(0xFF424242)
-            StereonetTheme.SLATE -> Color(0xFF90A4AE)
-            StereonetTheme.PAPER -> Color(0xFF212121)
-            StereonetTheme.TERMINAL -> Color(0xFF00FF00)
+            StereonetTheme.OBSIDIAN -> Color(0xFF64748B)
+            StereonetTheme.SLATE -> Color(0xFF94A3B8)
+            StereonetTheme.PAPER -> Color(0xFF0F172A)
+            StereonetTheme.TERMINAL -> Color(0xFF60A5FA)
         }
 
         // Draw concentric dip grid circles at 10°, 20°, 40°, 60°, 80°
@@ -2632,19 +2769,16 @@ fun StereonetCanvas(
             style = Stroke(width = 1.5.dp.toPx())
         )
 
-        // Draw Cardinal labels (N, E, S, W)
-        val textPaint = android.graphics.Paint().apply {
-            color = labelColor.toArgb()
-            textSize = 10.dp.toPx()
-            typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
+        // Draw Cardinal labels (N, E, S, W) using cached Paint
+        textPaint.color = labelColor.toArgb()
+        textPaint.textSize = 10.dp.toPx()
+        textPaint.textAlign = android.graphics.Paint.Align.CENTER
         drawContext.canvas.nativeCanvas.drawText("N", cx, cy - r - 6f, textPaint)
         drawContext.canvas.nativeCanvas.drawText("S", cx, cy + r + 14f, textPaint)
-        
+
         textPaint.textAlign = android.graphics.Paint.Align.LEFT
         drawContext.canvas.nativeCanvas.drawText("E", cx + r + 6f, cy + 4f, textPaint)
-        
+
         textPaint.textAlign = android.graphics.Paint.Align.RIGHT
         drawContext.canvas.nativeCanvas.drawText("W", cx - r - 6f, cy + 4f, textPaint)
 
@@ -2654,17 +2788,17 @@ fun StereonetCanvas(
             color = Color(0xFFFFB74D).copy(alpha = 0.4f),
             radius = fRadius,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f))
+            style = Stroke(width = 1.dp.toPx(), pathEffect = frictionDashEffect)
         )
 
         // ----------------- DRAW PLANAR SLIDING DANGER AREA -----------------
-        val planarZonePath = Path()
+        planarZonePath.reset()
         val numSteps = 24
         val limitAngleMin = slopeDipDir - lateralLimit
         val limitAngleMax = slopeDipDir + lateralLimit
 
-        val envelopePoints = getPlaneGreatCirclePoints(slopeDip, slopeDipDir, cx, cy, r, isEqualArea)
-        val filteredEnvelopePoints = envelopePoints.filter { p ->
+        val slopeEnvelopePoints = getPlaneGreatCirclePoints(slopeDip, slopeDipDir, cx, cy, r, isEqualArea)
+        val filteredEnvelopePoints = slopeEnvelopePoints.filter { p ->
             val angleFromCenter = Math.toDegrees(Math.atan2((p.x - cx).toDouble(), (cy - p.y).toDouble()))
             val angle360 = (angleFromCenter + 360.0) % 360.0
             val diff = Math.abs(angle360 - slopeDipDir)
@@ -2673,12 +2807,11 @@ fun StereonetCanvas(
         }
 
         if (filteredEnvelopePoints.isNotEmpty()) {
-            planarZonePath.moveTo(cx, cy)
             planarZonePath.moveTo(filteredEnvelopePoints.first().x, filteredEnvelopePoints.first().y)
             for (i in 1 until filteredEnvelopePoints.size) {
                 planarZonePath.lineTo(filteredEnvelopePoints[i].x, filteredEnvelopePoints[i].y)
             }
-            
+
             for (step in 0..numSteps) {
                 val alpha = step.toDouble() / numSteps
                 val ang = Math.toRadians(limitAngleMax - alpha * (2 * lateralLimit))
@@ -2695,18 +2828,16 @@ fun StereonetCanvas(
         }
 
         // ----------------- DRAW DAYLIGHT ENVELOPE (GREAT CIRCLE OF SLOPE FACE) -----------------
-        val slopeEnvelopePoints = getPlaneGreatCirclePoints(slopeDip, slopeDipDir, cx, cy, r, isEqualArea)
         if (slopeEnvelopePoints.size > 1) {
-            val slopePath = Path().apply {
-                moveTo(slopeEnvelopePoints.first().x, slopeEnvelopePoints.first().y)
-                for (i in 1 until slopeEnvelopePoints.size) {
-                    lineTo(slopeEnvelopePoints[i].x, slopeEnvelopePoints[i].y)
-                }
+            slopePath.reset()
+            slopePath.moveTo(slopeEnvelopePoints.first().x, slopeEnvelopePoints.first().y)
+            for (i in 1 until slopeEnvelopePoints.size) {
+                slopePath.lineTo(slopeEnvelopePoints[i].x, slopeEnvelopePoints[i].y)
             }
             drawPath(
                 path = slopePath,
-                color = Color(0xFF00E5FF).copy(alpha = 0.8f),
-                style = Stroke(width = 1.5.dp.toPx())
+                color = Color(0xFF0284C7).copy(alpha = 0.9f),
+                style = Stroke(width = 1.8.dp.toPx())
             )
         }
 
@@ -2793,16 +2924,13 @@ fun StereonetCanvas(
 
                 // Draw Point Label
                 if (showLabels) {
-                    val textPaintSec = android.graphics.Paint().apply {
-                        color = joint.color.toArgb()
-                        textSize = 8.dp.toPx()
-                        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
-                    }
+                    labelPaint.color = joint.color.toArgb()
+                    labelPaint.textSize = 8.dp.toPx()
                     drawContext.canvas.nativeCanvas.drawText(
                         joint.name.take(15),
                         lineOffset.x + sz + 4f,
                         lineOffset.y + 3f,
-                        textPaintSec
+                        labelPaint
                     )
                 }
             } else {
@@ -2842,12 +2970,11 @@ fun StereonetCanvas(
                     }
                     StereonetFeatureType.PLANE -> {
                         val sz = finalPointSize * 1.3f
-                        val triPath = Path().apply {
-                            moveTo(poleOffset.x, poleOffset.y - sz)
-                            lineTo(poleOffset.x + sz, poleOffset.y + sz)
-                            lineTo(poleOffset.x - sz, poleOffset.y + sz)
-                            close()
-                        }
+                        triPath.reset()
+                        triPath.moveTo(poleOffset.x, poleOffset.y - sz)
+                        triPath.lineTo(poleOffset.x + sz, poleOffset.y + sz)
+                        triPath.lineTo(poleOffset.x - sz, poleOffset.y + sz)
+                        triPath.close()
                         drawPath(path = triPath, color = joint.color)
                     }
                     StereonetFeatureType.FAULT -> {
@@ -2870,16 +2997,13 @@ fun StereonetCanvas(
 
                 // Draw Point Label
                 if (showLabels) {
-                    val textPaintSec = android.graphics.Paint().apply {
-                        color = joint.color.toArgb()
-                        textSize = 8.dp.toPx()
-                        typeface = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL)
-                    }
+                    labelPaint.color = joint.color.toArgb()
+                    labelPaint.textSize = 8.dp.toPx()
                     drawContext.canvas.nativeCanvas.drawText(
                         joint.name.take(15),
                         poleOffset.x + finalPointSize + 4f,
                         poleOffset.y + 3f,
-                        textPaintSec
+                        labelPaint
                     )
                 }
 
@@ -2887,20 +3011,16 @@ fun StereonetCanvas(
                 if (!isHighlighted && !joint.isFromProject && rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
                     val jCirclePoints = getPlaneGreatCirclePoints(joint.dip.toDouble(), joint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
                     if (jCirclePoints.size > 1) {
-                        val jPath = Path().apply {
-                            moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
-                            for (i in 1 until jCirclePoints.size) {
-                                lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
-                            }
+                        jointPath.reset()
+                        jointPath.moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
+                        for (i in 1 until jCirclePoints.size) {
+                            jointPath.lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
                         }
                         drawPath(
-                            path = jPath,
+                            path = jointPath,
                             color = joint.color.copy(alpha = 0.25f),
                             style = if (joint.type == StereonetFeatureType.FAULT) {
-                                Stroke(
-                                    width = 0.8.dp.toPx(),
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                                )
+                                Stroke(width = 0.8.dp.toPx(), pathEffect = faultThinDashEffect)
                             } else {
                                 Stroke(width = 0.8.dp.toPx())
                             }
@@ -2914,20 +3034,16 @@ fun StereonetCanvas(
         if (highlightedJoint != null && highlightedJoint.type != StereonetFeatureType.LINE && rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
             val jCirclePoints = getPlaneGreatCirclePoints(highlightedJoint.dip.toDouble(), highlightedJoint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
             if (jCirclePoints.size > 1) {
-                val jPath = Path().apply {
-                    moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
-                    for (i in 1 until jCirclePoints.size) {
-                        lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
-                    }
+                highlightPath.reset()
+                highlightPath.moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
+                for (i in 1 until jCirclePoints.size) {
+                    highlightPath.lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
                 }
                 drawPath(
-                    path = jPath,
+                    path = highlightPath,
                     color = highlightedJoint.color,
                     style = if (highlightedJoint.type == StereonetFeatureType.FAULT) {
-                        Stroke(
-                            width = 2.2.dp.toPx(),
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-                        )
+                        Stroke(width = 2.2.dp.toPx(), pathEffect = faultBoldDashEffect)
                     } else {
                         Stroke(width = 2.2.dp.toPx())
                     }
@@ -2937,6 +3053,8 @@ fun StereonetCanvas(
 
         // ----------------- PLOT WEDGE INTERSECTIONS -----------------
         if (rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
+            val selectedDiamondSize = 8.dp.toPx()
+            val defaultDiamondSize = 5.dp.toPx()
             wedgeIntersections.forEach { inter ->
                 // Skip if either joint is invisible
                 if (visibleLayers[inter.jointA.type] == false || visibleLayers[inter.jointB.type] == false) return@forEach
@@ -2948,18 +3066,17 @@ fun StereonetCanvas(
 
                 val isSelectedJointInter = inter.jointA.id == selectedJointId || inter.jointB.id == selectedJointId
 
-                // Draw a diamond symbol for intersection
-                val size = if (isSelectedJointInter) 8.dp.toPx() else 5.dp.toPx()
-                val path = Path().apply {
-                    moveTo(ix, iy - size)
-                    lineTo(ix + size, iy)
-                    lineTo(ix, iy + size)
-                    lineTo(ix - size, iy)
-                    close()
-                }
+                // Draw a diamond symbol for intersection using cached Path
+                val dSize = if (isSelectedJointInter) selectedDiamondSize else defaultDiamondSize
+                diamondPath.reset()
+                diamondPath.moveTo(ix, iy - dSize)
+                diamondPath.lineTo(ix + dSize, iy)
+                diamondPath.lineTo(ix, iy + dSize)
+                diamondPath.lineTo(ix - dSize, iy)
+                diamondPath.close()
 
                 drawPath(
-                    path = path,
+                    path = diamondPath,
                     color = if (inter.isHazard) Color(0xFFFF1744) else Color(0xFF2979FF)
                 )
 
@@ -2972,7 +3089,7 @@ fun StereonetCanvas(
 
                 // Outline of the diamond
                 drawPath(
-                    path = path,
+                    path = diamondPath,
                     color = Color.White,
                     style = Stroke(width = 1.dp.toPx())
                 )
@@ -3429,8 +3546,7 @@ fun KinematicStabilityReport(
     frictionAngle: Double,
     lateralLimit: Double,
     joints: List<StereonetJoint>,
-    wedgeIntersections: List<WedgeIntersection>,
-    isFarsiMode: Boolean
+    wedgeIntersections: List<WedgeIntersection>
 ) {
     var planarCount = 0
     var toppleCount = 0
@@ -3458,21 +3574,21 @@ fun KinematicStabilityReport(
     var isWedgeExpanded by remember { mutableStateOf(false) }
 
     val (planarSeverity, planarColor) = when {
-        planarPercent > 40 -> (if (isFarsiMode) "خطر بحرانی" else "Critical Risk") to Color(0xFFD32F2F)
-        planarPercent > 15 -> (if (isFarsiMode) "خطر متوسط" else "Moderate Risk") to Color(0xFFEF6C00)
-        else -> (if (isFarsiMode) "ایمن ناچیز" else "Safe / Low Risk") to Color(0xFF2E7D32)
+        planarPercent > 40 -> "Critical Risk" to Color(0xFFC62828)
+        planarPercent > 15 -> "Moderate Risk" to Color(0xFFD97706)
+        else -> "Safe / Low Risk" to Color(0xFF15803D)
     }
 
     val (toppleSeverity, toppleColor) = when {
-        topplePercent > 40 -> (if (isFarsiMode) "خطر بحرانی" else "Critical Risk") to Color(0xFFD32F2F)
-        topplePercent > 15 -> (if (isFarsiMode) "خطر متوسط" else "Moderate Risk") to Color(0xFFEF6C00)
-        else -> (if (isFarsiMode) "ایمن ناچیز" else "Safe / Low Risk") to Color(0xFF2E7D32)
+        topplePercent > 40 -> "Critical Risk" to Color(0xFFC62828)
+        topplePercent > 15 -> "Moderate Risk" to Color(0xFFD97706)
+        else -> "Safe / Low Risk" to Color(0xFF15803D)
     }
 
     val (wedgeSeverity, wedgeColor) = when {
-        wedgePercent > 40 -> (if (isFarsiMode) "خطر بحرانی" else "Critical Risk") to Color(0xFFD32F2F)
-        wedgePercent > 15 -> (if (isFarsiMode) "خطر متوسط" else "Moderate Risk") to Color(0xFFEF6C00)
-        else -> (if (isFarsiMode) "ایمن ناچیز" else "Safe / Low Risk") to Color(0xFF2E7D32)
+        wedgePercent > 40 -> "Critical Risk" to Color(0xFFC62828)
+        wedgePercent > 15 -> "Moderate Risk" to Color(0xFFD97706)
+        else -> "Safe / Low Risk" to Color(0xFF15803D)
     }
 
     Card(
@@ -3485,7 +3601,7 @@ fun KinematicStabilityReport(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (isFarsiMode) "گزارش ارزیابی سینماتیک توده سنگ و پایداری شیروانی" else "Slope Kinematic Failure Mode Stability Verdict",
+                text = "Slope Kinematic Failure Mode Stability Verdict",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.primary
@@ -3506,11 +3622,11 @@ fun KinematicStabilityReport(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(if (isFarsiMode) "لغزش صفحه‌ای" else "Planar Sliding", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("Planar Sliding", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Text("$planarPercent%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = planarColor)
                         Text(planarSeverity, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = planarColor, textAlign = TextAlign.Center)
                         Text(
-                            text = if (isFarsiMode) "$planarCount درزه بحرانی" else "$planarCount critical",
+                            text = "$planarCount critical",
                             fontSize = 7.5.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center
@@ -3529,11 +3645,11 @@ fun KinematicStabilityReport(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(if (isFarsiMode) "لغزش گوه" else "Wedge Sliding", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("Wedge Sliding", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Text("$wedgePercent%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = wedgeColor)
                         Text(wedgeSeverity, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = wedgeColor, textAlign = TextAlign.Center)
                         Text(
-                            text = if (isFarsiMode) "$wedgeHazardCount تقاطع بحرانی" else "$wedgeHazardCount hazard intersection",
+                            text = "$wedgeHazardCount hazard",
                             fontSize = 7.5.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center
@@ -3552,11 +3668,11 @@ fun KinematicStabilityReport(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(if (isFarsiMode) "لغزش واژگونی" else "Toppling Failure", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                        Text("Toppling Failure", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                         Text("$topplePercent%", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = toppleColor)
                         Text(toppleSeverity, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = toppleColor, textAlign = TextAlign.Center)
                         Text(
-                            text = if (isFarsiMode) "$toppleCount درزه بحرانی" else "$toppleCount critical",
+                            text = "$toppleCount critical",
                             fontSize = 7.5.sp,
                             color = Color.Gray,
                             textAlign = TextAlign.Center
@@ -3584,14 +3700,14 @@ fun KinematicStabilityReport(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isFarsiMode) "مشاهده جزئیات خطوط تقاطع (${wedgeIntersections.size})" else "Wedge Intersections details (${wedgeIntersections.size})",
+                            text = "Wedge Intersections Details (${wedgeIntersections.size})",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Text(
-                        text = if (isFarsiMode) "تحلیل گوه دوبعدی" else "2D Wedge Analysis",
+                        text = "2D Wedge Analysis",
                         fontSize = 8.sp,
                         color = Color.Gray
                     )
@@ -3608,7 +3724,7 @@ fun KinematicStabilityReport(
                     ) {
                         if (wedgeIntersections.isEmpty()) {
                             Text(
-                                text = if (isFarsiMode) "هیچ تقاطعی محاسبه نشد (حداقل دو درزه بر روی نمودار ترسیم کنید)" else "No intersections computed (add at least 2 joints)",
+                                text = "No intersections computed (add at least 2 joints)",
                                 fontSize = 9.sp,
                                 color = Color.Gray,
                                 fontStyle = FontStyle.Italic,
@@ -3618,10 +3734,10 @@ fun KinematicStabilityReport(
                             wedgeIntersections.forEach { inter ->
                                 Card(
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (inter.isHazard) Color(0xFFFFEBEE) else Color(0xFFE8F5E9)
+                                        containerColor = if (inter.isHazard) Color(0xFFFFEBEE) else Color(0xFFF0FDF4)
                                     ),
                                     shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(0.5.dp, if (inter.isHazard) Color(0xFFFFCDD2) else Color(0xFFC8E6C9))
+                                    border = BorderStroke(0.5.dp, if (inter.isHazard) Color(0xFFFFCDD2) else Color(0xFFBBF7D0))
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -3638,7 +3754,7 @@ fun KinematicStabilityReport(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = if (isFarsiMode) "پلنج: ${String.format("%.1f", inter.plunge)}° ← ترند: ${String.format("%.1f", inter.trend)}°" else "Plunge: ${String.format("%.1f", inter.plunge)}° → Trend: ${String.format("%.1f", inter.trend)}°",
+                                                text = "Plunge: ${String.format("%.1f", inter.plunge)}° → Trend: ${String.format("%.1f", inter.trend)}°",
                                                 fontSize = 8.sp,
                                                 fontFamily = FontFamily.Monospace,
                                                 color = Color.DarkGray
@@ -3648,12 +3764,12 @@ fun KinematicStabilityReport(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
-                                                .background(if (inter.isHazard) Color(0xFFFFCDD2) else Color(0xFFC8E6C9))
+                                                .background(if (inter.isHazard) Color(0xFFFFCDD2) else Color(0xFFDCFCE7))
                                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                                         ) {
                                             Text(
-                                                text = if (inter.isHazard) (if (isFarsiMode) "ریزش گوه" else "Wedge Risk") else (if (isFarsiMode) "ایمن" else "Safe"),
-                                                color = if (inter.isHazard) Color(0xFFC62828) else Color(0xFF2E7D32),
+                                                text = if (inter.isHazard) "Wedge Risk" else "Safe",
+                                                color = if (inter.isHazard) Color(0xFFC62828) else Color(0xFF15803D),
                                                 fontSize = 8.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -3667,19 +3783,11 @@ fun KinematicStabilityReport(
             }
 
             // Structural engineering recommendation text
-            val recommendationText = remember(planarPercent, wedgePercent, topplePercent, isFarsiMode) {
+            val recommendationText = remember(planarPercent, wedgePercent, topplePercent) {
                 if (planarPercent > 20 || wedgePercent > 20 || topplePercent > 20) {
-                    if (isFarsiMode) {
-                        "هشدار مهندسی: احتمال شکست ساختاری سینماتیک در این پله معدنی یا شیب ترانشه وجود دارد (لغزش صفحه‌ای: $planarPercent%، گوه: $wedgePercent%، واژگونی: $topplePercent%). پیشنهاد می‌شود جهت پایدارسازی از پین‌های سنگی فعال (تنش‌دار) با زاویه عمود بر امتداد درزه، توری‌های مش فولادی گالوانیزه یا لایه‌ای شاتکریت مسلح استفاده نمایید."
-                    } else {
-                        "Engineering Warning: Significant structural failure potential detected (Planar: $planarPercent%, Wedge: $wedgePercent%, Toppling: $topplePercent%). Mitigation recommendation: Install active tensioned rock-bolts oriented perpendicular to discontinuity strike, secure with heavy galvanized wire mesh, or apply steel-fiber reinforced shotcrete layers."
-                    }
+                    "Engineering Warning: Significant structural failure potential detected (Planar: $planarPercent%, Wedge: $wedgePercent%, Toppling: $topplePercent%). Mitigation recommendation: Install active tensioned rock-bolts oriented perpendicular to discontinuity strike, secure with heavy galvanized wire mesh, or apply steel-fiber reinforced shotcrete layers."
                 } else {
-                    if (isFarsiMode) {
-                        "وضعیت پایداری: بر اساس معیارهای سینماتیکی، پایداری توده سنگ در محدوده ایمن قرار دارد. برداشت‌های ادواری درزه‌ها در حین پیشروی استخراج پله معدنی توصیه می‌شود."
-                    } else {
-                        "Stability Status: Geotechnical rock slope is kinematically stable. Discontinuities and joints are within safe bounds. Routine periodic structural mapping during excavation advance is recommended."
-                    }
+                    "Stability Status: Geotechnical rock slope is kinematically stable. Discontinuities and joints are within safe bounds. Routine periodic structural mapping during excavation advance is recommended."
                 }
             }
 
@@ -3695,7 +3803,7 @@ fun KinematicStabilityReport(
 }
 
 // -------------------------------------------------------------------------
-// PROFESSIONAL BILINGUAL PDF GEOTECHNICAL REPORT GENERATOR
+// GEOTECHNICAL PDF REPORT GENERATOR
 // -------------------------------------------------------------------------
 fun exportStereonetToPdf(
     context: android.content.Context,
@@ -3707,8 +3815,7 @@ fun exportStereonetToPdf(
     joints: List<StereonetJoint>,
     wedgeIntersections: List<WedgeIntersection>,
     isEqualArea: Boolean,
-    isUpperHemisphere: Boolean,
-    isFarsi: Boolean
+    isUpperHemisphere: Boolean
 ) {
     val pdfDocument = android.graphics.pdf.PdfDocument()
     // A4 Page Size: 595 x 842 points
@@ -3717,9 +3824,9 @@ fun exportStereonetToPdf(
     val canvas = page.canvas
 
     try {
-        // 1. HEADER BANNER (Slate Dark/Royal Blue theme)
+        // 1. HEADER BANNER (Deep Cobalt Blue theme)
         val headerPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#1A237E") // Dark Indigo
+            color = android.graphics.Color.parseColor("#0D47A1")
             style = android.graphics.Paint.Style.FILL
             isAntiAlias = true
         }
@@ -3728,67 +3835,63 @@ fun exportStereonetToPdf(
         // Title Texts
         val titlePaint = android.graphics.Paint().apply {
             color = android.graphics.Color.WHITE
-            textSize = 13.5f
+            textSize = 15f
             isFakeBoldText = true
             isAntiAlias = true
         }
-        canvas.drawText("GEOTECHNICAL STEREONET STABILITY REPORT", 20f, 32f, titlePaint)
-
-        val titleFaPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.WHITE
-            textSize = 12.5f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        canvas.drawText("گزارش پایداری استریونت توده سنگ ژئوتکنیکال", 300f, 32f, titleFaPaint)
+        canvas.drawText("GEOTECHNICAL STEREONET STABILITY REPORT", 25f, 34f, titlePaint)
 
         val subTitlePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#E0E0E0")
-            textSize = 8.5f
+            color = android.graphics.Color.parseColor("#E2E8F0")
+            textSize = 9.5f
             isAntiAlias = true
         }
-        canvas.drawText("Bilingual Kinematic Stereonet Projection & Limit Equilibrium Analysis", 20f, 52f, subTitlePaint)
-        canvas.drawText("تحلیل ساختاری و پایداری شیب‌های سنگی معدنی و عمرانی", 300f, 52f, subTitlePaint)
+        canvas.drawText(
+            "Kinematic Stereonet Projection (${if (isEqualArea) "Schmidt Equal-Area" else "Wulff Equal-Angle"}) & Limit Equilibrium Analysis",
+            25f,
+            54f,
+            subTitlePaint
+        )
 
         // 2. METADATA SECTION
         val metaLabelPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#37474F")
+            color = android.graphics.Color.parseColor("#334155")
             textSize = 9f
             isFakeBoldText = true
             isAntiAlias = true
         }
         val metaValPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#263238")
+            color = android.graphics.Color.parseColor("#0F172A")
             textSize = 9f
             isAntiAlias = true
         }
 
-        val df = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
+        val df = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
         val currentDate = df.format(java.util.Date())
 
         // Left Metadata Column
-        canvas.drawText("Project / پروژه:", 25f, 105f, metaLabelPaint)
-        canvas.drawText(projectName, 135f, 105f, metaValPaint)
+        canvas.drawText("Project:", 25f, 105f, metaLabelPaint)
+        canvas.drawText(projectName, 120f, 105f, metaValPaint)
 
-        canvas.drawText("Date of Export / تاریخ:", 25f, 122f, metaLabelPaint)
-        canvas.drawText(currentDate, 135f, 122f, metaValPaint)
+        canvas.drawText("Export Date:", 25f, 122f, metaLabelPaint)
+        canvas.drawText(currentDate, 120f, 122f, metaValPaint)
 
-        canvas.drawText("Analyst / کارشناس:", 25f, 139f, metaLabelPaint)
-        canvas.drawText("farzadfathollazadeh@gmail.com", 135f, 139f, metaValPaint)
+        canvas.drawText("Hemisphere:", 25f, 139f, metaLabelPaint)
+        canvas.drawText(if (isUpperHemisphere) "Upper Hemisphere" else "Lower Hemisphere", 120f, 139f, metaValPaint)
 
         // Right Metadata Column
-        canvas.drawText("Slope Dip / زاویه شیب:", 320f, 105f, metaLabelPaint)
-        canvas.drawText("${slopeDip.toInt()}°", 460f, 105f, metaValPaint)
+        canvas.drawText("Slope Dip:", 320f, 105f, metaLabelPaint)
+        canvas.drawText("${slopeDip.toInt()}°", 440f, 105f, metaValPaint)
 
-        canvas.drawText("Dip Direction / جهت شیب:", 320f, 122f, metaLabelPaint)
-        canvas.drawText("${slopeDipDir.toInt()}°", 460f, 122f, metaValPaint)
+        canvas.drawText("Dip Direction:", 320f, 122f, metaLabelPaint)
+        canvas.drawText("${slopeDipDir.toInt()}°", 440f, 122f, metaValPaint)
 
-        canvas.drawText("Friction Angle / زاویه اصطکاک:", 320f, 139f, metaLabelPaint)
-        canvas.drawText("${frictionAngle.toInt()}° (Limits: ${lateralLimit.toInt()}°)", 460f, 139f, metaValPaint)
+        canvas.drawText("Friction Angle:", 320f, 139f, metaLabelPaint)
+        canvas.drawText("${frictionAngle.toInt()}° (Lateral Limit: ±${lateralLimit.toInt()}°)", 440f, 139f, metaValPaint)
 
         // Divider Line
         val dividerPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#CFD8DC")
+            color = android.graphics.Color.parseColor("#CBD5E1")
             strokeWidth = 0.8f
         }
         canvas.drawLine(20f, 152f, 575f, 152f, dividerPaint)
@@ -3796,16 +3899,16 @@ fun exportStereonetToPdf(
         // 3. STEREONET VECTOR DRAWING GRAPHICS
         val cx = 297.5f
         val cy = 305f
-        val r = 110f // Fits perfectly inside A4 page
+        val r = 110f
 
         val sGridPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#ECEFF1")
+            color = android.graphics.Color.parseColor("#CBD5E1")
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 0.6f
             isAntiAlias = true
         }
         val sBoundaryPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#455A64")
+            color = android.graphics.Color.parseColor("#334155")
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 1.5f
             isAntiAlias = true
@@ -3830,7 +3933,7 @@ fun exportStereonetToPdf(
 
         // Cardinal Labels (N, E, S, W)
         val sLabelPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#37474F")
+            color = android.graphics.Color.parseColor("#0F172A")
             textSize = 9f
             isFakeBoldText = true
             isAntiAlias = true
@@ -3846,7 +3949,7 @@ fun exportStereonetToPdf(
         // Basal Friction Circle (Dashed)
         val fRadius = getProjectionRadius(frictionAngle, r, isEqualArea)
         val frictionPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#FB8C00") // Orange
+            color = android.graphics.Color.parseColor("#D97706")
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 0.8f
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f, 5f), 0f)
@@ -3859,7 +3962,7 @@ fun exportStereonetToPdf(
         val limitAngleMax = slopeDipDir + lateralLimit
 
         val pZonePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#26FF1744") // Pale transparent red
+            color = android.graphics.Color.parseColor("#26DC2626")
             style = android.graphics.Paint.Style.FILL
             isAntiAlias = true
         }
@@ -3891,7 +3994,7 @@ fun exportStereonetToPdf(
             canvas.drawPath(planarPath, pZonePaint)
         }
 
-        // Daylight Envelope of Slope Face (Cyan line)
+        // Daylight Envelope of Slope Face (Sky Blue line)
         if (envelopePoints.size > 1) {
             val slopePath = android.graphics.Path().apply {
                 moveTo(envelopePoints.first().x, envelopePoints.first().y)
@@ -3900,17 +4003,17 @@ fun exportStereonetToPdf(
                 }
             }
             val slopeEnvelopePaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.parseColor("#00E5FF")
+                color = android.graphics.Color.parseColor("#0284C7")
                 style = android.graphics.Paint.Style.STROKE
-                strokeWidth = 1.4f
+                strokeWidth = 1.6f
                 isAntiAlias = true
             }
             canvas.drawPath(slopePath, slopeEnvelopePaint)
         }
 
-        // Lateral Limits Bound Lines (Dashed orange)
+        // Lateral Limits Bound Lines (Dashed amber)
         val latBoundPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#FB8C00")
+            color = android.graphics.Color.parseColor("#D97706")
             strokeWidth = 0.8f
             pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f, 4f), 0f)
             isAntiAlias = true
@@ -3931,7 +4034,6 @@ fun exportStereonetToPdf(
             }
 
             if (joint.type == StereonetFeatureType.LINE) {
-                // Lineation Point Plot
                 val plungeRad = Math.toRadians(joint.dip.toDouble())
                 val trendRad = Math.toRadians(joint.dipDirection.toDouble())
                 val zCoord = -Math.sin(plungeRad)
@@ -3941,19 +4043,16 @@ fun exportStereonetToPdf(
                 val lx = cx + plungeRadius * Math.sin(trendRad).toFloat()
                 val ly = cy - plungeRadius * Math.cos(trendRad).toFloat()
 
-                // Draw small Cross X
                 jPaint.style = android.graphics.Paint.Style.STROKE
                 jPaint.strokeWidth = 1.2f
                 canvas.drawLine(lx - 3.5f, ly - 3.5f, lx + 3.5f, ly + 3.5f, jPaint)
                 canvas.drawLine(lx - 3.5f, ly + 3.5f, lx + 3.5f, ly - 3.5f, jPaint)
             } else {
-                // Planar pole coordinates
                 val poleOffset = getRotatedPoleCoords(joint.dip.toDouble(), joint.dipDirection.toDouble(), 0.0, 0.0, 0.0, cx, cy, r, isEqualArea)
 
-                // Hazard red ring highlight
                 if (isPlanarDanger || isToppleDanger) {
                     val hazRing = android.graphics.Paint().apply {
-                        color = if (isPlanarDanger) android.graphics.Color.RED else android.graphics.Color.parseColor("#FF9100")
+                        color = if (isPlanarDanger) android.graphics.Color.RED else android.graphics.Color.parseColor("#D97706")
                         style = android.graphics.Paint.Style.STROKE
                         strokeWidth = 1f
                         isAntiAlias = true
@@ -3961,7 +4060,6 @@ fun exportStereonetToPdf(
                     canvas.drawCircle(poleOffset.x, poleOffset.y, 6.5f, hazRing)
                 }
 
-                // Draw native shape
                 when (joint.type) {
                     StereonetFeatureType.JOINT -> {
                         jPaint.style = android.graphics.Paint.Style.FILL
@@ -3984,7 +4082,6 @@ fun exportStereonetToPdf(
                     else -> {}
                 }
 
-                // Draw tiny high-contrast white core
                 val wCore = android.graphics.Paint().apply {
                     color = android.graphics.Color.WHITE
                     style = android.graphics.Paint.Style.FILL
@@ -3992,7 +4089,6 @@ fun exportStereonetToPdf(
                 }
                 canvas.drawCircle(poleOffset.x, poleOffset.y, 1f, wCore)
 
-                // Plot Great Circle
                 val jCirclePoints = getPlaneGreatCirclePoints(joint.dip.toDouble(), joint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
                 if (jCirclePoints.size > 1) {
                     val jPath = android.graphics.Path().apply {
@@ -4022,7 +4118,7 @@ fun exportStereonetToPdf(
             val iy = cy - R * Math.cos(Math.toRadians(inter.trend)).toFloat()
 
             val interPaint = android.graphics.Paint().apply {
-                color = if (inter.isHazard) android.graphics.Color.RED else android.graphics.Color.parseColor("#2979FF")
+                color = if (inter.isHazard) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.parseColor("#0D47A1")
                 style = android.graphics.Paint.Style.FILL
                 isAntiAlias = true
             }
@@ -4048,40 +4144,40 @@ fun exportStereonetToPdf(
         val legTextPaint = android.graphics.Paint().apply {
             textSize = 7.5f
             isAntiAlias = true
-            color = android.graphics.Color.parseColor("#455A64")
+            color = android.graphics.Color.parseColor("#334155")
         }
         val legTitlePaint = android.graphics.Paint().apply {
             textSize = 8f
             isFakeBoldText = true
             isAntiAlias = true
-            color = android.graphics.Color.parseColor("#263238")
+            color = android.graphics.Color.parseColor("#0F172A")
         }
 
-        canvas.drawText("LEGEND / راهنما:", 35f, 432f, legTitlePaint)
+        canvas.drawText("LEGEND:", 35f, 432f, legTitlePaint)
 
         // Joint
-        legTextPaint.color = android.graphics.Color.parseColor("#4CAF50")
-        canvas.drawCircle(125f, 429f, 3f, legTextPaint)
-        canvas.drawText("Joint (درزه)", 134f, 432f, legTextPaint)
+        legTextPaint.color = android.graphics.Color.parseColor("#15803D")
+        canvas.drawCircle(110f, 429f, 3f, legTextPaint)
+        canvas.drawText("Joint Pole", 119f, 432f, legTextPaint)
 
         // Bedding
-        legTextPaint.color = android.graphics.Color.parseColor("#2196F3")
+        legTextPaint.color = android.graphics.Color.parseColor("#0D47A1")
         val tPath = android.graphics.Path().apply {
-            moveTo(215f, 426f)
-            lineTo(218.5f, 432f)
-            lineTo(211.5f, 432f)
+            moveTo(200f, 426f)
+            lineTo(203.5f, 432f)
+            lineTo(196.5f, 432f)
             close()
         }
         canvas.drawPath(tPath, legTextPaint)
-        canvas.drawText("Bedding (لایه‌بندی)", 224f, 432f, legTextPaint)
+        canvas.drawText("Bedding Plane", 209f, 432f, legTextPaint)
 
         // Fault
-        legTextPaint.color = android.graphics.Color.parseColor("#F44336")
-        canvas.drawRect(310f, 426f, 316f, 432f, legTextPaint)
-        canvas.drawText("Fault (گسل)", 322f, 432f, legTextPaint)
+        legTextPaint.color = android.graphics.Color.parseColor("#C62828")
+        canvas.drawRect(305f, 426f, 311f, 432f, legTextPaint)
+        canvas.drawText("Fault Plane", 317f, 432f, legTextPaint)
 
         // Wedge Intersection
-        legTextPaint.color = android.graphics.Color.RED
+        legTextPaint.color = android.graphics.Color.parseColor("#C62828")
         val dPath = android.graphics.Path().apply {
             moveTo(400f, 425f)
             lineTo(403.5f, 428.5f)
@@ -4090,68 +4186,60 @@ fun exportStereonetToPdf(
             close()
         }
         canvas.drawPath(dPath, legTextPaint)
-        canvas.drawText("Wedge Risk (گوه)", 410f, 432f, legTextPaint)
+        canvas.drawText("Wedge Risk", 410f, 432f, legTextPaint)
 
         // 5. STABILITY REPORT HUD BOX (Shaded panel)
         val boxBg = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#F8F9FA")
+            color = android.graphics.Color.parseColor("#F8FAFC")
             style = android.graphics.Paint.Style.FILL
             isAntiAlias = true
         }
         val boxBorder = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#ECEFF1")
+            color = android.graphics.Color.parseColor("#CBD5E1")
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 0.8f
             isAntiAlias = true
         }
-        canvas.drawRoundRect(20f, 445f, 575f, 520f, 8f, 8f, boxBg)
-        canvas.drawRoundRect(20f, 445f, 575f, 520f, 8f, 8f, boxBorder)
+        canvas.drawRoundRect(20f, 445f, 575f, 515f, 8f, 8f, boxBg)
+        canvas.drawRoundRect(20f, 445f, 575f, 515f, 8f, 8f, boxBorder)
 
         val reportTitlePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#1A237E")
-            textSize = 9f
+            color = android.graphics.Color.parseColor("#0D47A1")
+            textSize = 9.5f
             isFakeBoldText = true
             isAntiAlias = true
         }
-        canvas.drawText("STABILITY ANALYSIS SUMMARY / خلاصه ارزیابی پایداری توده سنگ", 30f, 461f, reportTitlePaint)
+        canvas.drawText("STABILITY ANALYSIS SUMMARY", 30f, 463f, reportTitlePaint)
 
         val pCount = joints.count { isJointPlanarSlidingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
         val tCount = joints.count { isJointTopplingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
         val wCount = wedgeIntersections.count { it.isHazard }
 
-        val bodyEn = "Input structural features: ${joints.size}. Found $pCount planar sliding, $tCount flexural toppling, $wCount wedge sliding risks."
-        val bodyFa = "درزه‌های ورودی: ${joints.size}. تعداد $pCount لغزش صفحه‌ای، $tCount واژگونی خمشی و $wCount ریزش گوه سنگی شناسایی شد."
+        val bodyEn = "Input structural features: ${joints.size}. Detected $pCount planar sliding, $tCount flexural toppling, and $wCount wedge sliding hazards."
 
         val reportBodyPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#37474F")
-            textSize = 8.2f
+            color = android.graphics.Color.parseColor("#334155")
+            textSize = 8.5f
             isAntiAlias = true
         }
-        canvas.drawText(bodyEn, 30f, 478f, reportBodyPaint)
-        canvas.drawText(bodyFa, 30f, 492f, reportBodyPaint)
+        canvas.drawText(bodyEn, 30f, 482f, reportBodyPaint)
 
         val safetyRec = if (pCount > 0 || tCount > 0 || wCount > 0) {
-            "Engineering Action: Unstable kinematic modes detected! tensioned rock-bolts & mesh are recommended."
+            "Engineering Action: Unstable kinematic modes detected. Tensioned rock-bolts & wire mesh are recommended."
         } else {
-            "Engineering Action: Structure is kinematically stable. Routine geologic monitoring is sufficient."
-        }
-        val safetyRecFa = if (pCount > 0 || tCount > 0 || wCount > 0) {
-            "اقدام مهندسی: ناپایداری ساختاری شناسایی شد! مهاربندی با پین‌های سنگی فعال و توری تکیه‌گاهی توصیه می‌گردد."
-        } else {
-            "اقدام مهندسی: توده سنگ در این محدوده پایدار ارزیابی شد. مانیتورینگ منظم دوره‌ای ترانشه کافی است."
+            "Engineering Action: Slope is kinematically stable. Routine structural mapping is sufficient."
         }
 
         val recPaint = android.graphics.Paint().apply {
-            color = if (pCount > 0 || tCount > 0 || wCount > 0) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.parseColor("#2E7D32")
-            textSize = 8.2f
+            color = if (pCount > 0 || tCount > 0 || wCount > 0) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.parseColor("#15803D")
+            textSize = 8.5f
             isFakeBoldText = true
             isAntiAlias = true
         }
-        canvas.drawText(safetyRec, 30f, 505f, recPaint)
-        canvas.drawText(safetyRecFa, 30f, 515f, recPaint)
+        canvas.drawText(safetyRec, 30f, 501f, recPaint)
 
         // 6. DETAILED STRUCTURES DATA TABLE
-        canvas.drawRect(20f, 532f, 575f, 549f, headerPaint) // Recolor with Indigo header
+        canvas.drawRect(20f, 528f, 575f, 546f, headerPaint)
         
         val thPaint = android.graphics.Paint().apply {
             color = android.graphics.Color.WHITE
@@ -4159,30 +4247,29 @@ fun exportStereonetToPdf(
             isFakeBoldText = true
             isAntiAlias = true
         }
-        canvas.drawText("Discontinuity Name (نام ناپیوستگی)", 25f, 544f, thPaint)
-        canvas.drawText("Feature Type (نوع)", 190f, 544f, thPaint)
-        canvas.drawText("Dip/DipDir (جهت/شیب)", 300f, 544f, thPaint)
-        canvas.drawText("Kinematic Safety Verdict (وضعیت)", 415f, 544f, thPaint)
+        canvas.drawText("Discontinuity Name", 25f, 540f, thPaint)
+        canvas.drawText("Feature Type", 195f, 540f, thPaint)
+        canvas.drawText("Orientation", 295f, 540f, thPaint)
+        canvas.drawText("Kinematic Safety Verdict", 425f, 540f, thPaint)
 
-        var currentY = 565f
+        var currentY = 562f
         val rHeight = 15.5f
 
-        // Print up to 14 joints to fit single A4 page
         joints.take(14).forEach { j ->
             canvas.drawLine(20f, currentY + 3f, 575f, currentY + 3f, dividerPaint)
 
             canvas.drawText(j.name.take(30), 25f, currentY, reportBodyPaint)
-            canvas.drawText(j.type.label, 190f, currentY, reportBodyPaint)
+            canvas.drawText(j.type.label, 195f, currentY, reportBodyPaint)
 
             val coordsStr = if (j.type == StereonetFeatureType.LINE) {
                 "Plunge: ${j.dip}° / Trend: ${j.dipDirection}°"
             } else {
                 "Dip: ${j.dip}° / DipDir: ${j.dipDirection}°"
             }
-            canvas.drawText(coordsStr, 300f, currentY, reportBodyPaint)
+            canvas.drawText(coordsStr, 295f, currentY, reportBodyPaint)
 
             val vPaint = android.graphics.Paint().apply {
-                textSize = 7.8f
+                textSize = 8f
                 isFakeBoldText = true
                 isAntiAlias = true
             }
@@ -4192,90 +4279,91 @@ fun exportStereonetToPdf(
 
             if (j.type == StereonetFeatureType.LINE) {
                 vPaint.color = android.graphics.Color.parseColor("#7B1FA2")
-                canvas.drawText("Lineation / خط‌واره", 415f, currentY, vPaint)
+                canvas.drawText("Lineation", 425f, currentY, vPaint)
             } else if (!isPSafe) {
-                vPaint.color = android.graphics.Color.RED
-                canvas.drawText("Planar Sliding Hazard (لغزش صفحه‌ای)", 415f, currentY, vPaint)
+                vPaint.color = android.graphics.Color.parseColor("#C62828")
+                canvas.drawText("Planar Sliding Hazard", 425f, currentY, vPaint)
             } else if (!isTSafe) {
-                vPaint.color = android.graphics.Color.parseColor("#E65100")
-                canvas.drawText("Toppling Hazard (واژگونی پله)", 415f, currentY, vPaint)
+                vPaint.color = android.graphics.Color.parseColor("#D97706")
+                canvas.drawText("Toppling Hazard", 425f, currentY, vPaint)
             } else {
-                vPaint.color = android.graphics.Color.parseColor("#2E7D32")
-                canvas.drawText("Stable (پایدار ساختاری)", 415f, currentY, vPaint)
+                vPaint.color = android.graphics.Color.parseColor("#15803D")
+                canvas.drawText("Stable", 425f, currentY, vPaint)
             }
 
             currentY += rHeight
         }
 
         // Draw Table Outer Border
-        canvas.drawRect(20f, 532f, 575f, Math.min(currentY - rHeight + 3f, 810f), boxBorder)
+        canvas.drawRect(20f, 528f, 575f, Math.min(currentY - rHeight + 3f, 810f), boxBorder)
 
         // 7. FOOTER BAR
         val footerPaint = android.graphics.Paint().apply {
             color = android.graphics.Color.GRAY
-            textSize = 7f
+            textSize = 7.5f
             isAntiAlias = true
             textAlign = android.graphics.Paint.Align.CENTER
         }
-        canvas.drawText("Page 1 of 1 | Geology Stereonet Stability Report | Analyst: farzadfathollazadeh@gmail.com", 297.5f, 822f, footerPaint)
+        canvas.drawText("Page 1 of 1 | Geotechnical Stereonet Stability Report", 297.5f, 822f, footerPaint)
 
         pdfDocument.finishPage(page)
 
-        // 8. WRITE TO DEVICE MEDIASTORE / DOWNLOADS (API 29+) OR EXTERNAL CACHE
+        // 8. WRITE TO DEVICE MEDIASTORE / DOWNLOADS (API 29+) OR CACHE + FILEPROVIDER
         val fileName = "Stereonet_Geotechnical_Report_${System.currentTimeMillis()}.pdf"
-        val contentResolver = context.contentResolver
-        val contentValues = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        var sharedUri: android.net.Uri? = null
+        var savedToDownloads = false
+
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            val contentResolver = context.contentResolver
+            val contentValues = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
                 put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
             }
+            val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
+            if (uri != null) {
+                val written = contentResolver.openOutputStream(uri)?.use { outputStream ->
+                    pdfDocument.writeTo(outputStream)
+                    true
+                } ?: false
+                if (written) {
+                    sharedUri = uri
+                    savedToDownloads = true
+                }
+            }
         }
 
-        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-        if (uri != null) {
-            val outputStream = contentResolver.openOutputStream(uri)
-            if (outputStream != null) {
-                pdfDocument.writeTo(outputStream)
-                outputStream.close()
-                pdfDocument.close()
-
-                Toast.makeText(context, if (isFarsi) "گزارش PDF با موفقیت در دانلودها ذخیره شد" else "Geotechnical Report saved to Downloads!", Toast.LENGTH_LONG).show()
-
-                // Prompt user to immediately share/view report
-                val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                    type = "application/pdf"
-                    putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                    putExtra(android.content.Intent.EXTRA_SUBJECT, "Stereonet Geotechnical Report - $projectName")
-                    putExtra(android.content.Intent.EXTRA_TEXT, "Attached is the newly generated bilingual stereonet kinematic analysis PDF report.")
-                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(android.content.Intent.createChooser(shareIntent, if (isFarsi) "ارسال گزارش پایداری استریونت" else "Share Geotechnical PDF"))
-            } else {
-                pdfDocument.close()
-                Toast.makeText(context, "Failed to open PDF stream!", Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            // Cache fallback
+        if (sharedUri == null) {
             val cacheFile = java.io.File(context.cacheDir, fileName)
-            val outputStream = java.io.FileOutputStream(cacheFile)
-            pdfDocument.writeTo(outputStream)
-            outputStream.close()
-            pdfDocument.close()
-
-            val authority = "${context.packageName}.provider"
-            val fileUri = androidx.core.content.FileProvider.getUriForFile(context, authority, cacheFile)
-
-            val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                type = "application/pdf"
-                putExtra(android.content.Intent.EXTRA_STREAM, fileUri)
-                putExtra(android.content.Intent.EXTRA_SUBJECT, "Stereonet Geotechnical Report")
-                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            java.io.FileOutputStream(cacheFile).use { outputStream ->
+                pdfDocument.writeTo(outputStream)
             }
-            context.startActivity(android.content.Intent.createChooser(shareIntent, if (isFarsi) "ارسال گزارش" else "Share PDF Report"))
+            val authority = "${context.packageName}.fileprovider"
+            sharedUri = androidx.core.content.FileProvider.getUriForFile(context, authority, cacheFile)
+        }
+
+        pdfDocument.close()
+
+        Toast.makeText(
+            context,
+            if (savedToDownloads) "Geotechnical Report saved to Downloads!" else "Geotechnical PDF ready to share!",
+            Toast.LENGTH_LONG
+        ).show()
+
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(android.content.Intent.EXTRA_STREAM, sharedUri)
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "Stereonet Geotechnical Report - $projectName")
+            putExtra(android.content.Intent.EXTRA_TEXT, "Attached is the generated stereonet kinematic analysis PDF report.")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            context.startActivity(android.content.Intent.createChooser(shareIntent, "Share Geotechnical PDF"))
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(context, "No compatible app found to open or share PDF.", Toast.LENGTH_LONG).show()
         }
     } catch (e: Exception) {
-        pdfDocument.close()
+        try { pdfDocument.close() } catch (_: Exception) {}
         e.printStackTrace()
         Toast.makeText(context, "Export error: ${e.message}", Toast.LENGTH_LONG).show()
     }

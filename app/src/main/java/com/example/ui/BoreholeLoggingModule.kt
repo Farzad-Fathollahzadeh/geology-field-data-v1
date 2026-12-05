@@ -14,6 +14,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.*
+import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
@@ -70,250 +75,314 @@ fun BoreholeLoggingContent(
     var nameError by remember { mutableStateOf(false) }
 
     if (activeProject == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Elegant Header Illustration Frame
-            Box(
+        Box(modifier = modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f)
-                            )
-                        )
-                    )
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
-                contentAlignment = Alignment.Center
+                    .fillMaxSize()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Layers,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        text = "Core Logging Workspace",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-            
-            Text(
-                text = "Select an exploration project below to start core logging & daily shift reporting.",
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-
-            Button(
-                onClick = { showCreateProjectDialog = true },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("bh_create_project_btn"),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("New Project", fontWeight = FontWeight.SemiBold)
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Exploration Projects:",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(
-                        "${projectList.size} Projects",
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            if (projectList.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
                         .fillMaxWidth()
+                        .height(130.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
-                            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ),
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.2f)
+                                )
+                            )
+                        )
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            Icons.Default.FolderOpen,
+                            imageVector = Icons.Default.Layers,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(40.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(48.dp)
                         )
                         Text(
-                            "No geological projects available.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            "Tap 'New Project' to initialize a campaign.",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.outline
+                            text = "Core Logging Workspace",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+
+                Text(
+                    text = "Select an exploration project below to start core logging & daily shift reporting.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+
+                Button(
+                    onClick = { showCreateProjectDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("bh_create_project_btn"),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    items(projectList) { project ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    localSelectedProjectId = project.id
-                                    viewModel.loadProject(project.id)
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("New Project", fontWeight = FontWeight.SemiBold)
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Exploration Projects:",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(
+                            "${projectList.size} Projects",
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                if (projectList.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
+                                shape = RoundedCornerShape(12.dp)
                             ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(0.4f))
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(16.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Icon(
+                                Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                "No geological projects available.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "Tap 'New Project' to initialize a campaign.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(projectList) { project ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        localSelectedProjectId = project.id
+                                        viewModel.loadProject(project.id)
+                                    },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(0.4f))
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                                    contentAlignment = Alignment.Center
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Folder,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Spacer(Modifier.width(16.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            project.name,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            project.description ?: "No description configured.",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                     Icon(
-                                        Icons.Default.Folder,
+                                        Icons.Default.ChevronRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = MaterialTheme.colorScheme.outline
                                     )
                                 }
-                                Spacer(Modifier.width(16.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        project.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        project.description ?: "No description configured.",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                                Icon(
-                                    Icons.Default.ChevronRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outline
-                                )
                             }
                         }
                     }
                 }
             }
-        }
-        
-        if (showCreateProjectDialog) {
-            AlertDialog(
-                onDismissRequest = { 
+
+            if (showCreateProjectDialog) {
+                BackHandler {
                     showCreateProjectDialog = false
                     nameError = false
-                },
-                title = { Text("New Geological Project", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(
-                            value = newProjectName,
-                            onValueChange = { 
-                                newProjectName = it
-                                if (it.isNotBlank()) nameError = false
-                            },
-                            label = { Text("Project Title") },
-                            isError = nameError,
-                            supportingText = {
-                                if (nameError) {
-                                    Text("Project name is required", color = MaterialTheme.colorScheme.error)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 2.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        showCreateProjectDialog = false
+                                        nameError = false
+                                    }
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                                 }
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = newProjectDesc,
-                            onValueChange = { newProjectDesc = it },
-                            label = { Text("Description & Target Site") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (newProjectName.isBlank()) {
-                                nameError = true
-                            } else {
-                                viewModel.createProjectSilently(newProjectName, newProjectDesc) { newId ->
-                                    localSelectedProjectId = newId
-                                    viewModel.loadProject(newId)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        "New Geological Project",
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 17.sp
+                                    )
+                                    Text(
+                                        "Initialize an exploration drilling campaign",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                showCreateProjectDialog = false
-                                newProjectName = ""
-                                newProjectDesc = ""
                             }
                         }
-                    ) {
-                        Text("Create Project")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { 
-                        showCreateProjectDialog = false
-                        nameError = false
-                    }) {
-                        Text("Cancel")
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            item {
+                                OutlinedTextField(
+                                    value = newProjectName,
+                                    onValueChange = {
+                                        newProjectName = it
+                                        if (it.isNotBlank()) nameError = false
+                                    },
+                                    label = { Text("Project Title") },
+                                    isError = nameError,
+                                    supportingText = {
+                                        if (nameError) {
+                                            Text("Project name is required", color = MaterialTheme.colorScheme.error)
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            item {
+                                OutlinedTextField(
+                                    value = newProjectDesc,
+                                    onValueChange = { newProjectDesc = it },
+                                    label = { Text("Description & Target Site") },
+                                    minLines = 3,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 6.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        showCreateProjectDialog = false
+                                        nameError = false
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text("Cancel", fontWeight = FontWeight.Bold)
+                                }
+                                Button(
+                                    onClick = {
+                                        if (newProjectName.isBlank()) {
+                                            nameError = true
+                                        } else {
+                                            viewModel.createProjectSilently(newProjectName, newProjectDesc) { newId ->
+                                                localSelectedProjectId = newId
+                                                viewModel.loadProject(newId)
+                                            }
+                                            showCreateProjectDialog = false
+                                            newProjectName = ""
+                                            newProjectDesc = ""
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1.4f)
+                                        .heightIn(min = 48.dp)
+                                ) {
+                                    Text("Create Project", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
-            )
+            }
         }
     } else {
         BoreholeWorkspace(
@@ -340,15 +409,14 @@ fun BoreholeWorkspace(
     val boreholesFlow = remember(projectId) { viewModel.getBoreholesForProject(projectId) }
     val boreholes by boreholesFlow.collectAsState(initial = emptyList())
     val activeBorehole by viewModel.activeBorehole.collectAsState(initial = null)
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-    
+
     var showCreateBoreholeDialog by remember { mutableStateOf(false) }
     var showEditBoreholeDialog by remember { mutableStateOf(false) }
     var editingBorehole by remember { mutableStateOf<Borehole?>(null) }
-    
-    // Core Simple/Advanced mode to de-clutter inputs & keep UI extremely simple
+
+    // Core Simple/Advanced mode to de-clutter inputs & keep UI clean
     var isSimpleMode by remember { mutableStateOf(true) }
-    
+
     // Form Inputs
     var code by remember { mutableStateOf("") }
     var lat by remember { mutableStateOf("") }
@@ -357,7 +425,7 @@ fun BoreholeWorkspace(
     var azimuth by remember { mutableStateOf("") }
     var dip by remember { mutableStateOf("") }
     var planned by remember { mutableStateOf("100.0") }
-    
+
     // Input Errors
     var codeErr by remember { mutableStateOf(false) }
     var latErr by remember { mutableStateOf(false) }
@@ -389,88 +457,89 @@ fun BoreholeWorkspace(
     }
 
     if (activeBorehole == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Screen Header Card with simple switcher built of clean Material 3 design and bilingual labels
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
-                ),
-                shape = RoundedCornerShape(12.dp)
+        BackHandler { onBack() }
+        Box(modifier = modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = projectName,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = "Geological Boreholes Directory",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(40.dp)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                Icons.Default.ArrowBack,
-                                contentDescription = "Exit project",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = projectName,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "Geological Boreholes Directory",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isSimpleMode) "ثبت سریع و ساده گمانه" else "نمای کامل مهندسی و محاسبات زوایا (HUD)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = if (isSimpleMode) "پنهان‌سازی فیلدهای پیچیده و زوایای انحراف" else "نمایش تمام مشخصات و پارامترهای مختصاتی",
-                                fontSize = 10.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            IconButton(
+                                onClick = onBack,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "Exit project",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
 
-                        Button(
-                            onClick = { isSimpleMode = !isSimpleMode },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isSimpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (isSimpleMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.height(32.dp)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(text = if (isSimpleMode) "نمای کامل" else "ساده‌سازی", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isSimpleMode) "Quick Borehole Entry" else "Full Engineering Orientation View",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text(
+                                    text = if (isSimpleMode) "Simplified collar & target depth input" else "Display all coordinates, elevation, dip & azimuth",
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Button(
+                                onClick = { isSimpleMode = !isSimpleMode },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isSimpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = if (isSimpleMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 36.dp)
+                            ) {
+                                Text(text = if (isSimpleMode) "Advanced View" else "Simple View", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
-            }
 
             // Quick Actions & CSV Export Toolbar
             Row(
@@ -620,7 +689,7 @@ fun BoreholeWorkspace(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = if (isFarsiMode) "کد گمانه: ${bh.boreholeCode}" else "Borehole Code: ${bh.boreholeCode}",
+                                                text = "Borehole Code: ${bh.boreholeCode}",
                                                 fontSize = 10.sp,
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.Medium
@@ -649,11 +718,11 @@ fun BoreholeWorkspace(
                                                 plannedErr = false
                                                 showEditBoreholeDialog = true
                                             },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(36.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Edit,
-                                                contentDescription = "Edit",
+                                                contentDescription = "Edit Borehole",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -661,11 +730,11 @@ fun BoreholeWorkspace(
                                         
                                         IconButton(
                                             onClick = { viewModel.deleteBorehole(bh.id) },
-                                            modifier = Modifier.size(32.dp)
+                                            modifier = Modifier.size(36.dp)
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
-                                                contentDescription = "Delete",
+                                                contentDescription = "Delete Borehole",
                                                 tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -686,13 +755,13 @@ fun BoreholeWorkspace(
                                 ) {
                                     Column {
                                         Text(
-                                            text = if (isFarsiMode) "جهت‌گیری گمانه" else "Orientation (Dip/Dir)",
+                                            text = "Orientation (Dip/Dir)",
                                             fontSize = 9.sp,
                                             color = MaterialTheme.colorScheme.outline,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = if (isFarsiMode) "آزیموت: ${bh.azimuth}° | شیب: ${bh.dip}°" else "Azimuth: ${bh.azimuth}° | Dip: ${bh.dip}°",
+                                            text = "Azimuth: ${bh.azimuth}° | Dip: ${bh.dip}°",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurface
@@ -700,13 +769,13 @@ fun BoreholeWorkspace(
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = if (isFarsiMode) "عمق طراحی" else "Planned Depth",
+                                            text = "Planned Depth",
                                             fontSize = 9.sp,
                                             color = MaterialTheme.colorScheme.outline,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = if (isFarsiMode) "${bh.plannedDepth} متر" else "${bh.plannedDepth} meters",
+                                            text = "${bh.plannedDepth} meters",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.secondary
@@ -729,13 +798,13 @@ fun BoreholeWorkspace(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = if (isFarsiMode) "مختصات: ${String.format(Locale.US, "%.5f", bh.latitude)}، ${String.format(Locale.US, "%.5f", bh.longitude)}" else "Coords: ${String.format(Locale.US, "%.5f", bh.latitude)}, ${String.format(Locale.US, "%.5f", bh.longitude)}",
+                                            text = "Coords: ${String.format(Locale.US, "%.5f", bh.latitude)}, ${String.format(Locale.US, "%.5f", bh.longitude)}",
                                             fontSize = 10.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Medium
                                         )
                                         Text(
-                                            text = if (isFarsiMode) "ارتفاع: ${bh.elevation} متر" else "Elev: ${bh.elevation}m",
+                                            text = "Elev: ${bh.elevation}m",
                                             fontSize = 10.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Medium
@@ -749,21 +818,57 @@ fun BoreholeWorkspace(
             }
         }
 
-        // Create Borehole Dialog
+        // Full-Screen Create Borehole Page
         if (showCreateBoreholeDialog) {
-            AlertDialog(
-                onDismissRequest = { showCreateBoreholeDialog = false },
-                title = { Text(if (isSimpleMode) "ثبت سریع گمانه اکتشافی" else "Log New Drilling Borehole", fontWeight = FontWeight.Bold) },
-                text = {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackHandler { showCreateBoreholeDialog = false }
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { showCreateBoreholeDialog = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isSimpleMode) "Quick Borehole Registration" else "Log New Drilling Borehole",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 17.sp
+                                )
+                                Text(
+                                    text = projectName,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         item {
                             OutlinedTextField(
                                 value = code,
                                 onValueChange = { code = it },
-                                label = { Text("Borehole ID / شناسه گمانه") },
+                                label = { Text("Borehole ID") },
                                 placeholder = { Text("e.g. BH-01") },
                                 isError = codeErr,
-                                supportingText = { if (codeErr) Text("Required identifier / شناسه گمانه الزامی است", color = MaterialTheme.colorScheme.error) },
+                                supportingText = { if (codeErr) Text("Borehole identifier is required", color = MaterialTheme.colorScheme.error) },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -773,7 +878,7 @@ fun BoreholeWorkspace(
                                 OutlinedTextField(
                                     value = planned,
                                     onValueChange = { planned = it },
-                                    label = { Text("Target Depth (m) / عمق نهایی (متر)") },
+                                    label = { Text("Target Depth (m)") },
                                     isError = plannedErr,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.fillMaxWidth()
@@ -785,22 +890,22 @@ fun BoreholeWorkspace(
                                     modifier = Modifier.fillMaxWidth().clickable { showCoordsByToggle = !showCoordsByToggle },
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = "تنظیمات موقعیت و زاویه پیش‌فرض",
-                                                fontSize = 11.sp,
+                                                text = "Default Collar Position & Orientation",
+                                                fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                             Icon(
                                                 imageVector = if (showCoordsByToggle) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
 
@@ -821,8 +926,8 @@ fun BoreholeWorkspace(
                                             }
                                         } else {
                                             Text(
-                                                text = "حفاری عمودی (شیب: -۹۰ درجه) • آزیموت مایل: ۰ درجه • موقعیت پیش‌فرض تهران",
-                                                fontSize = 10.sp,
+                                                text = "Vertical hole (Dip: -90°) • Azimuth: 0° • Default collar coordinates",
+                                                fontSize = 10.5.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -900,59 +1005,109 @@ fun BoreholeWorkspace(
                                         dip = "-90.0"
                                         planned = "120"
                                     },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
                                 ) {
                                     Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Auto GPS Coords (Tehran)")
+                                    Text("Prefill Sample Collar Coords")
                                 }
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (validateInputs()) {
-                                viewModel.saveBorehole(
-                                    Borehole(
-                                        projectId = projectId,
-                                        boreholeCode = code,
-                                        latitude = if (isSimpleMode && lat.isBlank()) 35.6892 else (lat.toDoubleOrNull() ?: 35.6892),
-                                        longitude = if (isSimpleMode && lon.isBlank()) 51.3890 else (lon.toDoubleOrNull() ?: 51.3890),
-                                        elevation = if (isSimpleMode && elev.isBlank()) 1180.0 else (elev.toDoubleOrNull() ?: 1180.0),
-                                        azimuth = if (isSimpleMode && azimuth.isBlank()) 0.0 else (azimuth.toDoubleOrNull() ?: 0.0),
-                                        dip = if (isSimpleMode && dip.isBlank()) -90.0 else (dip.toDoubleOrNull() ?: -90.0),
-                                        plannedDepth = planned.toDoubleOrNull() ?: 100.0
-                                    )
-                                ) {
-                                    showCreateBoreholeDialog = false
-                                }
-                            }
-                        }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 6.dp
                     ) {
-                        Text(if (isSimpleMode) "ثبت گمانه" else "Add Record")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showCreateBoreholeDialog = false }) {
-                        Text(if (isSimpleMode) "انصراف" else "Cancel")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showCreateBoreholeDialog = false },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("Cancel", fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = {
+                                    if (validateInputs()) {
+                                        viewModel.saveBorehole(
+                                            Borehole(
+                                                projectId = projectId,
+                                                boreholeCode = code,
+                                                latitude = if (isSimpleMode && lat.isBlank()) 35.6892 else (lat.toDoubleOrNull() ?: 35.6892),
+                                                longitude = if (isSimpleMode && lon.isBlank()) 51.3890 else (lon.toDoubleOrNull() ?: 51.3890),
+                                                elevation = if (isSimpleMode && elev.isBlank()) 1180.0 else (elev.toDoubleOrNull() ?: 1180.0),
+                                                azimuth = if (isSimpleMode && azimuth.isBlank()) 0.0 else (azimuth.toDoubleOrNull() ?: 0.0),
+                                                dip = if (isSimpleMode && dip.isBlank()) -90.0 else (dip.toDoubleOrNull() ?: -90.0),
+                                                plannedDepth = planned.toDoubleOrNull() ?: 100.0
+                                            )
+                                        ) {
+                                            showCreateBoreholeDialog = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("Add Borehole", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
-            )
+            }
         }
 
-        // Edit Borehole Dialog
+        // Full-Screen Edit Borehole Page
         if (showEditBoreholeDialog) {
-            AlertDialog(
-                onDismissRequest = { 
-                    showEditBoreholeDialog = false
-                    editingBorehole = null
-                },
-                title = { Text("Update Borehole Parameters", fontWeight = FontWeight.Bold) },
-                text = {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackHandler {
+                showEditBoreholeDialog = false
+                editingBorehole = null
+            }
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 2.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    showEditBoreholeDialog = false
+                                    editingBorehole = null
+                                }
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Update Borehole Parameters", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                                Text(editingBorehole?.boreholeCode ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         item {
                             OutlinedTextField(
                                 value = code,
@@ -1024,41 +1179,59 @@ fun BoreholeWorkspace(
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (validateInputs() && editingBorehole != null) {
-                                val currentBh = editingBorehole!!
-                                viewModel.saveBorehole(
-                                    currentBh.copy(
-                                        boreholeCode = code,
-                                        latitude = lat.toDoubleOrNull() ?: currentBh.latitude,
-                                        longitude = lon.toDoubleOrNull() ?: currentBh.longitude,
-                                        elevation = elev.toDoubleOrNull() ?: currentBh.elevation,
-                                        azimuth = azimuth.toDoubleOrNull() ?: currentBh.azimuth,
-                                        dip = dip.toDoubleOrNull() ?: currentBh.dip,
-                                        plannedDepth = planned.toDoubleOrNull() ?: currentBh.plannedDepth
-                                    )
-                                ) {
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = 6.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
                                     showEditBoreholeDialog = false
                                     editingBorehole = null
-                                }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("Cancel", fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = {
+                                    if (validateInputs() && editingBorehole != null) {
+                                        val currentBh = editingBorehole!!
+                                        viewModel.saveBorehole(
+                                            currentBh.copy(
+                                                boreholeCode = code,
+                                                latitude = lat.toDoubleOrNull() ?: currentBh.latitude,
+                                                longitude = lon.toDoubleOrNull() ?: currentBh.longitude,
+                                                elevation = elev.toDoubleOrNull() ?: currentBh.elevation,
+                                                azimuth = azimuth.toDoubleOrNull() ?: currentBh.azimuth,
+                                                dip = dip.toDoubleOrNull() ?: currentBh.dip,
+                                                plannedDepth = planned.toDoubleOrNull() ?: currentBh.plannedDepth
+                                            )
+                                        ) {
+                                            showEditBoreholeDialog = false
+                                            editingBorehole = null
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1.4f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text("Save Changes", fontWeight = FontWeight.Bold)
                             }
                         }
-                    ) {
-                        Text("Save Changes")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { 
-                        showEditBoreholeDialog = false
-                        editingBorehole = null
-                    }) {
-                        Text("Cancel")
                     }
                 }
-            )
+            }
+        }
         }
     } else {
         BoreholeLoggingDetailsWorkspace(
@@ -1078,122 +1251,154 @@ fun BoreholeLoggingDetailsWorkspace(
     modifier: Modifier = Modifier
 ) {
     var selectedSubTab by remember { mutableStateOf(0) }
-    
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
+    var showAddReportScreen by remember { mutableStateOf(false) }
+    var showAddRunScreen by remember { mutableStateOf(false) }
+    var selectedRunForDetail by remember { mutableStateOf<BoreholeCoreRun?>(null) }
+
     val dailyReportsFlow = remember(borehole.id) { viewModel.getDailyReportsForBorehole(borehole.id) }
     val dailyReports by dailyReportsFlow.collectAsState(initial = emptyList())
     val coreRunsFlow = remember(borehole.id) { viewModel.getCoreRunsForBorehole(borehole.id) }
     val coreRuns by coreRunsFlow.collectAsState(initial = emptyList())
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Detailed Info Header Frame
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
-            ),
-            shape = RoundedCornerShape(12.dp)
+    BackHandler { viewModel.setActiveBorehole(null) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            }
+                            Text(
+                                text = "Borehole: ${borehole.boreholeCode}",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
+
+                        IconButton(
+                            onClick = { viewModel.setActiveBorehole(null) },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Default.Home, contentDescription = "Back to Boreholes", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Text(
-                            text = if (isFarsiMode) "گمانه: ${borehole.boreholeCode}" else "Borehole: ${borehole.boreholeCode}",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Planned Depth: ${borehole.plannedDepth}m | Dip: ${borehole.dip}° | Azimuth: ${borehole.azimuth}°",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    
-                    IconButton(
-                        onClick = { viewModel.setActiveBorehole(null) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(Icons.Default.Home, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    }
                 }
-                
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (isFarsiMode) "عمق طراحی: ${borehole.plannedDepth} متر | شیب: ${borehole.dip}° | آزیموت: ${borehole.azimuth}°" else "Planned Depth: ${borehole.plannedDepth}m | Dip: ${borehole.dip}° | Azimuth: ${borehole.azimuth}°",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+
+            TabRow(
+                selectedTabIndex = selectedSubTab,
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Tab(
+                    selected = selectedSubTab == 0,
+                    onClick = { selectedSubTab = 0 },
+                    text = { Text("Shift Logs", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                )
+                Tab(
+                    selected = selectedSubTab == 1,
+                    onClick = { selectedSubTab = 1 },
+                    text = { Text("Core Runs (RQD)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                )
+                Tab(
+                    selected = selectedSubTab == 2,
+                    onClick = { selectedSubTab = 2 },
+                    text = { Text("Graphic Column", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                )
+            }
+
+            when (selectedSubTab) {
+                0 -> {
+                    DailyReportsPanel(
+                        viewModel = viewModel,
+                        boreholeId = borehole.id,
+                        boreholeCode = borehole.boreholeCode,
+                        reports = dailyReports,
+                        onOpenAddReport = { showAddReportScreen = true }
+                    )
+                }
+                1 -> {
+                    CoreRunsPanel(
+                        viewModel = viewModel,
+                        boreholeId = borehole.id,
+                        boreholeCode = borehole.boreholeCode,
+                        runs = coreRuns,
+                        onNavigateToTab = onNavigateToTab,
+                        onOpenAddRun = { showAddRunScreen = true }
+                    )
+                }
+                2 -> {
+                    GraphicalBoreholeLog(
+                        runs = coreRuns,
+                        onSelectRunDetail = { selectedRunForDetail = it }
                     )
                 }
             }
         }
 
-        // Modular Tabs with beautiful indicators
-        TabRow(
-            selectedTabIndex = selectedSubTab,
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Tab(
-                selected = selectedSubTab == 0,
-                onClick = { selectedSubTab = 0 },
-                text = { Text(if (isFarsiMode) "شیفت‌های حفاری" else "Shift Logs", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
-            )
-            Tab(
-                selected = selectedSubTab == 1,
-                onClick = { selectedSubTab = 1 },
-                text = { Text(if (isFarsiMode) "لاگ مغزه‌ها (کیفیت)" else "Core Runs (RQD)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
-            )
-            Tab(
-                selected = selectedSubTab == 2,
-                onClick = { selectedSubTab = 2 },
-                text = { Text(if (isFarsiMode) "ستون گرافیکی" else "Graphic Column", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+        if (showAddReportScreen) {
+            ShiftReportFormScreen(
+                viewModel = viewModel,
+                boreholeId = borehole.id,
+                boreholeCode = borehole.boreholeCode,
+                onDismiss = { showAddReportScreen = false }
             )
         }
 
-        when (selectedSubTab) {
-            0 -> {
-                DailyReportsPanel(
-                    viewModel = viewModel,
-                    boreholeId = borehole.id,
-                    boreholeCode = borehole.boreholeCode,
-                    reports = dailyReports
-                )
-            }
-            1 -> {
-                CoreRunsPanel(
-                    viewModel = viewModel,
-                    boreholeId = borehole.id,
-                    boreholeCode = borehole.boreholeCode,
-                    runs = coreRuns,
-                    onNavigateToTab = onNavigateToTab
-                )
-            }
-            2 -> {
-                GraphicalBoreholeLog(
-                    runs = coreRuns,
-                    isFarsiMode = isFarsiMode
-                )
-            }
+        if (showAddRunScreen) {
+            CoreRunFormScreen(
+                viewModel = viewModel,
+                boreholeId = borehole.id,
+                boreholeCode = borehole.boreholeCode,
+                existingRuns = coreRuns,
+                onDismiss = { showAddRunScreen = false }
+            )
+        }
+
+        selectedRunForDetail?.let { run ->
+            CoreRunDetailScreen(
+                run = run,
+                onDismiss = { selectedRunForDetail = null }
+            )
         }
     }
 }
@@ -1203,30 +1408,10 @@ fun DailyReportsPanel(
     viewModel: GeologyViewModel,
     boreholeId: Int,
     boreholeCode: String,
-    reports: List<BoreholeDailyReport>
+    reports: List<BoreholeDailyReport>,
+    onOpenAddReport: () -> Unit
 ) {
     val context = LocalContext.current
-    var showAddReportDialog by remember { mutableStateOf(false) }
-    
-    // Inputs
-    var rDate by remember { mutableStateOf("") }
-    var shift by remember { mutableStateOf("Day") }
-    var geomProblems by remember { mutableStateOf("") }
-    var drillAdvancement by remember { mutableStateOf("") }
-    var stoppagesHours by remember { mutableStateOf("") }
-    var shiftGeologist by remember { mutableStateOf("") }
-    
-    // Error trackers
-    var advErr by remember { mutableStateOf(false) }
-    var dateErr by remember { mutableStateOf(false) }
-    var stopErr by remember { mutableStateOf(false) }
-
-    fun validate(): Boolean {
-        dateErr = rDate.isBlank()
-        advErr = drillAdvancement.toDoubleOrNull() == null || (drillAdvancement.toDoubleOrNull() ?: -1.0) < 0.0
-        stopErr = stoppagesHours.toDoubleOrNull() == null || (stoppagesHours.toDoubleOrNull() ?: -1.0) < 0.0
-        return !(dateErr || advErr || stopErr)
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1238,8 +1423,8 @@ fun DailyReportsPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Daily Drilling KPI Sheets", 
-                fontWeight = FontWeight.Bold, 
+                "Daily Drilling KPI Sheets",
+                fontWeight = FontWeight.Bold,
                 fontSize = 13.5.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1253,19 +1438,8 @@ fun DailyReportsPanel(
                     }
                 }
                 Button(
-                    onClick = {
-                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                        rDate = sdf.format(Date())
-                        drillAdvancement = ""
-                        stoppagesHours = "0.0"
-                        geomProblems = ""
-                        shiftGeologist = ""
-                        dateErr = false
-                        advErr = false
-                        stopErr = false
-                        showAddReportDialog = true
-                    },
-                    modifier = Modifier.height(34.dp),
+                    onClick = onOpenAddReport,
+                    modifier = Modifier.height(36.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1291,7 +1465,7 @@ fun DailyReportsPanel(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        Icons.Default.EventNote,
+                        Icons.AutoMirrored.Filled.EventNote,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.size(40.dp)
@@ -1374,7 +1548,7 @@ fun DailyReportsPanel(
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("Drill Progress", fontSize = 9.sp, color = Color.Gray)
-                                    Text("+${report.progressMeters} meters", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF43A047))
+                                    Text("+${report.progressMeters} meters", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
                                 }
                                 Column(modifier = Modifier.weight(1.5f)) {
                                     Text("Stoppages & Downtime", fontSize = 9.sp, color = Color.Gray)
@@ -1393,8 +1567,8 @@ fun DailyReportsPanel(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        "Problem and Remarks: ${report.problemsRemarks}", 
-                                        fontSize = 11.sp, 
+                                        "Problem and Remarks: ${report.problemsRemarks}",
+                                        fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onErrorContainer,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -1405,110 +1579,6 @@ fun DailyReportsPanel(
                 }
             }
         }
-
-        if (showAddReportDialog) {
-            AlertDialog(
-                onDismissRequest = { showAddReportDialog = false },
-                title = { Text("Log Shift Progress Sheet", fontWeight = FontWeight.Bold) },
-                text = {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        item {
-                            OutlinedTextField(
-                                value = rDate,
-                                onValueChange = { rDate = it },
-                                label = { Text("Report Date (YYYY-MM-DD)") },
-                                isError = dateErr,
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        item {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Shift Mode:", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = shift == "Day", onClick = { shift = "Day" })
-                                        Text("Day Row")
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = shift == "Night", onClick = { shift = "Night" })
-                                        Text("Night Row")
-                                    }
-                                }
-                            }
-                        }
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = drillAdvancement,
-                                    onValueChange = { drillAdvancement = it },
-                                    label = { Text("Advance (m)") },
-                                    isError = advErr,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = stoppagesHours,
-                                    onValueChange = { stoppagesHours = it },
-                                    label = { Text("Stoppage (hrs)") },
-                                    isError = stopErr,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        item {
-                            OutlinedTextField(
-                                value = shiftGeologist,
-                                onValueChange = { shiftGeologist = it },
-                                label = { Text("Shift Onsite Geologist") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        item {
-                            OutlinedTextField(
-                                value = geomProblems,
-                                onValueChange = { geomProblems = it },
-                                label = { Text("Technical remarks and delays") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (validate()) {
-                                viewModel.saveDailyReport(
-                                    BoreholeDailyReport(
-                                        boreholeId = boreholeId,
-                                        reportDate = rDate,
-                                        shift = shift,
-                                        progressMeters = drillAdvancement.toDouble(),
-                                        stoppagesHours = stoppagesHours.toDouble(),
-                                        problemsRemarks = geomProblems,
-                                        shiftGeologist = shiftGeologist,
-                                        drillRigId = ""
-                                    )
-                                )
-                                showAddReportDialog = false
-                            }
-                        }
-                    ) {
-                        Text("Add Record")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddReportDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            )
-        }
     }
 }
 
@@ -1518,66 +1588,10 @@ fun CoreRunsPanel(
     boreholeId: Int,
     boreholeCode: String,
     runs: List<BoreholeCoreRun>,
-    onNavigateToTab: ((com.example.MainTab) -> Unit)? = null
+    onNavigateToTab: ((com.example.MainTab) -> Unit)? = null,
+    onOpenAddRun: () -> Unit
 ) {
     val context = LocalContext.current
-    var showAddRunDialog by remember { mutableStateOf(false) }
-
-    var runNo by remember { mutableStateOf("1") }
-    var depthFrom by remember { mutableStateOf("0.0") }
-    var depthTo by remember { mutableStateOf("1.5") }
-    
-    var runLength by remember { mutableStateOf("1.5") }
-    var recoveredLength by remember { mutableStateOf("1.4") }
-    var soundPiecesLength by remember { mutableStateOf("1.15") }
-
-    var lithology by remember { mutableStateOf("Basalt") }
-    var mineralization by remember { mutableStateOf("Disseminated Pyrite") }
-    var alteration by remember { mutableStateOf("Propylitic") }
-    var fractFreq by remember { mutableStateOf("4") }
-    var ucs by remember { mutableStateOf("85.0") }
-
-    var computedRecovery by remember { mutableStateOf(93.3) }
-    var computedRqd by remember { mutableStateOf(76.7) }
-
-    // Error states
-    var runNoErr by remember { mutableStateOf(false) }
-    var depthFromErr by remember { mutableStateOf(false) }
-    var depthToErr by remember { mutableStateOf(false) }
-    var runLenErr by remember { mutableStateOf(false) }
-    var recLenErr by remember { mutableStateOf(false) }
-    var ucsErr by remember { mutableStateOf(false) }
-
-    fun recalculateAverages() {
-        val runLenD = runLength.toDoubleOrNull() ?: 1.0
-        val recLenD = recoveredLength.toDoubleOrNull() ?: 0.0
-        val soundLenD = soundPiecesLength.toDoubleOrNull() ?: 0.0
-
-        computedRecovery = if (runLenD > 0) ((recLenD / runLenD) * 100).coerceAtMost(100.0) else 0.0
-        computedRqd = if (runLenD > 0) ((soundLenD / runLenD) * 100).coerceAtMost(100.0) else 0.0
-    }
-
-    LaunchedEffect(runLength, recoveredLength, soundPiecesLength) {
-        recalculateAverages()
-    }
-
-    // Dropdowns
-    var showLithologyMenu by remember { mutableStateOf(false) }
-    val dictLithology = listOf("Basalt", "Andesite", "Dacite", "Granite", "Diorite", "Schist", "Siltstone", "Sandstone", "Limestone")
-
-    var showAlterationMenu by remember { mutableStateOf(false) }
-    val dictAlteration = listOf("Unaltered", "Potassic", "Phyllic", "Argillic", "Propylitic", "Silicification")
-
-    fun validate(): Boolean {
-        runNoErr = runNo.toIntOrNull() == null || (runNo.toIntOrNull() ?: 0) <= 0
-        depthFromErr = depthFrom.toDoubleOrNull() == null || (depthFrom.toDoubleOrNull() ?: -1.0) < 0.0
-        depthToErr = depthTo.toDoubleOrNull() == null || (depthTo.toDoubleOrNull() ?: -1.0) <= (depthFrom.toDoubleOrNull() ?: 0.0)
-        runLenErr = runLength.toDoubleOrNull() == null || (runLength.toDoubleOrNull() ?: 0.0) <= 0.0
-        recLenErr = recoveredLength.toDoubleOrNull() == null || (recoveredLength.toDoubleOrNull() ?: 0.0) < 0.0
-        ucsErr = ucs.toDoubleOrNull() == null || (ucs.toDoubleOrNull() ?: 0.0) < 0.0
-        
-        return !(runNoErr || depthFromErr || depthToErr || runLenErr || recLenErr || ucsErr)
-    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1590,8 +1604,8 @@ fun CoreRunsPanel(
         ) {
             Column {
                 Text(
-                    "Standard Core logging intervals", 
-                    fontWeight = FontWeight.Bold, 
+                    "Standard Core Logging Intervals",
+                    fontWeight = FontWeight.Bold,
                     fontSize = 13.5.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1606,7 +1620,7 @@ fun CoreRunsPanel(
                     )
                 }
             }
-            
+
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (runs.isNotEmpty()) {
                     IconButton(
@@ -1617,27 +1631,8 @@ fun CoreRunsPanel(
                     }
                 }
                 Button(
-                    onClick = {
-                        val nextNo = (runs.maxOfOrNull { it.runNumber } ?: 0) + 1
-                        runNo = nextNo.toString()
-                        val lastEnd = runs.maxOfOrNull { it.depthTo } ?: 0.0
-                        depthFrom = lastEnd.toString()
-                        depthTo = (lastEnd + 1.5).toString()
-                        runLength = "1.5"
-                        recoveredLength = "1.5"
-                        soundPiecesLength = "1.30"
-                        mineralization = ""
-                        
-                        runNoErr = false
-                        depthFromErr = false
-                        depthToErr = false
-                        runLenErr = false
-                        recLenErr = false
-                        ucsErr = false
-                        
-                        showAddRunDialog = true
-                    },
-                    modifier = Modifier.height(34.dp),
+                    onClick = onOpenAddRun,
+                    modifier = Modifier.height(36.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1663,34 +1658,28 @@ fun CoreRunsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        Icons.Default.Layers, 
-                        contentDescription = null, 
-                        tint = MaterialTheme.colorScheme.primary, 
+                        Icons.Default.Layers,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (viewModel.isFarsiModeSetting.value) 
-                                "تحلیل مهندسی توده سنگ (RMR & Q)" 
-                            else 
-                                "Analyze Rock Mass Quality (RMR & Q)",
+                            text = "Analyze Rock Mass Quality (RMR & Q)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = if (viewModel.isFarsiModeSetting.value)
-                                "انتقال خودکار داده‌های RQD و UCS این گمانه به پنل مکانیک سنگ جهت تحلیل پایداری"
-                            else
-                                "Load RQD and UCS from these core runs directly into the Rock Mechanics suite.",
+                            text = "Load RQD and UCS from these core runs directly into the Rock Mechanics suite.",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Icon(
-                        Icons.Default.ArrowForward, 
-                        contentDescription = null, 
-                        tint = MaterialTheme.colorScheme.primary, 
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1713,7 +1702,7 @@ fun CoreRunsPanel(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        Icons.Default.ListAlt,
+                        Icons.AutoMirrored.Filled.ListAlt,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.size(40.dp)
@@ -1776,11 +1765,11 @@ fun CoreRunsPanel(
                             ) {
                                 Column {
                                     Text("Recovery", fontSize = 9.sp, color = Color.Gray)
-                                    Text("${String.format(Locale.US, "%.1f", run.recoveryPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF43A047))
+                                    Text("${String.format(Locale.US, "%.1f", run.recoveryPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
                                 }
                                 Column {
                                     Text("RQD Score (Quality)", fontSize = 9.sp, color = Color.Gray)
-                                    Text("${String.format(Locale.US, "%.1f", run.rqdPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E88E5))
+                                    Text("${String.format(Locale.US, "%.1f", run.rqdPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D47A1))
                                 }
                                 Column {
                                     Text("Fractures/m", fontSize = 9.sp, color = Color.Gray)
@@ -1797,18 +1786,18 @@ fun CoreRunsPanel(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Recovery:", fontSize = 9.sp, color = Color.Gray, modifier = Modifier.width(55.dp))
                                     LinearProgressIndicator(
-                                        progress = (run.recoveryPercent / 100.0).toFloat().coerceIn(0f, 1f),
+                                        progress = { (run.recoveryPercent / 100.0).toFloat().coerceIn(0f, 1f) },
                                         modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = Color(0xFF43A047),
+                                        color = Color(0xFF15803D),
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                                     )
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("RQD Index:", fontSize = 9.sp, color = Color.Gray, modifier = Modifier.width(55.dp))
                                     LinearProgressIndicator(
-                                        progress = (run.rqdPercent / 100.0).toFloat().coerceIn(0f, 1f),
+                                        progress = { (run.rqdPercent / 100.0).toFloat().coerceIn(0f, 1f) },
                                         modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = Color(0xFF1E88E5),
+                                        color = Color(0xFF0D47A1),
                                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                                     )
                                 }
@@ -1852,8 +1841,8 @@ fun CoreRunsPanel(
                                         .padding(horizontal = 8.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        "Mineralization: ${run.mineralization}", 
-                                        fontSize = 11.sp, 
+                                        "Mineralization: ${run.mineralization}",
+                                        fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -1862,215 +1851,6 @@ fun CoreRunsPanel(
                     }
                 }
             }
-        }
-
-        if (showAddRunDialog) {
-            AlertDialog(
-                onDismissRequest = { showAddRunDialog = false },
-                title = { Text("Log Drill Core Run", fontWeight = FontWeight.Bold) },
-                text = {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = runNo,
-                                    onValueChange = { runNo = it },
-                                    label = { Text("Run No.") },
-                                    isError = runNoErr,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = fractFreq,
-                                    onValueChange = { fractFreq = it },
-                                    label = { Text("Fractures / m") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = depthFrom,
-                                    onValueChange = { depthFrom = it },
-                                    label = { Text("Depth From (m)") },
-                                    isError = depthFromErr,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = depthTo,
-                                    onValueChange = { depthTo = it },
-                                    label = { Text("Depth To (m)") },
-                                    isError = depthToErr,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-
-                        // Calculator HUD
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f))
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("RQD & Recovery Auto-Solver", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
-                                    
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        OutlinedTextField(
-                                            value = runLength,
-                                            onValueChange = { runLength = it },
-                                            isError = runLenErr,
-                                            label = { Text("Run L (m)", fontSize = 8.sp) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedTextField(
-                                            value = recoveredLength,
-                                            onValueChange = { recoveredLength = it },
-                                            isError = recLenErr,
-                                            label = { Text("Rec L (m)", fontSize = 8.sp) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedTextField(
-                                            value = soundPiecesLength,
-                                            onValueChange = { soundPiecesLength = it },
-                                            label = { Text("Sound L >10cm (m)", fontSize = 8.sp) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            modifier = Modifier.weight(1.2f)
-                                        )
-                                    }
-                                    
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Calculated Recovery: ${String.format(Locale.US, "%.1f", computedRecovery)}%", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF43A047))
-                                        Text("Calculated RQD: ${String.format(Locale.US, "%.1f", computedRqd)}%", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E88E5))
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Box {
-                                OutlinedTextField(
-                                    value = lithology,
-                                    onValueChange = { lithology = it },
-                                    label = { Text("Lithology Type") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    trailingIcon = {
-                                        IconButton(onClick = { showLithologyMenu = !showLithologyMenu }) {
-                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                        }
-                                    }
-                                )
-                                DropdownMenu(
-                                    expanded = showLithologyMenu,
-                                    onDismissRequest = { showLithologyMenu = false }
-                                ) {
-                                    dictLithology.forEach { rock ->
-                                        DropdownMenuItem(
-                                            text = { Text(rock) },
-                                            onClick = {
-                                                lithology = rock
-                                                showLithologyMenu = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Box {
-                                OutlinedTextField(
-                                    value = alteration,
-                                    onValueChange = { alteration = it },
-                                    label = { Text("Alteration") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    trailingIcon = {
-                                        IconButton(onClick = { showAlterationMenu = !showAlterationMenu }) {
-                                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                        }
-                                    }
-                                )
-                                DropdownMenu(
-                                    expanded = showAlterationMenu,
-                                    onDismissRequest = { showAlterationMenu = false }
-                                ) {
-                                    dictAlteration.forEach { alt ->
-                                        DropdownMenuItem(
-                                            text = { Text(alt) },
-                                            onClick = {
-                                                alteration = alt
-                                                showAlterationMenu = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            OutlinedTextField(
-                                value = mineralization,
-                                onValueChange = { mineralization = it },
-                                label = { Text("Mineralization Descriptors") },
-                                placeholder = { Text("e.g. hematite veinlets") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-
-                        item {
-                            OutlinedTextField(
-                                value = ucs,
-                                onValueChange = { ucs = it },
-                                label = { Text("UCS Intact Compressive (MPa)") },
-                                isError = ucsErr,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (validate()) {
-                                viewModel.saveCoreRun(
-                                    BoreholeCoreRun(
-                                        boreholeId = boreholeId,
-                                        runNumber = runNo.toInt(),
-                                        depthFrom = depthFrom.toDouble(),
-                                        depthTo = depthTo.toDouble(),
-                                        recoveryPercent = computedRecovery,
-                                        rqdPercent = computedRqd,
-                                        lithology = lithology,
-                                        alteration = alteration,
-                                        mineralization = mineralization,
-                                        fractureFrequency = fractFreq.toIntOrNull() ?: 0,
-                                        ucsMpa = ucs.toDouble()
-                                    )
-                                )
-                                showAddRunDialog = false
-                            }
-                        }
-                    ) {
-                        Text("Log Core Run")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAddRunDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
-            )
         }
     }
 }
@@ -2203,11 +1983,10 @@ fun CoreTrayVisualizer(runs: List<BoreholeCoreRun>) {
 @Composable
 fun GraphicalBoreholeLog(
     runs: List<BoreholeCoreRun>,
-    isFarsiMode: Boolean
+    onSelectRunDetail: (BoreholeCoreRun) -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedQualityFilter by remember { mutableStateOf(0) } // 0: All, 1: Excellent (RQD >= 90), 2: Good (75-90), 3: Fair (50-75), 4: Poor (25-50), 5: Very Poor (< 25)
-    var selectedRunForDetail by remember { mutableStateOf<BoreholeCoreRun?>(null) }
 
     // Weighted summary stats calculation
     val totalInterval = runs.sumOf { it.depthTo - it.depthFrom }
@@ -2223,7 +2002,7 @@ fun GraphicalBoreholeLog(
         val matchesSearch = run.lithology.contains(searchQuery, ignoreCase = true) ||
                 run.mineralization.contains(searchQuery, ignoreCase = true) ||
                 run.alteration.contains(searchQuery, ignoreCase = true)
-        
+
         val matchesQuality = when (selectedQualityFilter) {
             1 -> run.rqdPercent >= 90.0
             2 -> run.rqdPercent >= 75.0 && run.rqdPercent < 90.0
@@ -2241,7 +2020,6 @@ fun GraphicalBoreholeLog(
             .padding(vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Stats Summary Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
@@ -2257,7 +2035,7 @@ fun GraphicalBoreholeLog(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (isFarsiMode) "مجموع لاگ حفاری" else "Total Logged",
+                        text = "Total Logged",
                         fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.outline,
                         fontWeight = FontWeight.Bold
@@ -2269,10 +2047,10 @@ fun GraphicalBoreholeLog(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                
+
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (isFarsiMode) "میانگین وزنی RQD" else "Weighted Avg RQD",
+                        text = "Weighted Avg RQD",
                         fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.outline,
                         fontWeight = FontWeight.Bold
@@ -2282,7 +2060,7 @@ fun GraphicalBoreholeLog(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = when {
-                            avgRqd >= 75.0 -> Color(0xFF2E7D32)
+                            avgRqd >= 75.0 -> Color(0xFF15803D)
                             avgRqd >= 50.0 -> Color(0xFFEF6C00)
                             else -> Color(0xFFC62828)
                         }
@@ -2291,7 +2069,7 @@ fun GraphicalBoreholeLog(
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (isFarsiMode) "میانگین وزنی بازیابی" else "Weighted TCR",
+                        text = "Weighted TCR",
                         fontSize = 9.sp,
                         color = MaterialTheme.colorScheme.outline,
                         fontWeight = FontWeight.Bold
@@ -2306,7 +2084,6 @@ fun GraphicalBoreholeLog(
             }
         }
 
-        // Search and Quality Filters
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2320,7 +2097,7 @@ fun GraphicalBoreholeLog(
                     .height(48.dp),
                 placeholder = {
                     Text(
-                        text = if (isFarsiMode) "جستجوی لیتولوژی..." else "Search lithology...",
+                        text = "Search lithology...",
                         fontSize = 12.sp
                     )
                 },
@@ -2339,12 +2116,7 @@ fun GraphicalBoreholeLog(
                 )
             )
 
-            // Scrollable filter pills for RQD quality levels
-            val filters = if (isFarsiMode) {
-                listOf("همه RQD", "عالی (>=۹۰)", "خوب (۷۵-۹۰)", "متوسط (۵۰-۷۵)", "ضعیف (۲۵-۵۰)", "بسیار ضعیف (<۲۵)")
-            } else {
-                listOf("All RQD", "Excellent (>=90)", "Good (75-90)", "Fair (50-75)", "Poor (25-50)", "Very Poor (<25)")
-            }
+            val filters = listOf("All RQD", "Excellent (>=90)", "Good (75-90)", "Fair (50-75)", "Poor (25-50)", "Very Poor (<25)")
 
             var expandedFilter by remember { mutableStateOf(false) }
             Box(modifier = Modifier.weight(1f)) {
@@ -2400,37 +2172,32 @@ fun GraphicalBoreholeLog(
         ) {
             Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = if (isFarsiMode) "راهنمای علائم گرافیکی" else "Graphic Legend",
+                    text = "Graphic Legend",
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 
-                // Row showing some lithology colors and patterns
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Limestone
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(modifier = Modifier.size(10.dp).background(Color(0xFFCFD8DC)).border(0.5.dp, Color.Gray))
-                        Text(if (isFarsiMode) "آهک" else "Limestone", fontSize = 8.sp)
+                        Text("Limestone", fontSize = 8.sp)
                     }
-                    // Sandstone
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(modifier = Modifier.size(10.dp).background(Color(0xFFFFF9C4)).border(0.5.dp, Color.Gray))
-                        Text(if (isFarsiMode) "ماسه سنگ" else "Sandstone", fontSize = 8.sp)
+                        Text("Sandstone", fontSize = 8.sp)
                     }
-                    // Clay
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(modifier = Modifier.size(10.dp).background(Color(0xFFD7CCC8)).border(0.5.dp, Color.Gray))
-                        Text(if (isFarsiMode) "رس" else "Clay/Soil", fontSize = 8.sp)
+                        Text("Clay/Soil", fontSize = 8.sp)
                     }
-                    // Granite
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Box(modifier = Modifier.size(10.dp).background(Color(0xFFFFCCBC)).border(0.5.dp, Color.Gray))
-                        Text(if (isFarsiMode) "گرانیت" else "Granite", fontSize = 8.sp)
+                        Text("Granite", fontSize = 8.sp)
                     }
                 }
             }
@@ -2460,13 +2227,13 @@ fun GraphicalBoreholeLog(
                         modifier = Modifier.size(48.dp)
                     )
                     Text(
-                        text = if (isFarsiMode) "مغزه‌ای جهت نمایش وجود ندارد" else "No core runs to build graphic column.",
+                        text = "No core runs to build graphic column.",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = if (isFarsiMode) "برای نمایش ستون زمین‌شناسی، از تب دوم مغزه‌ها را اضافه کنید." else "Add Core Runs in the Core Logs panel to populate the geological column.",
+                        text = "Add Core Runs in the Core Logs panel to populate the geological column.",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.outline,
                         textAlign = TextAlign.Center
@@ -2484,7 +2251,7 @@ fun GraphicalBoreholeLog(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedRunForDetail = run },
+                            .clickable { onSelectRunDetail(run) },
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
                         ),
@@ -2496,7 +2263,6 @@ fun GraphicalBoreholeLog(
                                 .fillMaxWidth()
                                 .height(100.dp)
                         ) {
-                            // 1. LEFT COLUMN: Depth scale (Paper style)
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
@@ -2504,10 +2270,8 @@ fun GraphicalBoreholeLog(
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                                     .padding(horizontal = 4.dp, vertical = 6.dp)
                             ) {
-                                // Draw a ruler indicator
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     val h = size.height
-                                    // Tick lines
                                     drawLine(Color.Gray.copy(alpha = 0.6f), Offset(size.width - 2.dp.toPx(), 0f), Offset(size.width - 2.dp.toPx(), h), strokeWidth = 1.dp.toPx())
                                     drawLine(Color.Gray, Offset(size.width - 10.dp.toPx(), 4.dp.toPx()), Offset(size.width, 4.dp.toPx()), strokeWidth = 1.dp.toPx())
                                     drawLine(Color.Gray, Offset(size.width - 10.dp.toPx(), h - 4.dp.toPx()), Offset(size.width, h - 4.dp.toPx()), strokeWidth = 1.dp.toPx())
@@ -2540,16 +2304,15 @@ fun GraphicalBoreholeLog(
                                 }
                             }
 
-                            // 2. CENTER COLUMN: Lithology pattern
                             val lithLower = run.lithology.lowercase().trim()
                             val baseColor = when {
-                                lithLower.contains("clay") || lithLower.contains("soil") || lithLower.contains("رس") || lithLower.contains("خاک") -> Color(0xFFD7CCC8)
-                                lithLower.contains("sand") || lithLower.contains("ماسه") -> Color(0xFFFFF9C4)
-                                lithLower.contains("lime") || lithLower.contains("آهک") -> Color(0xFFCFD8DC)
-                                lithLower.contains("basalt") || lithLower.contains("بازالت") -> Color(0xFF37474F)
-                                lithLower.contains("granite") || lithLower.contains("گرانیت") -> Color(0xFFFFCCBC)
-                                lithLower.contains("shale") || lithLower.contains("شیل") -> Color(0xFFB0BEC5)
-                                lithLower.contains("silt") || lithLower.contains("سیلت") -> Color(0xFFE0E0E0)
+                                lithLower.contains("clay") || lithLower.contains("soil") -> Color(0xFFD7CCC8)
+                                lithLower.contains("sand") -> Color(0xFFFFF9C4)
+                                lithLower.contains("lime") -> Color(0xFFCFD8DC)
+                                lithLower.contains("basalt") -> Color(0xFF37474F)
+                                lithLower.contains("granite") -> Color(0xFFFFCCBC)
+                                lithLower.contains("shale") -> Color(0xFFB0BEC5)
+                                lithLower.contains("silt") -> Color(0xFFE0E0E0)
                                 else -> Color(0xFFE0F2F1)
                             }
 
@@ -2563,9 +2326,9 @@ fun GraphicalBoreholeLog(
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     val w = size.width
                                     val h = size.height
-                                    
+
                                     when {
-                                        lithLower.contains("clay") || lithLower.contains("soil") || lithLower.contains("رس") || lithLower.contains("خاک") -> {
+                                        lithLower.contains("clay") || lithLower.contains("soil") -> {
                                             val path = Path()
                                             for (y in 8..h.toInt() step 16) {
                                                 path.reset()
@@ -2575,7 +2338,7 @@ fun GraphicalBoreholeLog(
                                                 drawPath(path, color = Color(0xFF8D6E63).copy(alpha = 0.6f), style = Stroke(width = 1f))
                                             }
                                         }
-                                        lithLower.contains("sand") || lithLower.contains("ماسه") -> {
+                                        lithLower.contains("sand") -> {
                                             for (x in 6..w.toInt() - 6 step 12) {
                                                 for (y in 6..h.toInt() - 6 step 12) {
                                                     val rx = x + (Math.sin(y.toDouble() * 3.0) * 3).toFloat()
@@ -2584,7 +2347,7 @@ fun GraphicalBoreholeLog(
                                                 }
                                             }
                                         }
-                                        lithLower.contains("lime") || lithLower.contains("آهک") -> {
+                                        lithLower.contains("lime") -> {
                                             for (y in 16..h.toInt() step 20) {
                                                 drawLine(color = Color(0xFF78909C), start = Offset(0f, y.toFloat()), end = Offset(w, y.toFloat()), strokeWidth = 1f)
                                             }
@@ -2597,14 +2360,14 @@ fun GraphicalBoreholeLog(
                                                 isOdd = !isOdd
                                             }
                                         }
-                                        lithLower.contains("basalt") || lithLower.contains("بازالت") -> {
+                                        lithLower.contains("basalt") -> {
                                             for (x in 8..w.toInt() - 8 step 20) {
                                                 for (y in 8..h.toInt() - 8 step 20) {
                                                     drawCircle(color = Color.Black.copy(alpha = 0.2f), radius = 3f, center = Offset(x.toFloat(), y.toFloat()), style = Stroke(width = 1f))
                                                 }
                                             }
                                         }
-                                        lithLower.contains("granite") || lithLower.contains("گرانیت") -> {
+                                        lithLower.contains("granite") -> {
                                             for (x in 8..w.toInt() - 8 step 18) {
                                                 for (y in 8..h.toInt() - 8 step 18) {
                                                     drawLine(color = Color(0xFFD84315).copy(alpha = 0.35f), start = Offset(x - 3f, y - 3f), end = Offset(x + 3f, y + 3f), strokeWidth = 1f)
@@ -2612,20 +2375,19 @@ fun GraphicalBoreholeLog(
                                                 }
                                             }
                                         }
-                                        lithLower.contains("shale") || lithLower.contains("شیل") -> {
+                                        lithLower.contains("shale") -> {
                                             for (y in 6..h.toInt() step 8) {
                                                 drawLine(color = Color(0xFF546E7A).copy(alpha = 0.4f), start = Offset(0f, y.toFloat()), end = Offset(w, y.toFloat()), strokeWidth = 1f)
                                             }
                                         }
                                         else -> {
-                                            // Diagonal stripes for other types
                                             for (offset in -h.toInt()..w.toInt() step 14) {
                                                 drawLine(color = Color(0xFF004D40).copy(alpha = 0.15f), start = Offset(offset.toFloat(), 0f), end = Offset(offset.toFloat() + h, h), strokeWidth = 1f)
                                             }
                                         }
                                     }
                                 }
-                                
+
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -2649,7 +2411,6 @@ fun GraphicalBoreholeLog(
                                 }
                             }
 
-                            // 3. RIGHT COLUMN: TCR and RQD bars & indicators
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -2657,23 +2418,21 @@ fun GraphicalBoreholeLog(
                                     .padding(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                // Lithology title
                                 Text(
-                                    text = if (isFarsiMode) "لیتولوژی: ${run.lithology}" else "Lithology: ${run.lithology}",
+                                    text = "Lithology: ${run.lithology}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
 
-                                // TCR bar (Total Core Recovery)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (isFarsiMode) "بازیابی:" else "Rec:",
+                                        text = "Rec:",
                                         fontSize = 8.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.outline,
@@ -2696,21 +2455,20 @@ fun GraphicalBoreholeLog(
                                     )
                                 }
 
-                                // RQD bar
                                 val rqdVal = run.rqdPercent
                                 val rqdColor = when {
-                                    rqdVal >= 90.0 -> Color(0xFF00796B) // Teal
-                                    rqdVal >= 75.0 -> Color(0xFF388E3C) // Green
-                                    rqdVal >= 50.0 -> Color(0xFFFBC02D) // Yellow
-                                    rqdVal >= 25.0 -> Color(0xFFF57C00) // Orange
-                                    else -> Color(0xFFD32F2F) // Red
+                                    rqdVal >= 90.0 -> Color(0xFF00796B)
+                                    rqdVal >= 75.0 -> Color(0xFF15803D)
+                                    rqdVal >= 50.0 -> Color(0xFFD97706)
+                                    rqdVal >= 25.0 -> Color(0xFFEA580C)
+                                    else -> Color(0xFFC62828)
                                 }
                                 val rqdQualityText = when {
-                                    rqdVal >= 90.0 -> if (isFarsiMode) "عالی" else "Excellent"
-                                    rqdVal >= 75.0 -> if (isFarsiMode) "خوب" else "Good"
-                                    rqdVal >= 50.0 -> if (isFarsiMode) "متوسط" else "Fair"
-                                    rqdVal >= 25.0 -> if (isFarsiMode) "ضعیف" else "Poor"
-                                    else -> if (isFarsiMode) "بسیار ضعیف" else "V. Poor"
+                                    rqdVal >= 90.0 -> "Excellent"
+                                    rqdVal >= 75.0 -> "Good"
+                                    rqdVal >= 50.0 -> "Fair"
+                                    rqdVal >= 25.0 -> "Poor"
+                                    else -> "V. Poor"
                                 }
 
                                 Row(
@@ -2742,13 +2500,12 @@ fun GraphicalBoreholeLog(
                                     )
                                 }
 
-                                // Structural frequency and UCS inline status
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Text(
-                                        text = if (isFarsiMode) "بسامد شکست: ${run.fractureFrequency} /متر" else "Frac Freq: ${run.fractureFrequency} /m",
+                                        text = "Frac Freq: ${run.fractureFrequency} /m",
                                         fontSize = 8.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.outline
@@ -2767,66 +2524,558 @@ fun GraphicalBoreholeLog(
             }
         }
     }
+}
 
-    // Detail dialog on click
-    if (selectedRunForDetail != null) {
-        val run = selectedRunForDetail!!
-        AlertDialog(
-            onDismissRequest = { selectedRunForDetail = null },
-            icon = { Icon(Icons.Default.Layers, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = {
-                Text(
-                    text = if (isFarsiMode) "جزئیات لاگ مغزه" else "Core Run Log Details",
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (isFarsiMode) "شماره ران: ${run.runNumber}" else "Run Number: ${run.runNumber}",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "عمق: از ${run.depthFrom} تا ${run.depthTo} متر" else "Depth: from ${run.depthFrom} to ${run.depthTo} m",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "نوع سنگ (لیتولوژی): ${run.lithology}" else "Lithology Rock Type: ${run.lithology}",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "بازیابی مغزه (TCR): ${run.recoveryPercent}%" else "Total Core Recovery (TCR): ${run.recoveryPercent}%",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = "RQD: ${run.rqdPercent}%",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "کانی‌سازی: ${run.mineralization}" else "Mineralization: ${run.mineralization}",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "دگرسانی: ${run.alteration}" else "Alteration: ${run.alteration}",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isFarsiMode) "بسامد درزه‌ها: ${run.fractureFrequency} عدد در متر" else "Fracture Frequency: ${run.fractureFrequency} /m",
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = "UCS: ${run.ucsMpa} MPa",
-                        fontSize = 12.sp
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedRunForDetail = null }) {
-                    Text(if (isFarsiMode) "تایید" else "OK")
+@Composable
+private fun ShiftReportFormScreen(
+    viewModel: GeologyViewModel,
+    boreholeId: Int,
+    boreholeCode: String,
+    onDismiss: () -> Unit
+) {
+    val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    var rDate by remember { mutableStateOf(sdf.format(Date())) }
+    var shift by remember { mutableStateOf("Day") }
+    var geomProblems by remember { mutableStateOf("") }
+    var drillAdvancement by remember { mutableStateOf("") }
+    var stoppagesHours by remember { mutableStateOf("0.0") }
+    var shiftGeologist by remember { mutableStateOf("") }
+
+    var advErr by remember { mutableStateOf(false) }
+    var dateErr by remember { mutableStateOf(false) }
+    var stopErr by remember { mutableStateOf(false) }
+
+    fun validate(): Boolean {
+        dateErr = rDate.isBlank()
+        advErr = drillAdvancement.toDoubleOrNull() == null || (drillAdvancement.toDoubleOrNull() ?: -1.0) < 0.0
+        stopErr = stoppagesHours.toDoubleOrNull() == null || (stoppagesHours.toDoubleOrNull() ?: -1.0) < 0.0
+        return !(dateErr || advErr || stopErr)
+    }
+
+    BackHandler { onDismiss() }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Log Shift Progress Sheet", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Text("Borehole $boreholeCode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-        )
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = rDate,
+                        onValueChange = { rDate = it },
+                        label = { Text("Report Date (YYYY-MM-DD)") },
+                        isError = dateErr,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Shift Mode:", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { shift = "Day" }
+                            ) {
+                                RadioButton(selected = shift == "Day", onClick = { shift = "Day" })
+                                Text("Day Shift")
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { shift = "Night" }
+                            ) {
+                                RadioButton(selected = shift == "Night", onClick = { shift = "Night" })
+                                Text("Night Shift")
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = drillAdvancement,
+                            onValueChange = { drillAdvancement = it },
+                            label = { Text("Advance (m)") },
+                            isError = advErr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = stoppagesHours,
+                            onValueChange = { stoppagesHours = it },
+                            label = { Text("Stoppage (hrs)") },
+                            isError = stopErr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = shiftGeologist,
+                        onValueChange = { shiftGeologist = it },
+                        label = { Text("Shift Onsite Geologist") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = geomProblems,
+                        onValueChange = { geomProblems = it },
+                        label = { Text("Technical remarks and delays") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            if (validate()) {
+                                viewModel.saveDailyReport(
+                                    BoreholeDailyReport(
+                                        boreholeId = boreholeId,
+                                        reportDate = rDate,
+                                        shift = shift,
+                                        progressMeters = drillAdvancement.toDouble(),
+                                        stoppagesHours = stoppagesHours.toDouble(),
+                                        problemsRemarks = geomProblems,
+                                        shiftGeologist = shiftGeologist,
+                                        drillRigId = ""
+                                    )
+                                )
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Add Record", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoreRunFormScreen(
+    viewModel: GeologyViewModel,
+    boreholeId: Int,
+    boreholeCode: String,
+    existingRuns: List<BoreholeCoreRun>,
+    onDismiss: () -> Unit
+) {
+    val nextNo = remember(existingRuns) { (existingRuns.maxOfOrNull { it.runNumber } ?: 0) + 1 }
+    val lastEnd = remember(existingRuns) { existingRuns.maxOfOrNull { it.depthTo } ?: 0.0 }
+
+    var runNo by remember { mutableStateOf(nextNo.toString()) }
+    var depthFrom by remember { mutableStateOf(lastEnd.toString()) }
+    var depthTo by remember { mutableStateOf((lastEnd + 1.5).toString()) }
+
+    var runLength by remember { mutableStateOf("1.5") }
+    var recoveredLength by remember { mutableStateOf("1.5") }
+    var soundPiecesLength by remember { mutableStateOf("1.30") }
+
+    var lithology by remember { mutableStateOf("Basalt") }
+    var mineralization by remember { mutableStateOf("") }
+    var alteration by remember { mutableStateOf("Propylitic") }
+    var fractFreq by remember { mutableStateOf("4") }
+    var ucs by remember { mutableStateOf("85.0") }
+
+    val runLenD = runLength.toDoubleOrNull() ?: 1.0
+    val recLenD = recoveredLength.toDoubleOrNull() ?: 0.0
+    val soundLenD = soundPiecesLength.toDoubleOrNull() ?: 0.0
+    val computedRecovery = if (runLenD > 0) ((recLenD / runLenD) * 100).coerceAtMost(100.0) else 0.0
+    val computedRqd = if (runLenD > 0) ((soundLenD / runLenD) * 100).coerceAtMost(100.0) else 0.0
+
+    var runNoErr by remember { mutableStateOf(false) }
+    var depthFromErr by remember { mutableStateOf(false) }
+    var depthToErr by remember { mutableStateOf(false) }
+    var runLenErr by remember { mutableStateOf(false) }
+    var recLenErr by remember { mutableStateOf(false) }
+    var ucsErr by remember { mutableStateOf(false) }
+
+    var showLithologyMenu by remember { mutableStateOf(false) }
+    val dictLithology = listOf("Basalt", "Andesite", "Dacite", "Granite", "Diorite", "Schist", "Siltstone", "Sandstone", "Limestone")
+
+    var showAlterationMenu by remember { mutableStateOf(false) }
+    val dictAlteration = listOf("Unaltered", "Potassic", "Phyllic", "Argillic", "Propylitic", "Silicification")
+
+    fun validate(): Boolean {
+        runNoErr = runNo.toIntOrNull() == null || (runNo.toIntOrNull() ?: 0) <= 0
+        depthFromErr = depthFrom.toDoubleOrNull() == null || (depthFrom.toDoubleOrNull() ?: -1.0) < 0.0
+        depthToErr = depthTo.toDoubleOrNull() == null || (depthTo.toDoubleOrNull() ?: -1.0) <= (depthFrom.toDoubleOrNull() ?: 0.0)
+        runLenErr = runLength.toDoubleOrNull() == null || (runLength.toDoubleOrNull() ?: 0.0) <= 0.0
+        recLenErr = recoveredLength.toDoubleOrNull() == null || (recoveredLength.toDoubleOrNull() ?: 0.0) < 0.0
+        ucsErr = ucs.toDoubleOrNull() == null || (ucs.toDoubleOrNull() ?: 0.0) < 0.0
+        return !(runNoErr || depthFromErr || depthToErr || runLenErr || recLenErr || ucsErr)
+    }
+
+    BackHandler { onDismiss() }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Log Drill Core Run", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Text("Borehole $boreholeCode", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = runNo,
+                            onValueChange = { runNo = it },
+                            label = { Text("Run No.") },
+                            isError = runNoErr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = fractFreq,
+                            onValueChange = { fractFreq = it },
+                            label = { Text("Fractures / m") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = depthFrom,
+                            onValueChange = { depthFrom = it },
+                            label = { Text("Depth From (m)") },
+                            isError = depthFromErr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = depthTo,
+                            onValueChange = { depthTo = it },
+                            label = { Text("Depth To (m)") },
+                            isError = depthToErr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("RQD & Recovery Auto-Solver", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = runLength,
+                                    onValueChange = { runLength = it },
+                                    isError = runLenErr,
+                                    label = { Text("Run L (m)", fontSize = 10.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = recoveredLength,
+                                    onValueChange = { recoveredLength = it },
+                                    isError = recLenErr,
+                                    label = { Text("Rec L (m)", fontSize = 10.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = soundPiecesLength,
+                                    onValueChange = { soundPiecesLength = it },
+                                    label = { Text("Sound L >10cm", fontSize = 10.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1.1f)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Calculated Recovery: ${String.format(Locale.US, "%.1f", computedRecovery)}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                                Text("Calculated RQD: ${String.format(Locale.US, "%.1f", computedRqd)}%", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D47A1))
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Box {
+                        OutlinedTextField(
+                            value = lithology,
+                            onValueChange = { lithology = it },
+                            label = { Text("Lithology Type") },
+                            modifier = Modifier.fillMaxWidth(),
+                            trailingIcon = {
+                                IconButton(onClick = { showLithologyMenu = !showLithologyMenu }) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Lithology")
+                                }
+                            }
+                        )
+                        DropdownMenu(
+                            expanded = showLithologyMenu,
+                            onDismissRequest = { showLithologyMenu = false }
+                        ) {
+                            dictLithology.forEach { rock ->
+                                DropdownMenuItem(
+                                    text = { Text(rock) },
+                                    onClick = {
+                                        lithology = rock
+                                        showLithologyMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Box {
+                        OutlinedTextField(
+                            value = alteration,
+                            onValueChange = { alteration = it },
+                            label = { Text("Alteration") },
+                            modifier = Modifier.fillMaxWidth(),
+                            trailingIcon = {
+                                IconButton(onClick = { showAlterationMenu = !showAlterationMenu }) {
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Select Alteration")
+                                }
+                            }
+                        )
+                        DropdownMenu(
+                            expanded = showAlterationMenu,
+                            onDismissRequest = { showAlterationMenu = false }
+                        ) {
+                            dictAlteration.forEach { alt ->
+                                DropdownMenuItem(
+                                    text = { Text(alt) },
+                                    onClick = {
+                                        alteration = alt
+                                        showAlterationMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = mineralization,
+                        onValueChange = { mineralization = it },
+                        label = { Text("Mineralization Descriptors") },
+                        placeholder = { Text("e.g. hematite veinlets") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = ucs,
+                        onValueChange = { ucs = it },
+                        label = { Text("UCS Intact Compressive (MPa)") },
+                        isError = ucsErr,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            if (validate()) {
+                                viewModel.saveCoreRun(
+                                    BoreholeCoreRun(
+                                        boreholeId = boreholeId,
+                                        runNumber = runNo.toInt(),
+                                        depthFrom = depthFrom.toDouble(),
+                                        depthTo = depthTo.toDouble(),
+                                        recoveryPercent = computedRecovery,
+                                        rqdPercent = computedRqd,
+                                        lithology = lithology,
+                                        alteration = alteration,
+                                        mineralization = mineralization,
+                                        fractureFrequency = fractFreq.toIntOrNull() ?: 0,
+                                        ucsMpa = ucs.toDouble()
+                                    )
+                                )
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text("Log Core Run", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoreRunDetailScreen(
+    run: BoreholeCoreRun,
+    onDismiss: () -> Unit
+) {
+    BackHandler { onDismiss() }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Core Run Log Details", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Text("Run #${run.runNumber} (${run.depthFrom}m - ${run.depthTo}m)", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Run Number: ${run.runNumber}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.primary)
+                            Text("Depth Interval: ${run.depthFrom} m to ${run.depthTo} m", fontSize = 13.sp)
+                            Text("Lithology Rock Type: ${run.lithology}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            HorizontalDivider()
+                            Text("Total Core Recovery (TCR): ${String.format(Locale.US, "%.1f", run.recoveryPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                            Text("RQD Quality Index: ${String.format(Locale.US, "%.1f", run.rqdPercent)}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0D47A1))
+                            Text("Fracture Frequency: ${run.fractureFrequency} /m", fontSize = 13.sp)
+                            Text("UCS Intact Strength: ${run.ucsMpa} MPa", fontSize = 13.sp)
+                            HorizontalDivider()
+                            Text("Alteration: ${run.alteration.ifBlank { "Unaltered" }}", fontSize = 13.sp)
+                            Text("Mineralization: ${run.mineralization.ifBlank { "None recorded" }}", fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp) {
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .heightIn(min = 48.dp)
+                ) {
+                    Text("Close", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }

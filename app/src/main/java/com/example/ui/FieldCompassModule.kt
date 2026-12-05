@@ -5,7 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import androidx.compose.animation.*
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,16 +27,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.CompassLogEntity
+import com.example.GeologyViewModel
+import com.example.Station
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.*
@@ -45,34 +49,35 @@ import kotlin.math.*
 // Geological Compass Notation Formats
 // -------------------------------------------------------------
 
-enum class CompassNotationFormat(val faName: String, val enName: String, val example: String) {
-    DIP_DIPDIR("شیب و جهت شیb (Dip / DipDir)", "Dip / Dip Direction", "35° / 140°"),
-    RHR_STRIKE_DIP("امتداد و شیب قانون دست راست (RHR)", "Strike / Dip (RHR)", "050° / 35° SE"),
-    CLAR_NOTATION("نماد کلار (Clar Notation)", "Clar Format", "140° / 35°"),
-    QUADRANT("امتداد ربعی (Quadrant Strike)", "Quadrant Format", "N 50° E, 35° SE")
+enum class CompassNotationFormat(val enName: String, val example: String) {
+    DIP_DIPDIR("Dip / Dip Direction", "35° / 140°"),
+    RHR_STRIKE_DIP("Strike / Dip (RHR)", "050° / 35° SE"),
+    CLAR_NOTATION("Clar Format", "140° / 35°"),
+    QUADRANT("Quadrant Format", "N 50° E, 35° SE")
 }
 
-data class CompassMeasurementRecord(
-    val id: String = UUID.randomUUID().toString(),
-    val azimuth: Float,
-    val dipAngle: Float,
-    val dipDirection: Float,
-    val strikeRHR: Float,
-    val structureType: String,
-    val formation: String,
-    val timestamp: Long = System.currentTimeMillis()
-)
-
 // -------------------------------------------------------------
-// Field Geological Compass & Clinometer Module
+// Field Geological Compass & Clinometer Module (Room-Persisted)
 // -------------------------------------------------------------
 
 @Composable
 fun FieldCompassModule(
-    isFarsiMode: Boolean = true
+    viewModel: GeologyViewModel? = null
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+
+    val persistedLogs by (viewModel?.compassLogs ?: remember { kotlinx.coroutines.flow.flowOf(emptyList<CompassLogEntity>()) })
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeProject by (viewModel?.activeProject ?: remember { kotlinx.coroutines.flow.flowOf(null) })
+        .collectAsStateWithLifecycle(initialValue = null)
+    val projectStations by (viewModel?.activeProjectStations ?: remember { kotlinx.coroutines.flow.flowOf(emptyList<Station>()) })
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val activeStation by (viewModel?.activeStation ?: remember { kotlinx.coroutines.flow.flowOf(null) })
+        .collectAsStateWithLifecycle(initialValue = null)
+
+    var fallbackLogs by remember { mutableStateOf(emptyList<CompassLogEntity>()) }
+    val historyLogs = if (viewModel != null) persistedLogs else fallbackLogs
 
     // Sensor State
     var azimuthRaw by remember { mutableStateOf(45f) }
@@ -83,53 +88,80 @@ fun FieldCompassModule(
     // Calibration & Options
     var magneticDeclinationStr by remember { mutableStateOf("+4.5") }
     var selectedNotation by remember { mutableStateOf(CompassNotationFormat.DIP_DIPDIR) }
-    var structureType by remember { mutableStateOf(if (isFarsiMode) "سطح لایه‌بندی (Bedding S0)" else "Bedding (S0)") }
+    var structureType by remember { mutableStateOf("Bedding (S0)") }
     var formationTag by remember { mutableStateOf("Qom Fm.") }
+    var readingNotes by remember { mutableStateOf("") }
+    var selectedStationId by remember(projectStations, activeStation) {
+        mutableStateOf(activeStation?.id ?: projectStations.firstOrNull()?.id)
+    }
+    var stationMenuExpanded by remember { mutableStateOf(false) }
 
     var isLocked by remember { mutableStateOf(false) }
     var lockedAzimuth by remember { mutableStateOf(0f) }
     var lockedDip by remember { mutableStateOf(0f) }
     var lockedDipDir by remember { mutableStateOf(0f) }
 
-    var historyLogs by remember { mutableStateOf(listOf<CompassMeasurementRecord>()) }
-
-    // Register Android Sensors
+    // Register Android Sensors (with Accelerometer + Magnetometer fallback)
     DisposableEffect(Unit) {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val rotationSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-            ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ORIENTATION)
+        val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val magSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+
+        val gravity = FloatArray(3)
+        val geomagnetic = FloatArray(3)
+        var hasGravity = false
+        var hasMag = false
 
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent?) {
                 if (event == null || isLocked) return
 
-                if (event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
-                    val rotationMatrix = FloatArray(9)
-                    SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-                    val orientationAngles = FloatArray(3)
-                    SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        val rotationMatrix = FloatArray(9)
+                        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                        val orientationAngles = FloatArray(3)
+                        SensorManager.getOrientation(rotationMatrix, orientationAngles)
 
-                    val azDeg = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
-                    val pDeg = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
-                    val rDeg = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
-
-                    azimuthRaw = (azDeg + 360f) % 360f
-                    pitchRaw = pDeg
-                    rollRaw = rDeg
-                    isSensorAvailable = true
-                } else if (event.sensor.type == Sensor.TYPE_ORIENTATION) {
-                    azimuthRaw = event.values[0]
-                    pitchRaw = event.values[1]
-                    rollRaw = event.values[2]
-                    isSensorAvailable = true
+                        azimuthRaw = (Math.toDegrees(orientationAngles[0].toDouble()).toFloat() + 360f) % 360f
+                        pitchRaw = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
+                        rollRaw = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
+                        isSensorAvailable = true
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> {
+                        System.arraycopy(event.values, 0, gravity, 0, minOf(event.values.size, 3))
+                        hasGravity = true
+                    }
+                    Sensor.TYPE_MAGNETIC_FIELD -> {
+                        System.arraycopy(event.values, 0, geomagnetic, 0, minOf(event.values.size, 3))
+                        hasMag = true
+                    }
+                }
+                if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR && hasGravity && hasMag) {
+                    val rot = FloatArray(9)
+                    val inc = FloatArray(9)
+                    if (SensorManager.getRotationMatrix(rot, inc, gravity, geomagnetic)) {
+                        val orientationAngles = FloatArray(3)
+                        SensorManager.getOrientation(rot, orientationAngles)
+                        azimuthRaw = (Math.toDegrees(orientationAngles[0].toDouble()).toFloat() + 360f) % 360f
+                        pitchRaw = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
+                        rollRaw = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
+                        isSensorAvailable = true
+                    }
                 }
             }
 
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
         }
 
-        if (rotationSensor != null) {
-            sensorManager?.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+        if (sensorManager != null) {
+            if (rotationSensor != null) {
+                sensorManager.registerListener(listener, rotationSensor, SensorManager.SENSOR_DELAY_UI)
+            } else {
+                if (accelSensor != null) sensorManager.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
+                if (magSensor != null) sensorManager.registerListener(listener, magSensor, SensorManager.SENSOR_DELAY_UI)
+            }
         }
 
         onDispose {
@@ -142,12 +174,15 @@ fun FieldCompassModule(
     val currentTrueAzimuth = (azimuthRaw + declination + 360f) % 360f
     val currentDipAngle = sqrt((pitchRaw.toDouble().pow(2) + rollRaw.toDouble().pow(2))).toFloat().coerceIn(0f, 90f)
     val currentDipDirection = (currentTrueAzimuth + 90f) % 360f
-    val currentStrikeRHR = (currentDipDirection - 90f + 360f) % 360f
 
     val displayAzimuth = if (isLocked) lockedAzimuth else currentTrueAzimuth
     val displayDip = if (isLocked) lockedDip else currentDipAngle
     val displayDipDir = if (isLocked) lockedDipDir else currentDipDirection
     val displayStrike = (displayDipDir - 90f + 360f) % 360f
+
+    val selectedStation = remember(projectStations, selectedStationId) {
+        projectStations.firstOrNull { it.id == selectedStationId }
+    }
 
     Column(
         modifier = Modifier
@@ -159,7 +194,7 @@ fun FieldCompassModule(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
             ),
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
@@ -184,16 +219,13 @@ fun FieldCompassModule(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFarsiMode) "شیب‌سنج و قطب‌نمای صحرایی برانتون (Clinometer)" else "Field Brunton & Clar Clino-Compass",
+                        text = "Field Brunton & Clar Clino-Compass",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (isFarsiMode)
-                            "سنسور ژیروسکوپ زنده، تراز دایره‌ای، تبدیل خودکار فرمت‌های RHR / Clar و تصحیح زاویه انحراف مغناطیسی"
-                        else
-                            "Real-time orientation sensors, dual spirit bubble levels, RHR strike/dip calculation & declination correction",
+                        text = "Live orientation sensors, spirit bubble level, RHR strike/dip conversion, and persistent Room logging",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -224,7 +256,6 @@ fun FieldCompassModule(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Top Indicator Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -240,10 +271,11 @@ fun FieldCompassModule(
                                 .background(if (isLocked) lockedColor else activeColor, CircleShape)
                         )
                         Text(
-                            text = if (isLocked)
-                                (if (isFarsiMode) "قرائت قفل‌شده (LOCKED)" else "READING LOCKED")
-                            else
-                                (if (isSensorAvailable) (if (isFarsiMode) "سنسور کلاینومتر فعال" else "LIVE CLINOMETER SENSOR") else (if (isFarsiMode) "حالت شبیه‌ساز دقیق" else "CALIBRATED SENSOR")),
+                            text = when {
+                                isLocked -> "READING LOCKED"
+                                isSensorAvailable -> "LIVE CLINOMETER SENSOR"
+                                else -> "SENSOR STANDBY (NO HARDWARE SENSOR)"
+                            },
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isLocked) lockedColor else activeColor
@@ -295,11 +327,7 @@ fun FieldCompassModule(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (isFarsiMode) "آزیموت حقیقی" else "True Azimuth",
-                            fontSize = 10.sp,
-                            color = subLabelColor
-                        )
+                        Text("True Azimuth", fontSize = 10.sp, color = subLabelColor)
                         Text(
                             text = "${displayAzimuth.toInt()}°",
                             fontSize = 20.sp,
@@ -315,19 +343,10 @@ fun FieldCompassModule(
                         )
                     }
 
-                    Divider(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .width(1.dp),
-                        color = rimBorder
-                    )
+                    HorizontalDivider(modifier = Modifier.height(36.dp).width(1.dp), color = rimBorder)
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (isFarsiMode) "زاویه شیب (Dip)" else "Dip Angle",
-                            fontSize = 10.sp,
-                            color = subLabelColor
-                        )
+                        Text("Dip Angle", fontSize = 10.sp, color = subLabelColor)
                         Text(
                             text = "${displayDip.toInt()}°",
                             fontSize = 20.sp,
@@ -335,26 +354,13 @@ fun FieldCompassModule(
                             fontFamily = FontFamily.Monospace,
                             color = if (isDark) Color(0xFFFF8A65) else Color(0xFFB45309)
                         )
-                        Text(
-                            text = "Plunge",
-                            fontSize = 10.sp,
-                            color = subLabelColor
-                        )
+                        Text("Plunge", fontSize = 10.sp, color = subLabelColor)
                     }
 
-                    Divider(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .width(1.dp),
-                        color = rimBorder
-                    )
+                    HorizontalDivider(modifier = Modifier.height(36.dp).width(1.dp), color = rimBorder)
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (isFarsiMode) "جهت شیب (DipDir)" else "Dip Direction",
-                            fontSize = 10.sp,
-                            color = subLabelColor
-                        )
+                        Text("Dip Direction", fontSize = 10.sp, color = subLabelColor)
                         Text(
                             text = "${displayDipDir.toInt()}°",
                             fontSize = 20.sp,
@@ -371,7 +377,29 @@ fun FieldCompassModule(
                     }
                 }
 
-                // Lock / Unlock & Quick Capture Buttons
+                // Formatted Notation Preview
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val formattedNotation = when (selectedNotation) {
+                        CompassNotationFormat.DIP_DIPDIR -> "${displayDip.toInt()}° / ${String.format(Locale.US, "%03d", displayDipDir.toInt())}°"
+                        CompassNotationFormat.RHR_STRIKE_DIP -> "${String.format(Locale.US, "%03d", displayStrike.toInt())}° / ${displayDip.toInt()}° ${getCompassBearingLabel(displayDipDir.toDouble())}"
+                        CompassNotationFormat.CLAR_NOTATION -> "${String.format(Locale.US, "%03d", displayDipDir.toInt())}° / ${displayDip.toInt()}°"
+                        CompassNotationFormat.QUADRANT -> "Strike ${String.format(Locale.US, "%03d", displayStrike.toInt())}° (RHR), Dip ${displayDip.toInt()}° ${getCompassBearingLabel(displayDipDir.toDouble())}"
+                    }
+                    Text(
+                        text = "${selectedNotation.enName}: $formattedNotation",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+
+                // Lock / Unlock & Persistent Database Save Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -387,9 +415,9 @@ fun FieldCompassModule(
                                 isLocked = false
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("compass_hold_btn"),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isLocked) Color(0xFFF57C00) else MaterialTheme.colorScheme.primary
+                            containerColor = if (isLocked) Color(0xFFB45309) else MaterialTheme.colorScheme.primary
                         ),
                         shape = RoundedCornerShape(10.dp)
                     ) {
@@ -400,33 +428,46 @@ fun FieldCompassModule(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isLocked)
-                                (if (isFarsiMode) "آزادسازی سنسور" else "Unlock Sensor")
-                            else
-                                (if (isFarsiMode) "قفل قرائت (Hold)" else "Hold Reading"),
-                            fontSize = 11.sp,
+                            text = if (isLocked) "Unlock Sensor" else "Hold Reading",
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
                     Button(
                         onClick = {
-                            val record = CompassMeasurementRecord(
-                                azimuth = displayAzimuth,
-                                dipAngle = displayDip,
-                                dipDirection = displayDipDir,
-                                strikeRHR = displayStrike,
-                                structureType = structureType,
-                                formation = formationTag
-                            )
-                            historyLogs = listOf(record) + historyLogs
-                            android.widget.Toast.makeText(
-                                context,
-                                if (isFarsiMode) "برداشت ساختاری در لاگ ذخیره شد" else "Structural reading recorded",
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            if (viewModel != null) {
+                                viewModel.saveCompassLog(
+                                    azimuth = displayAzimuth,
+                                    dipAngle = displayDip,
+                                    dipDirection = displayDipDir,
+                                    strikeRHR = displayStrike,
+                                    structureType = structureType,
+                                    formation = formationTag,
+                                    declination = declination,
+                                    notes = readingNotes,
+                                    stationId = selectedStation?.id,
+                                    stationCode = selectedStation?.stationCode
+                                ) {
+                                    Toast.makeText(context, "Saved permanently to Compass Journal", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                fallbackLogs = listOf(
+                                    CompassLogEntity(
+                                        azimuth = displayAzimuth,
+                                        dipAngle = displayDip,
+                                        dipDirection = displayDipDir,
+                                        strikeRHR = displayStrike,
+                                        structureType = structureType,
+                                        formation = formationTag,
+                                        declination = declination,
+                                        notes = readingNotes
+                                    )
+                                ) + fallbackLogs
+                                Toast.makeText(context, "Reading recorded", Toast.LENGTH_SHORT).show()
+                            }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("compass_save_log_btn"),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.secondary
                         ),
@@ -434,7 +475,107 @@ fun FieldCompassModule(
                     ) {
                         Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isFarsiMode) "ثبت در لاگ" else "Record Log", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Save Log", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // Direct Station Integration Card (Persistent Observation Export)
+                if (viewModel != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = if (activeProject != null) "Link to Station in ${activeProject!!.name}" else "Link to Project Station",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (projectStations.isEmpty()) {
+                                Text(
+                                    text = "Select or create a station in the active project to save structural compass readings directly as station observations.",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = { stationMenuExpanded = true },
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = selectedStation?.let { "${it.stationCode} (${it.prefix})" } ?: "Select Target Station",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose Station")
+                                        }
+                                    }
+                                    DropdownMenu(
+                                        expanded = stationMenuExpanded,
+                                        onDismissRequest = { stationMenuExpanded = false }
+                                    ) {
+                                        projectStations.forEach { st ->
+                                            DropdownMenuItem(
+                                                text = { Text("${st.stationCode} (${String.format(Locale.US, "%.4f, %.4f", st.latitude, st.longitude)})", fontSize = 12.sp) },
+                                                onClick = {
+                                                    selectedStationId = st.id
+                                                    stationMenuExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Button(
+                                    onClick = {
+                                        val st = selectedStation
+                                        if (st != null) {
+                                            viewModel.saveCompassReadingAsObservation(
+                                                station = st,
+                                                azimuth = displayAzimuth,
+                                                dipAngle = displayDip,
+                                                dipDirection = displayDipDir,
+                                                strikeRHR = displayStrike,
+                                                structureType = structureType,
+                                                formation = formationTag,
+                                                declination = declination,
+                                                notes = readingNotes
+                                            ) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Saved ${displayStrike.toInt()}°/${displayDip.toInt()}° observation to ${st.stationCode}!",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    enabled = selectedStation != null,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("compass_save_to_station_btn"),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.AddLocationAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "Save Reading as Observation to ${selectedStation?.stationCode ?: "Station"}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -452,7 +593,7 @@ fun FieldCompassModule(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "تنظیمات برداشت ساختاری و انحراف مغناطیسی" else "Measurement Settings & Declination",
+                    text = "Measurement Settings & Declination",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -465,7 +606,7 @@ fun FieldCompassModule(
                     OutlinedTextField(
                         value = magneticDeclinationStr,
                         onValueChange = { magneticDeclinationStr = it },
-                        label = { Text(if (isFarsiMode) "انحراف مغناطیسی (°)" else "Magnetic Decl. (°)", fontSize = 10.sp) },
+                        label = { Text("Magnetic Decl. (°)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -475,27 +616,35 @@ fun FieldCompassModule(
                     OutlinedTextField(
                         value = formationTag,
                         onValueChange = { formationTag = it },
-                        label = { Text(if (isFarsiMode) "نام سازند / واحد" else "Formation Unit", fontSize = 10.sp) },
+                        label = { Text("Formation Unit", fontSize = 10.sp) },
                         modifier = Modifier.weight(1.3f),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
                     )
                 }
 
-                // Structure Type Chips
+                OutlinedTextField(
+                    value = readingNotes,
+                    onValueChange = { readingNotes = it },
+                    label = { Text("Field Note (Optional)", fontSize = 10.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(8.dp)
+                )
+
                 Text(
-                    text = if (isFarsiMode) "نوع عارضه زمین‌شناسی:" else "Structural Feature Type:",
+                    text = "Structural Feature Type:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 val structTypes = listOf(
-                    if (isFarsiMode) "سطح لایه‌بندی (Bedding S0)" else "Bedding (S0)",
-                    if (isFarsiMode) "شیستوزیته / فولییشن (S1)" else "Foliation (S1)",
-                    if (isFarsiMode) "درزه تکتونیکی (Joint Set)" else "Joint Set",
-                    if (isFarsiMode) "صفحه گسل (Fault Plane)" else "Fault Plane",
-                    if (isFarsiMode) "رگه کانی‌سازی (Vein)" else "Mineral Vein",
-                    if (isFarsiMode) "محور چین (Fold Axis)" else "Fold Axis"
+                    "Bedding (S0)",
+                    "Foliation (S1)",
+                    "Joint Set",
+                    "Fault Plane",
+                    "Mineral Vein",
+                    "Fold Axis"
                 )
 
                 Row(
@@ -514,15 +663,14 @@ fun FieldCompassModule(
                     }
                 }
 
-                // Notation Format
                 Text(
-                    text = if (isFarsiMode) "فرمت نمایش نماد ساختاری:" else "Notation Format:",
+                    text = "Notation Format:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CompassNotationFormat.values().forEach { fmt ->
+                    CompassNotationFormat.entries.forEach { fmt ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -537,7 +685,7 @@ fun FieldCompassModule(
                             )
                             Column {
                                 Text(
-                                    text = if (isFarsiMode) fmt.faName else fmt.enName,
+                                    text = fmt.enName,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (selectedNotation == fmt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -554,7 +702,7 @@ fun FieldCompassModule(
             }
         }
 
-        // Structural Log Table
+        // Persistent Structural Log Table (Room DB)
         if (historyLogs.isNotEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -571,61 +719,110 @@ fun FieldCompassModule(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isFarsiMode) "برداشت‌های ثبت‌شده ساختاری (${historyLogs.size})" else "Recorded Structural Logs (${historyLogs.size})",
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Persisted Compass Journal (${historyLogs.size})",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Stored permanently in SQLite on device",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
 
-                        TextButton(
-                            onClick = {
-                                val sb = StringBuilder()
-                                sb.append("ID\tStructure\tFormation\tDip\tDipDir\tStrike_RHR\tDate\n")
-                                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-                                historyLogs.forEachIndexed { i, log ->
-                                    sb.append("${i + 1}\t${log.structureType}\t${log.formation}\t${log.dipAngle.toInt()}\t${log.dipDirection.toInt()}\t${log.strikeRHR.toInt()}\t${sdf.format(Date(log.timestamp))}\n")
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            TextButton(
+                                onClick = {
+                                    val sb = StringBuilder()
+                                    sb.append("ID\tStation\tStructure\tFormation\tDip\tDipDir\tStrike_RHR\tDate\n")
+                                    val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                                    historyLogs.forEachIndexed { i, log ->
+                                        sb.append("${i + 1}\t${log.stationCode ?: "-"}\t${log.structureType}\t${log.formation}\t${log.dipAngle.toInt()}\t${log.dipDirection.toInt()}\t${log.strikeRHR.toInt()}\t${sdf.format(Date(log.timestamp))}\n")
+                                    }
+                                    clipboardManager.setText(AnnotatedString(sb.toString()))
+                                    Toast.makeText(context, "Compass logs copied to clipboard", Toast.LENGTH_SHORT).show()
                                 }
-                                clipboardManager.setText(AnnotatedString(sb.toString()))
-                                android.widget.Toast.makeText(context, if (isFarsiMode) "جدول برداشت‌ها کپی شد" else "Logs copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy TSV", modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Copy TSV", fontSize = 10.sp)
                             }
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isFarsiMode) "کپی جدول" else "Copy TSV", fontSize = 10.sp)
+                            if (viewModel != null) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.clearCompassLogs()
+                                        Toast.makeText(context, "Compass journal cleared", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Journal", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                }
+                            }
                         }
                     }
 
-                    historyLogs.take(6).forEachIndexed { index, log ->
+                    historyLogs.forEachIndexed { index, log ->
+                        val sdf = remember(log.timestamp) {
+                            SimpleDateFormat("MMM dd HH:mm", Locale.US).format(Date(log.timestamp))
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                                .padding(8.dp),
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "${index + 1}. ${log.structureType}",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    if (!log.stationCode.isNullOrBlank()) {
+                                        Surface(
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            shape = RoundedCornerShape(4.dp)
+                                        ) {
+                                            Text(
+                                                text = log.stationCode,
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = "${index + 1}. ${log.structureType}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${log.formation} | RHR: ${log.strikeRHR.toInt()}° / ${log.dipAngle.toInt()}°",
+                                    text = "${log.formation} • $sdf | RHR ${log.strikeRHR.toInt()}°/${log.dipAngle.toInt()}°",
                                     fontSize = 9.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            Text(
-                                text = "${log.dipAngle.toInt()}° / ${log.dipDirection.toInt()}°",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Black,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "${log.dipAngle.toInt()}° / ${log.dipDirection.toInt()}°",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Black,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (viewModel != null) {
+                                    IconButton(
+                                        onClick = { viewModel.deleteCompassLog(log.id) },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete log", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -643,10 +840,10 @@ fun FieldCompassModule(
 @Composable
 fun BruntonCompassDialCanvas(
     azimuth: Float,
-    dip: Float,
+    @Suppress("UNUSED_PARAMETER") dip: Float,
     pitch: Float,
     roll: Float,
-    isLocked: Boolean,
+    @Suppress("UNUSED_PARAMETER") isLocked: Boolean,
     isDark: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -656,7 +853,6 @@ fun BruntonCompassDialCanvas(
         val center = Offset(w / 2f, h / 2f)
         val radius = w / 2f * 0.88f
 
-        // Draw Outer Rim & Ticks
         drawCircle(
             color = if (isDark) Color(0xFF475569) else Color(0xFFCBD5E1),
             radius = radius,
@@ -664,7 +860,6 @@ fun BruntonCompassDialCanvas(
             style = Stroke(width = 4f)
         )
 
-        // Draw 360 degree tick marks (every 10 deg)
         for (deg in 0 until 360 step 10) {
             val rad = Math.toRadians(deg.toDouble() - azimuth - 90.0)
             val isMajor = deg % 30 == 0
@@ -685,7 +880,6 @@ fun BruntonCompassDialCanvas(
             )
         }
 
-        // Draw Cardinal Directions (N, E, S, W)
         val cardinalPaint = android.graphics.Paint().apply {
             textSize = 28f
             isFakeBoldText = true
@@ -710,12 +904,10 @@ fun BruntonCompassDialCanvas(
             drawContext.canvas.nativeCanvas.drawText(label, tx, ty, cardinalPaint)
         }
 
-        // Center Spirit Level Bubble (Clinometer Pitch & Roll)
         val maxBubbleRadius = radius * 0.4f
         val bubbleOffsetX = (roll / 45f * maxBubbleRadius).coerceIn(-maxBubbleRadius, maxBubbleRadius)
         val bubbleOffsetY = (pitch / 45f * maxBubbleRadius).coerceIn(-maxBubbleRadius, maxBubbleRadius)
 
-        // Bullseye target rings
         drawCircle(
             color = if (isDark) Color(0xFF475569) else Color(0xFF64748B),
             radius = radius * 0.35f,
@@ -729,7 +921,6 @@ fun BruntonCompassDialCanvas(
             style = Stroke(width = 1.8f)
         )
 
-        // High-Contrast Amber/Cobalt Spirit Bubble
         drawCircle(
             color = (if (isDark) Color(0xFFFBBF24) else Color(0xFF0D47A1)).copy(alpha = 0.85f),
             radius = 14f,
@@ -741,7 +932,6 @@ fun BruntonCompassDialCanvas(
             center = Offset(center.x + bubbleOffsetX - 3f, center.y + bubbleOffsetY - 3f)
         )
 
-        // North Pointer Needle Fixed to Top
         val needlePath = Path().apply {
             moveTo(center.x, center.y - radius + 12f)
             lineTo(center.x - 10f, center.y - radius + 32f)
@@ -750,8 +940,7 @@ fun BruntonCompassDialCanvas(
         }
         drawPath(path = needlePath, color = Color(0xFFC62828))
 
-        // Dip Direction Vector Line
-        val dipRad = Math.toRadians((azimuth + 90.0) - azimuth - 90.0) // 90 deg right
+        val dipRad = Math.toRadians((azimuth + 90.0) - azimuth - 90.0)
         val dipEnd = Offset(
             (center.x + (radius * 0.7f) * cos(dipRad)).toFloat(),
             (center.y + (radius * 0.7f) * sin(dipRad)).toFloat()

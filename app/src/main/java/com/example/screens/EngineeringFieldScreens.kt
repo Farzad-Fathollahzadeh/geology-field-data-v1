@@ -89,7 +89,7 @@ fun BoreholeLoggingContent() {
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text("Avg Recovery (Rec)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("${String.format(Locale.US, "%.1f", avgRecovery)}%", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF43A047))
+                    Text("${String.format(Locale.US, "%.1f", avgRecovery)}%", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     Text("Avg Quality Factor (RQD)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -236,7 +236,7 @@ fun BoreholeLoggingContent() {
                             Text("${run.fromDepth}m to ${run.toDepth}m", fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Core Recovery Rec: ${run.recoveryPercent}%", fontSize = 11.sp, color = Color(0xFF43A047))
+                            Text("Core Recovery Rec: ${run.recoveryPercent}%", fontSize = 11.sp, color = Color(0xFF15803D))
                             Text("Quality Factor RQD: ${run.rqdPercent}%", fontSize = 11.sp, color = Color(0xFF1E88E5))
                         }
                         Text("Lithology Description: ${run.description}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -331,7 +331,7 @@ fun RockMechanicsContent() {
                 Text("RMR-89 Rock Mass Rating Classification Final Score", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                 Text("$rmrScore Points", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(rockDescription, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Divider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
                 Text(rockAdvice, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), lineHeight = 15.sp)
             }
         }
@@ -503,7 +503,7 @@ fun RockMechanicsContent() {
             }
         }
 
-        Divider()
+        HorizontalDivider()
 
         Text("Geotechnical Rock Mechanics Studies Journal", fontWeight = FontWeight.Bold, fontSize = 13.sp)
 
@@ -528,9 +528,9 @@ fun RockMechanicsContent() {
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(
-                                            if (log.score > 60) Color(0xFF43A047).copy(alpha = 0.15f)
-                                            else if (log.score > 40) Color(0xFFFFB300).copy(alpha = 0.15f)
-                                            else Color(0xFFD32F2F).copy(alpha = 0.15f)
+                                            if (log.score > 60) Color(0xFF15803D).copy(alpha = 0.15f)
+                                            else if (log.score > 40) Color(0xFFD97706).copy(alpha = 0.15f)
+                                            else Color(0xFFC62828).copy(alpha = 0.15f)
                                         )
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
@@ -538,14 +538,14 @@ fun RockMechanicsContent() {
                                         text = "${log.score} (${log.rockClass})",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 10.sp,
-                                        color = if (log.score > 60) Color(0xFF43A047)
-                                                else if (log.score > 40) Color(0xFFE65100)
-                                                else Color(0xFFD32F2F)
+                                        color = if (log.score > 60) Color(0xFF15803D)
+                                                else if (log.score > 40) Color(0xFFD97706)
+                                                else Color(0xFFC62828)
                                     )
                                 }
                             }
                         }
-                        Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                     }
                 }
             }

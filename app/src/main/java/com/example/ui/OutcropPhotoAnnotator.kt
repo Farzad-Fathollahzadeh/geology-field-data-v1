@@ -23,7 +23,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,8 +49,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.PhotoProcessor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,15 +59,14 @@ import kotlin.math.roundToInt
 
 enum class SketchCategory(
     val labelEn: String,
-    val labelFa: String,
     val colorLong: Long,
     val defaultTag: String
 ) {
-    FAULT("Fault", "گسل", 0xFFD50000, "Fault"),
-    BEDDING("Bedding S0", "لایه‌بندی S0", 0xFFE65100, "S0"),
-    VEIN("Vein", "رگه", 0xFF0288D1, "Vein"),
-    CONTACT("Contact", "مرز سازند", 0xFF6A1B9A, "Contact"),
-    LABEL("Label", "برچسب متنی", 0xFFFFFFFF, "S0 35/120")
+    FAULT("Fault", 0xFFD50000, "Fault"),
+    BEDDING("Bedding S0", 0xFFE65100, "S0"),
+    VEIN("Vein", 0xFF0288D1, "Vein"),
+    CONTACT("Contact", 0xFF6A1B9A, "Contact"),
+    LABEL("Label", 0xFFFFFFFF, "S0 35/120")
 }
 
 data class SketchStroke(
@@ -149,11 +149,19 @@ fun rememberDeviceCompassAzimuth(initialAzimuth: Int = 180): State<Int> {
     return azimuthState
 }
 
+data class PhotoAnnotationSession(
+    val photoPath: String,
+    val initialAzimuthDeg: Int = 180,
+    val onDismiss: () -> Unit,
+    val onAnnotatedSaved: (String) -> Unit
+)
+
+val LocalOpenPhotoAnnotator = staticCompositionLocalOf<((PhotoAnnotationSession) -> Unit)?> { null }
+
 @Composable
-fun OutcropPhotoAnnotatorDialog(
+fun OutcropPhotoAnnotatorScreen(
     photoPath: String,
     initialAzimuthDeg: Int = 180,
-    isFarsiMode: Boolean = false,
     onDismiss: () -> Unit,
     onAnnotatedSaved: (String) -> Unit
 ) {
@@ -186,79 +194,84 @@ fun OutcropPhotoAnnotatorDialog(
     }
 
     val isDark = com.example.ui.theme.isAppDarkTheme()
-    val dialogBg = if (isDark) Color(0xFF0E1311) else Color(0xFFF8FAFC)
+    val dialogBg = if (isDark) Color(0xFF0F172A) else Color(0xFFF8FAFC)
     val inkColor = if (isDark) Color.White else Color(0xFF0F172A)
-    val chipBg = if (isDark) Color(0xFF1A221F) else Color(0xFFFFFFFF)
+    val chipBg = if (isDark) Color(0xFF1E293B) else Color(0xFFFFFFFF)
     val chipTextMuted = if (isDark) Color.LightGray else Color(0xFF334155)
     val accentBlue = if (isDark) Color(0xFF60A5FA) else Color(0xFF0D47A1)
 
-    Dialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    BackHandler(enabled = !isSaving) {
+        onDismiss()
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(dialogBg),
+        color = dialogBg
     ) {
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(dialogBg),
-            color = dialogBg
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Header bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header bar
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    IconButton(
+                        onClick = onDismiss,
+                        enabled = !isSaving,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(inkColor.copy(alpha = 0.08f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = inkColor
+                        )
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsiMode) "اسکچ و تفسیر رخنمون (Pavlis Outcrop Sketch)" else "Outcrop Sketch & Annotation",
+                            text = "Outcrop Sketch & Annotation",
                             color = inkColor,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
                         Text(
-                            text = if (isFarsiMode)
-                                "آزیموت دوربین: $selectedAzimuth° (${PhotoProcessor.getCompassDirection(selectedAzimuth)}) • قطب‌نما: $liveCompassDeg°"
-                            else
-                                "Camera Look Azimuth: $selectedAzimuth° (${PhotoProcessor.getCompassDirection(selectedAzimuth)}) • Live: $liveCompassDeg°",
+                            text = "Camera Look Azimuth: $selectedAzimuth° (${PhotoProcessor.getCompassDirection(selectedAzimuth)}) • Live: $liveCompassDeg°",
                             color = accentBlue,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalButton(
-                            onClick = { selectedAzimuth = liveCompassDeg },
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = if (isDark) Color(0xFF1E3A5F) else Color(0xFFD6E4FF),
-                                contentColor = accentBlue
-                            ),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(40.dp).testTag("annotator_sync_compass_btn")
-                        ) {
-                            Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (isFarsiMode) "قطب‌نما" else "Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            enabled = !isSaving,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .background(inkColor.copy(alpha = 0.08f), CircleShape)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close annotator", tint = inkColor)
-                        }
-                    }
                 }
+                FilledTonalButton(
+                    onClick = { selectedAzimuth = liveCompassDeg },
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = if (isDark) Color(0xFF1E3A5F) else Color(0xFFD6E4FF),
+                        contentColor = accentBlue
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("annotator_sync_compass_btn")
+                ) {
+                    Icon(Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sync", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
 
                 // Category toolbar
                 Row(
@@ -282,7 +295,7 @@ fun OutcropPhotoAnnotatorDialog(
                             },
                             label = {
                                 Text(
-                                    text = if (isFarsiMode) cat.labelFa else cat.labelEn,
+                                    text = cat.labelEn,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
@@ -313,9 +326,9 @@ fun OutcropPhotoAnnotatorDialog(
                         placeholder = {
                             Text(
                                 text = if (activeCategory == SketchCategory.LABEL)
-                                    (if (isFarsiMode) "متن برچسب (مثلاً S0 35/120) و ضربه روی عکس" else "Label text (e.g. S0 35/120), tap photo to place")
+                                    "Label text (e.g. S0 35/120), tap photo to place"
                                 else
-                                    (if (isFarsiMode) "برچسب اختیاری خط (مثلاً F1 یا رگه کوارتز)" else "Optional stroke label (e.g. F1, Qtz vein)"),
+                                    "Optional stroke label (e.g. F1, Qtz vein)",
                                 fontSize = 11.sp,
                                 color = Color.Gray
                             )
@@ -341,10 +354,10 @@ fun OutcropPhotoAnnotatorDialog(
                         enabled = strokes.isNotEmpty() || textPins.isNotEmpty(),
                         modifier = Modifier
                             .size(48.dp)
-                            .background(if (isDark) Color(0xFF1E2623) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                            .background(if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
                             .testTag("annotator_undo_btn")
                     ) {
-                        Icon(Icons.Default.Undo, contentDescription = "Undo", tint = inkColor)
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo", tint = inkColor)
                     }
                     IconButton(
                         onClick = {
@@ -373,7 +386,7 @@ fun OutcropPhotoAnnotatorDialog(
                 ) {
                     if (loadedBitmap == null) {
                         Text(
-                            text = if (isFarsiMode) "خطا در بارگذاری تصویر" else "Unable to decode photo",
+                            text = "Unable to decode photo",
                             color = Color(0xFFFF8A80)
                         )
                     } else {
@@ -506,10 +519,7 @@ fun OutcropPhotoAnnotatorDialog(
                             .padding(8.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode)
-                                "با انگشت روی رخنمون خط بکشید • آزیموت دید: $selectedAzimuth°"
-                            else
-                                "Draw structures with finger • Look Azimuth: $selectedAzimuth° ${PhotoProcessor.getCompassDirection(selectedAzimuth)}",
+                            text = "Draw structures with finger • Look Azimuth: $selectedAzimuth° ${PhotoProcessor.getCompassDirection(selectedAzimuth)}",
                             color = Color.White,
                             fontSize = 10.sp,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -531,7 +541,7 @@ fun OutcropPhotoAnnotatorDialog(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, inkColor.copy(alpha = 0.35f))
                     ) {
-                        Text(if (isFarsiMode) "انصراف" else "Cancel", color = inkColor, fontWeight = FontWeight.Bold)
+                        Text("Cancel", color = inkColor, fontWeight = FontWeight.Bold)
                     }
                     Button(
                         onClick = {
@@ -570,14 +580,13 @@ fun OutcropPhotoAnnotatorDialog(
                             Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (isFarsiMode) "ذخیره اسکچ و آزیموت" else "Save Annotated Photo",
+                                text = "Save Annotated Photo",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -608,7 +617,7 @@ private fun renderAnnotatedOutcropBitmap(
             isFakeBoldText = true
         }
         val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(200, 15, 20, 18)
+            color = android.graphics.Color.argb(210, 15, 23, 42)
             style = Paint.Style.FILL
         }
 
@@ -667,7 +676,7 @@ private fun renderAnnotatedOutcropBitmap(
             8f * scale,
             boxPaint
         )
-        textPaint.color = android.graphics.Color.rgb(0, 229, 255)
+        textPaint.color = android.graphics.Color.rgb(96, 165, 250)
         canvas.drawText(azBanner, 12f * scale + bPad, 12f * scale + 18f * scale + bPad * 0.5f, textPaint)
 
         val pictureDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.cacheDir

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -556,7 +557,7 @@ fun RecentObservationsTimeline(
                                             when (obs.observationType) {
                                                 "Lithology" -> Color(0xFF1E88E5)
                                                 "Alteration" -> Color(0xFFE65100)
-                                                "Fault", "Joint", "Vein", "Structure" -> Color(0xFF43A047)
+                                                "Fault", "Joint", "Vein", "Structure" -> Color(0xFF15803D)
                                                 "Mineralization" -> Color(0xFFFFB020)
                                                 else -> MaterialTheme.colorScheme.primary
                                             },
@@ -758,7 +759,7 @@ fun GeotechnicalUnitConverter() {
                         )
 
                         Icon(
-                            imageVector = Icons.Default.CompareArrows,
+                            imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(22.dp)

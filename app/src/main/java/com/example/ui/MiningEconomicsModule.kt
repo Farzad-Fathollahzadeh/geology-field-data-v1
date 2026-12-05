@@ -37,9 +37,7 @@ import java.util.Locale
 // -------------------------------------------------------------
 
 @Composable
-fun MiningEconomicsModule(
-    isFarsiMode: Boolean = true
-) {
+fun MiningEconomicsModule() {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -162,16 +160,13 @@ fun MiningEconomicsModule(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFarsiMode) "محاسبه‌گر عیار معادل (CuEq/AuEq) و عیار حد کانسار" else "NSR, Equivalent Grade & Cut-Off Calculator",
+                        text = "NSR, Equivalent Grade & Cut-Off Calculator",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Text(
-                        text = if (isFarsiMode)
-                            "محاسبه ارزش ویژه کارخانه ذوب (NSR)، عیار معادل مس و طلا، عیار حد سربه سر (Break-even Cutoff) و حاشیه سود"
-                        else
-                            "Net Smelter Return (NSR), CuEq/AuEq multi-element normalization & break-even cut-off threshold",
+                        text = "Net Smelter Return (NSR), CuEq/AuEq multi-element normalization & break-even cut-off threshold",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -201,7 +196,7 @@ fun MiningEconomicsModule(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "نتایج اقتصادی و عیارهای معادل کانسنگ" else "Economic Valuation & Normalized Equivalence",
+                    text = "Economic Valuation & Normalized Equivalence",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -221,7 +216,7 @@ fun MiningEconomicsModule(
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "عیار معادل مس" else "Copper Equivalent",
+                                text = "Copper Equivalent",
                                 fontSize = 10.sp,
                                 color = labelMuted
                             )
@@ -250,7 +245,7 @@ fun MiningEconomicsModule(
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "عیار معادل طلا" else "Gold Equivalent",
+                                text = "Gold Equivalent",
                                 fontSize = 10.sp,
                                 color = labelMuted
                             )
@@ -283,22 +278,22 @@ fun MiningEconomicsModule(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "ارزش ناخالص درجا (NSR):" else "Gross Value (NSR/t):", fontSize = 11.sp, color = labelMuted)
+                        Text("Gross Value (NSR/t):", fontSize = 11.sp, color = labelMuted)
                         Text("$${df2.format(totalNSRPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "مجموع هزینه عملیاتی (OPEX):" else "Total OPEX/t:", fontSize = 11.sp, color = labelMuted)
+                        Text("Total OPEX/t:", fontSize = 11.sp, color = labelMuted)
                         Text("$${df2.format(totalOpexPerTonne)} / tonne", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (isDark) Color(0xFFFFAB91) else Color(0xFF9A3412))
                     }
-                    Divider(color = kpiBorder)
+                    HorizontalDivider(color = kpiBorder)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "حاشیه سود خالص (Net Margin):" else "Net Margin / Profit:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleInk)
+                        Text("Net Margin / Profit:", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = titleInk)
                         Text(
                             text = "$${df2.format(netMarginPerTonne)} / tonne",
                             fontSize = 13.sp,
@@ -306,19 +301,19 @@ fun MiningEconomicsModule(
                             color = if (netMarginPerTonne >= 0) (if (isDark) Color(0xFF60A5FA) else Color(0xFF0D47A1)) else Color(0xFFC62828)
                         )
                     }
-                    Divider(color = kpiBorder)
+                    HorizontalDivider(color = kpiBorder)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off CuEq):" else "Break-even Cut-off (CuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text("Break-even Cut-off (CuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
                         Text("${df3.format(breakEvenCuEq)} % CuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "عیار حد سربه سر (Cut-off AuEq):" else "Break-even Cut-off (AuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text("Break-even Cut-off (AuEq):", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.secondary)
                         Text("${df3.format(breakEvenAuEq)} g/t AuEq", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
@@ -338,7 +333,7 @@ fun MiningEconomicsModule(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "عیار کانسار، بازیابی و قیمت‌های فلزات" else "Grades, Recoveries & Metal Prices",
+                    text = "Grades, Recoveries & Metal Prices",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -452,7 +447,7 @@ fun MiningEconomicsModule(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "هزینه‌های استخراج و فرآوری (OPEX $/Tonne)" else "Operating Costs Breakdown ($/t)",
+                    text = "Operating Costs Breakdown ($/t)",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -465,7 +460,7 @@ fun MiningEconomicsModule(
                     OutlinedTextField(
                         value = miningCostStr,
                         onValueChange = { miningCostStr = it },
-                        label = { Text(if (isFarsiMode) "استخراج ($/t)" else "Mining", fontSize = 10.sp) },
+                        label = { Text("Mining", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -474,7 +469,7 @@ fun MiningEconomicsModule(
                     OutlinedTextField(
                         value = millingCostStr,
                         onValueChange = { millingCostStr = it },
-                        label = { Text(if (isFarsiMode) "فرآوری ($/t)" else "Processing", fontSize = 10.sp) },
+                        label = { Text("Processing", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -483,7 +478,7 @@ fun MiningEconomicsModule(
                     OutlinedTextField(
                         value = gaCostStr,
                         onValueChange = { gaCostStr = it },
-                        label = { Text(if (isFarsiMode) "عمومی G&A" else "G&A", fontSize = 10.sp) },
+                        label = { Text("G&A", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -512,14 +507,14 @@ fun MiningEconomicsModule(
                     Break-even Cut : ${df3.format(breakEvenCuEq)} % CuEq (${df3.format(breakEvenAuEq)} g/t AuEq)
                 """.trimIndent()
                 clipboardManager.setText(AnnotatedString(report))
-                android.widget.Toast.makeText(context, if (isFarsiMode) "گزارش اقتصادی کپی شد" else "Ore valuation report copied", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, "Ore valuation report copied", android.widget.Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp)
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(if (isFarsiMode) "کپی گزارش کامل عیار معادل و NSR" else "Copy Full Economic Report", fontSize = 11.sp)
+            Text("Copy Full Economic Report", fontSize = 11.sp)
         }
 
         Spacer(modifier = Modifier.height(20.dp))

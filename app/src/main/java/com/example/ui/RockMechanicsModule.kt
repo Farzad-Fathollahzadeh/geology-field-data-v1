@@ -10,7 +10,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,7 +49,6 @@ fun RockMechanicsContent(
 ) {
     val globalActiveProject by viewModel.activeProject.collectAsStateWithLifecycle()
     val projectList by viewModel.projects.collectAsStateWithLifecycle()
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
 
     // Decoupled tab-specific project selection to avoid trapping the user in a single project
     var localSelectedProjectId by remember { mutableStateOf<Int?>(null) }
@@ -117,7 +120,7 @@ fun RockMechanicsContent(
                     )
 
                     Text(
-                        text = if (isFarsiMode) "مکانیک سنگ و رده‌بندی ژئوتکنیکی" else "Rock Mechanics & Geotechnical",
+                        text = "Rock Mechanics & Geotechnical",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.primary,
@@ -125,10 +128,7 @@ fun RockMechanicsContent(
                     )
 
                     Text(
-                        text = if (isFarsiMode) 
-                            "یک پروژه اکتشافی یا مهندسی را برای محاسبات ساختاری RMR، پارامترهای توده سنگ هوک-بروان، رده‌بندی MRMR معدنی، شاخص توده سنگ RMi و سیستم Q انتخاب کنید."
-                        else 
-                            "Select a project for structural RMR calculations, Hoek-Brown rock mass parameters, miner MRMR classification, rock mass RMi, and Barton Q-system indexes.",
+                        text = "Select a project for structural RMR calculations, Hoek-Brown rock mass parameters, mining MRMR classification, rock mass RMi, and Barton Q-system indexes.",
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -139,13 +139,13 @@ fun RockMechanicsContent(
 
             Button(
                 onClick = { showCreateProjDialog = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isFarsiMode) "تعریف پروژه ژئوتکنیکی جدید" else "Define New Geotechnical Project",
+                    text = "Define New Geotechnical Project",
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
                 )
@@ -154,7 +154,7 @@ fun RockMechanicsContent(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
 
             Text(
-                text = if (isFarsiMode) "پروژه‌های در دسترس:" else "Available Projects:",
+                text = "Available Projects:",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.secondary,
@@ -167,7 +167,7 @@ fun RockMechanicsContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isFarsiMode) "هنوز پروژه‌ای تعریف نشده است." else "No projects defined yet.",
+                        text = "No projects defined yet.",
                         color = Color.Gray,
                         fontSize = 12.5.sp
                     )
@@ -218,7 +218,7 @@ fun RockMechanicsContent(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = project.description ?: (if (isFarsiMode) "پروژه ژئوتکنیکی عمومی" else "General Geotechnical Project"),
+                                        text = project.description ?: "General Geotechnical Project",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Normal,
@@ -236,7 +236,7 @@ fun RockMechanicsContent(
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = if (isFarsiMode) "مهندسی سنگ" else "Rock Eng.",
+                                            text = "Rock Eng.",
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -257,56 +257,90 @@ fun RockMechanicsContent(
         }
 
         if (showCreateProjDialog) {
-            AlertDialog(
-                onDismissRequest = { showCreateProjDialog = false },
-                title = { 
-                    Text(
-                        text = if (isFarsiMode) "تعریف پروژه ژئوتکنیکی جدید" else "Define New Geotechnical Project",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BackHandler { showCreateProjDialog = false }
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showCreateProjDialog = false },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Define New Geotechnical Project",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    HorizontalDivider()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         OutlinedTextField(
                             value = projName,
                             onValueChange = { projName = it },
-                            label = { Text(if (isFarsiMode) "نام پروژه" else "Project Name") },
+                            label = { Text("Project Name") },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         )
                         OutlinedTextField(
                             value = projDesc,
                             onValueChange = { projDesc = it },
-                            label = { Text(if (isFarsiMode) "شرح پروژه / محدوده" else "Scope/Description") },
+                            label = { Text("Scope / Description") },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp)
+                            minLines = 3,
+                            shape = RoundedCornerShape(10.dp)
                         )
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (projName.isNotBlank()) {
-                                viewModel.createProjectSilently(projName, projDesc) { newId ->
-                                    localSelectedProjectId = newId
-                                    viewModel.loadProject(newId)
-                                }
-                                showCreateProjDialog = false
-                                projName = ""
-                                projDesc = ""
+                    Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showCreateProjDialog = false },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Cancel")
+                            }
+                            Button(
+                                onClick = {
+                                    if (projName.isNotBlank()) {
+                                        viewModel.createProjectSilently(projName, projDesc) { newId ->
+                                            localSelectedProjectId = newId
+                                            viewModel.loadProject(newId)
+                                        }
+                                        showCreateProjDialog = false
+                                        projName = ""
+                                        projDesc = ""
+                                    }
+                                },
+                                enabled = projName.isNotBlank(),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Create Project")
                             }
                         }
-                    ) {
-                        Text(if (isFarsiMode) "ایجاد" else "Create")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showCreateProjDialog = false }) {
-                        Text(if (isFarsiMode) "لغو" else "Cancel")
                     }
                 }
-            )
+            }
         }
     } else {
         GeotechnicalWorkspace(
@@ -331,178 +365,158 @@ fun GeotechnicalWorkspace(
 ) {
     val evaluationsFlow = remember(projectId) { viewModel.getRockMechanicsEvaluationsForProject(projectId) }
     val evaluations by evaluationsFlow.collectAsState(initial = emptyList())
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableStateOf(0) }
-    
+    var onCoreRunImportCallback by remember { mutableStateOf<((String, BoreholeCoreRun) -> Unit)?>(null) }
+
     // Toggle state to switch between Simple and Advanced Geotechnical Views
     var isSimpleMode by remember { mutableStateOf(true) }
-    
-    // Dynamic tab filter mapping to prevent index out of bounds while decluttering
-    val activeTabsList = remember(isSimpleMode, isFarsiMode) {
+
+    val activeTabsList = remember(isSimpleMode) {
         if (isSimpleMode) {
-            if (isFarsiMode) {
-                listOf(
-                    Triple(0, "لاگ‌های صحرایی", Icons.Default.Book),
-                    Triple(1, "رده‌بندی RMR", Icons.Default.Star),
-                    Triple(4, "سیستم Q بارتون", Icons.Default.Build)
-                )
-            } else {
-                listOf(
-                    Triple(0, "Log Journal", Icons.Default.Book),
-                    Triple(1, "RMR Rating", Icons.Default.Star),
-                    Triple(4, "Barton Q-System", Icons.Default.Build)
-                )
-            }
+            listOf(
+                Triple(0, "Log Journal", Icons.Default.Book),
+                Triple(1, "RMR Rating", Icons.Default.Star),
+                Triple(4, "Barton Q-System", Icons.Default.Build)
+            )
         } else {
-            if (isFarsiMode) {
-                listOf(
-                    Triple(0, "دفترچه لاگ", Icons.Default.Book),
-                    Triple(1, "رده‌بندی RMR", Icons.Default.Star),
-                    Triple(2, "تحلیل هوک-براون", Icons.Default.TrendingUp),
-                    Triple(3, "رده‌بندی MRMR & RMi", Icons.Default.Layers),
-                    Triple(4, "سیستم Q بارتون", Icons.Default.Build),
-                    Triple(5, "استریونت سینماتیک", Icons.Default.Info),
-                    Triple(6, "پشتیبانی داینامیک", Icons.Default.Shield)
-                )
-            } else {
-                listOf(
-                    Triple(0, "Log Journal", Icons.Default.Book),
-                    Triple(1, "Bieniawski RMR", Icons.Default.Star),
-                    Triple(2, "Hoek-Brown", Icons.Default.TrendingUp),
-                    Triple(3, "MRMR & RMi", Icons.Default.Layers),
-                    Triple(4, "Barton Q-System", Icons.Default.Build),
-                    Triple(5, "Kinematic Stereonet", Icons.Default.Info),
-                    Triple(6, "Dynamic Support", Icons.Default.Shield)
-                )
-            }
+            listOf(
+                Triple(0, "Log Journal", Icons.Default.Book),
+                Triple(1, "Bieniawski RMR", Icons.Default.Star),
+                Triple(2, "Hoek-Brown", Icons.AutoMirrored.Filled.TrendingUp),
+                Triple(3, "MRMR & RMi", Icons.Default.Layers),
+                Triple(4, "Barton Q-System", Icons.Default.Build),
+                Triple(5, "Kinematic Stereonet", Icons.Default.Info),
+                Triple(6, "Dynamic Support", Icons.Default.Shield)
+            )
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(projectName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(
-                    text = if (isFarsiMode) "میز کار و داشبورد ارزیابی ژئوتکنیکی" else "Geotechnical Evaluator HUD", 
-                    fontSize = 11.sp, 
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            TextButton(
-                onClick = onBack,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text(if (isFarsiMode) "بازگشت" else "Back", fontWeight = FontWeight.Bold)
-            }
-        }
-
-        // Modern Bilingual Mode Switcher Card to de-clutter the geotechnical suite
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth()
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column {
+                    Text(projectName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text(
-                        text = if (isFarsiMode) {
-                            if (isSimpleMode) "نمای ساده ژئوتکنیک فعال است" else "نمای کامل تخصصی مکانیک سنگ فعال است"
-                        } else {
-                            if (isSimpleMode) "Simple Geotechnical View active" else "Advanced Rock Mechanics Suite active"
-                        },
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Text(
-                        text = if (isFarsiMode) {
-                            if (isSimpleMode) "فقط نمایش دو تحلیل اصلی RMR و Q جهت سهولت در فیلد" else "دسترسی به تمام ابزارها مثل تحلیل شکست هوک-براون، پایداری استریونت و سیستم نگهداری"
-                        } else {
-                            if (isSimpleMode) "Showing primary RMR & Q tools to prevent clutter" else "Full access to Hoek-Brown mass failure, Stereonets & dynamic support"
-                        },
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                        lineHeight = 12.sp
+                        text = "Geotechnical Evaluator HUD",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                Button(
-                    onClick = {
-                        isSimpleMode = !isSimpleMode
-                        // Auto snap active selection to prevent view loss
-                        if (isSimpleMode && selectedTab != 0 && selectedTab != 1 && selectedTab != 4) {
-                            selectedTab = 0
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isSimpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (isSimpleMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.height(30.dp)
+                TextButton(
+                    onClick = onBack,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text(
-                        text = if (isFarsiMode) {
-                            if (isSimpleMode) "نمای پیشرفته" else "ساده‌سازی"
-                        } else {
-                            if (isSimpleMode) "Advanced Mode" else "Simplify"
+                    Text("Back", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isSimpleMode) "Simple Geotechnical View active" else "Advanced Rock Mechanics Suite active",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = if (isSimpleMode) "Showing primary RMR & Q tools to prevent clutter" else "Full access to Hoek-Brown mass failure, Stereonets & dynamic support",
+                            fontSize = 9.sp,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            lineHeight = 12.sp
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            isSimpleMode = !isSimpleMode
+                            if (isSimpleMode && selectedTab != 0 && selectedTab != 1 && selectedTab != 4) {
+                                selectedTab = 0
+                            }
                         },
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSimpleMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isSimpleMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(
+                            text = if (isSimpleMode) "Advanced Mode" else "Simplify",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            ScrollableTabRow(
+                selectedTabIndex = activeTabsList.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
+                edgePadding = 0.dp
+            ) {
+                activeTabsList.forEach { (tabIndex, label, icon) ->
+                    Tab(
+                        selected = selectedTab == tabIndex,
+                        onClick = { selectedTab = tabIndex },
+                        text = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
+                                Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     )
                 }
             }
-        }
 
-        // Module selectors with dynamic active index
-        ScrollableTabRow(
-            selectedTabIndex = activeTabsList.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0),
-            edgePadding = 0.dp
-        ) {
-            activeTabsList.forEach { (tabIndex, label, icon) ->
-                Tab(
-                    selected = selectedTab == tabIndex,
-                    onClick = { selectedTab = tabIndex },
-                    text = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                )
+            when (selectedTab) {
+                0 -> LogJournalPanel(viewModel, projectId, evaluations)
+                1 -> RmrPanel(viewModel, projectId, onNavigateToTab, onOpenCoreRunImport = { cb -> onCoreRunImportCallback = cb })
+                2 -> HoekBrownPanel(viewModel, projectId, onOpenCoreRunImport = { cb -> onCoreRunImportCallback = cb })
+                3 -> MrmrRmiPanel(viewModel, projectId, onOpenCoreRunImport = { cb -> onCoreRunImportCallback = cb })
+                4 -> QSystemPanel(viewModel, projectId, onOpenCoreRunImport = { cb -> onCoreRunImportCallback = cb })
+                5 -> KinematicStereonetPanel(viewModel, projectId, onNavigateToTab)
+                6 -> DynamicSupportPanel(viewModel, projectId)
             }
         }
 
-        when (selectedTab) {
-            0 -> LogJournalPanel(viewModel, projectId, evaluations)
-            1 -> RmrPanel(viewModel, projectId, onNavigateToTab)
-            2 -> HoekBrownPanel(viewModel, projectId)
-            3 -> MrmrRmiPanel(viewModel, projectId)
-            4 -> QSystemPanel(viewModel, projectId)
-            5 -> KinematicStereonetPanel(viewModel, projectId, onNavigateToTab)
-            6 -> DynamicSupportPanel(viewModel, projectId)
+        val activeImportCb = onCoreRunImportCallback
+        if (activeImportCb != null) {
+            BackHandler { onCoreRunImportCallback = null }
+            BoreholeCoreRunImportScreen(
+                viewModel = viewModel,
+                projectId = projectId,
+                onDismiss = { onCoreRunImportCallback = null },
+                onImport = { bhCode, run ->
+                    activeImportCb(bhCode, run)
+                    onCoreRunImportCallback = null
+                }
+            )
         }
     }
 }
@@ -513,8 +527,6 @@ fun LogJournalPanel(
     projectId: Int,
     evaluations: List<RockMechanicsEvaluation>
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-
     if (evaluations.isEmpty()) {
         Box(
             modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -526,12 +538,9 @@ fun LogJournalPanel(
             ) {
                 Icon(Icons.Default.Book, contentDescription = null, tint = Color.Gray.copy(alpha = 0.5f), modifier = Modifier.size(48.dp))
                 Text(
-                    text = if (isFarsiMode) 
-                        "هیچ لاگ ژئوتکنیکی برای این پروژه ثبت نشده است. از تب‌های محاسباتی برای ثبت ارزیابی‌ها استفاده کنید." 
-                    else 
-                        "No geotechnical logs submitted for this project. Use solver calculators next door to compile.", 
-                    fontSize = 12.5.sp, 
-                    color = Color.Gray, 
+                    text = "No geotechnical logs submitted for this project. Use the solver tabs to record evaluations.",
+                    fontSize = 12.5.sp,
+                    color = Color.Gray,
                     textAlign = TextAlign.Center,
                     lineHeight = 17.sp
                 )
@@ -557,161 +566,121 @@ fun LogJournalPanel(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFarsiMode) {
-                                        "لاگ ${log.evaluationType}: ${log.locationName}"
-                                    } else {
-                                        "${log.evaluationType} Log: ${log.locationName}"
-                                    }, 
-                                    fontWeight = FontWeight.ExtraBold, 
+                                    text = "${log.evaluationType} Log: ${log.locationName}",
+                                    fontWeight = FontWeight.ExtraBold,
                                     fontSize = 14.sp,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (isFarsiMode) "تاریخ ثبت: ${log.evaluationDate}" else "Recorded: ${log.evaluationDate}", 
-                                    fontSize = 10.sp, 
+                                    text = "Recorded: ${log.evaluationDate}",
+                                    fontSize = 10.sp,
                                     color = Color.Gray
                                 )
                             }
                             IconButton(
                                 onClick = { viewModel.deleteRockMechanicsEvaluation(log.id) },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete log", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                             }
                         }
-                        
+
                         HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
                         when (log.evaluationType) {
                             "RMR" -> {
-                                val translatedClass = if (isFarsiMode) {
-                                    when {
-                                        log.rmrClass.contains("Class I", ignoreCase = true) -> "بسیار خوب (Class I)"
-                                        log.rmrClass.contains("Class II", ignoreCase = true) -> "خوب (Class II)"
-                                        log.rmrClass.contains("Class III", ignoreCase = true) -> "متوسط (Class III)"
-                                        log.rmrClass.contains("Class IV", ignoreCase = true) -> "ضعیف (Class IV)"
-                                        else -> "بسیار ضعیف (Class V)"
-                                    }
-                                } else log.rmrClass
-
                                 Text(
-                                    text = if (isFarsiMode) "امتیاز پایه RMR: ${log.rmrScore.toInt()} ($translatedClass)" else "RMR Basic Score: ${log.rmrScore.toInt()} (${log.rmrClass})", 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = MaterialTheme.colorScheme.primary, 
+                                    text = "RMR Basic Score: ${log.rmrScore.toInt()} (${log.rmrClass})",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = if (isFarsiMode)
-                                        "مقاومت سنگ بکر (UCS): ${log.rmrUcsVal} | کیفیت سنگ (RQD): ${log.rmrRqdVal} | فاصله درزه‌ها: ${log.rmrSpacingVal} | آب زیرزمینی: ${log.rmrWaterVal} | تصحیح جهت‌داری: ${log.rmrAdjustmentVal}"
-                                    else
-                                        "UCS Rating: ${log.rmrUcsVal} | RQD: ${log.rmrRqdVal} | Spacing: ${log.rmrSpacingVal} | Water: ${log.rmrWaterVal} | Adj: ${log.rmrAdjustmentVal}", 
-                                    fontSize = 11.sp, 
+                                    text = "UCS Rating: ${log.rmrUcsVal} | RQD: ${log.rmrRqdVal} | Spacing: ${log.rmrSpacingVal} | Water: ${log.rmrWaterVal} | Adj: ${log.rmrAdjustmentVal}",
+                                    fontSize = 11.sp,
                                     color = Color.Gray,
                                     lineHeight = 14.sp
                                 )
                             }
                             "Hoek-Brown" -> {
                                 Text(
-                                    text = if (isFarsiMode) 
-                                        "مقاومت سنگ بکر (σci): ${log.hbSigci} مگاپاسکال | شاخص GSI سنگ: ${log.hbGsi}" 
-                                    else 
-                                        "Intact UCS (σci): ${log.hbSigci} MPa | Rock GSI: ${log.hbGsi}", 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = MaterialTheme.colorScheme.secondary, 
+                                    text = "Intact UCS (σci): ${log.hbSigci} MPa | Rock GSI: ${log.hbGsi}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.secondary,
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = "mb: ${String.format(Locale.US, "%.3f", log.hbMb)} | s: ${String.format(Locale.US, "%.5f", log.hbS)} | " + 
-                                        (if (isFarsiMode) "مقاومت توده: ${String.format(Locale.US, "%.2f", log.hbSigmaci)} مگاپاسکال" else "Mass UCS: ${String.format(Locale.US, "%.2f", log.hbSigmaci)} MPa"), 
-                                    fontSize = 11.sp, 
+                                    text = "mb: ${String.format(Locale.US, "%.3f", log.hbMb)} | s: ${String.format(Locale.US, "%.5f", log.hbS)} | Mass UCS: ${String.format(Locale.US, "%.2f", log.hbSigmaci)} MPa",
+                                    fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = Color.DarkGray
                                 )
                             }
                             "MRMR" -> {
-                                val translatedClass = if (isFarsiMode) {
-                                    when {
-                                        log.mrmrClass.contains("Class I", ignoreCase = true) -> "بسیار خوب (Class I)"
-                                        log.mrmrClass.contains("Class II", ignoreCase = true) -> "خوب (Class II)"
-                                        log.mrmrClass.contains("Class III", ignoreCase = true) -> "متوسط (Class III)"
-                                        log.mrmrClass.contains("Class IV", ignoreCase = true) -> "ضعیف (Class IV)"
-                                        else -> "بسیار ضعیف (Class V)"
-                                    }
-                                } else log.mrmrClass
-
                                 Text(
-                                    text = if (isFarsiMode) "امتیاز MRMR معدنی: ${String.format(Locale.US, "%.1f", log.mrmrScore)} ($translatedClass)" else "MRMR Score: ${String.format(Locale.US, "%.1f", log.mrmrScore)} (${log.mrmrClass})", 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = Color(0xFFE65100), 
+                                    text = "MRMR Score: ${String.format(Locale.US, "%.1f", log.mrmrScore)} (${log.mrmrClass})",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFE65100),
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = if (isFarsiMode)
-                                        "تصحیح هوازدگی: ${log.mrmrWeatheringAdj} | تصحیح حفاری/انفجار: ${log.mrmrDrillingAdj} | تصحیح جهت‌داری درزه‌ها: ${log.mrmrJointOrientationAdj}"
-                                    else
-                                        "Weathering Adj: ${log.mrmrWeatheringAdj} | Blast Adj: ${log.mrmrDrillingAdj} | Joint: ${log.mrmrJointOrientationAdj}", 
-                                    fontSize = 11.sp, 
+                                    text = "Weathering Adj: ${log.mrmrWeatheringAdj} | Blast Adj: ${log.mrmrDrillingAdj} | Joint: ${log.mrmrJointOrientationAdj}",
+                                    fontSize = 11.sp,
                                     color = Color.Gray,
                                     lineHeight = 14.sp
                                 )
                                 if (log.rmiValue > 0) {
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(
-                                        text = if (isFarsiMode)
-                                            "شاخص توده سنگ RMi: ${String.format(Locale.US, "%.4f", log.rmiValue)} (مقاومت بکر: ${log.rmiUcs} مگاپاسکال، Jp: ${log.rmiJp})"
-                                        else
-                                            "RMi Index: ${String.format(Locale.US, "%.4f", log.rmiValue)} (Intact UCS: ${log.rmiUcs} MPa, Jp: ${log.rmiJp})", 
-                                        fontWeight = FontWeight.Bold, 
-                                        color = Color(0xFF00ACC1), 
+                                        text = "RMi Index: ${String.format(Locale.US, "%.4f", log.rmiValue)} (Intact UCS: ${log.rmiUcs} MPa, Jp: ${log.rmiJp})",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0284C7),
                                         fontSize = 11.5.sp
                                     )
                                 }
                             }
                             "RMi" -> {
                                 Text(
-                                    text = if (isFarsiMode) "شاخص توده سنگ RMi: ${String.format(Locale.US, "%.4f", log.rmiValue)}" else "RMi Value: ${String.format(Locale.US, "%.4f", log.rmiValue)}", 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = Color(0xFF00ACC1), 
+                                    text = "RMi Value: ${String.format(Locale.US, "%.4f", log.rmiValue)}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0284C7),
                                     fontSize = 13.sp
                                 )
                                 Text(
-                                    text = if (isFarsiMode)
-                                        "پارامتر درزه (Jp): ${log.rmiJp} | مقاومت بکر (UCS): ${log.rmiUcs} مگاپاسکال"
-                                    else
-                                        "Joint parameter (Jp): ${log.rmiJp} | Intact UCS: ${log.rmiUcs} MPa", 
-                                    fontSize = 11.sp, 
+                                    text = "Joint parameter (Jp): ${log.rmiJp} | Intact UCS: ${log.rmiUcs} MPa",
+                                    fontSize = 11.sp,
                                     color = Color.Gray
                                 )
                             }
                             "Q-System" -> {
                                 Text(
-                                    text = if (isFarsiMode) "شاخص Q بارتون: ${String.format(Locale.US, "%.4f", log.rmiValue)}" else "Barton's Q-Value: ${String.format(Locale.US, "%.4f", log.rmiValue)}", 
-                                    fontWeight = FontWeight.Bold, 
-                                    color = MaterialTheme.colorScheme.primary, 
+                                    text = "Barton's Q-Value: ${String.format(Locale.US, "%.4f", log.rmiValue)}",
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontSize = 13.sp
                                 )
                                 val qText = when {
-                                    log.rmiValue < 0.01 -> if (isFarsiMode) "فوق‌العاده ضعیف (Exceptionally poor)" else "Exceptionally poor"
-                                    log.rmiValue < 0.1 -> if (isFarsiMode) "بسیار بسیار ضعیف (Extremely poor)" else "Extremely poor"
-                                    log.rmiValue < 1.0 -> if (isFarsiMode) "بسیار ضعیف (Very poor)" else "Very poor"
-                                    log.rmiValue < 4.0 -> if (isFarsiMode) "ضعیف (Poor)" else "Poor"
-                                    log.rmiValue < 10.0 -> if (isFarsiMode) "متوسط (Fair)" else "Fair"
-                                    log.rmiValue < 40.0 -> if (isFarsiMode) "خوب (Good)" else "Good"
-                                    log.rmiValue < 100.0 -> if (isFarsiMode) "بسیار خوب (Very good)" else "Very good"
-                                    log.rmiValue < 400.0 -> if (isFarsiMode) "بسیار بسیار عالی (Extremely good)" else "Extremely good"
-                                    else -> if (isFarsiMode) "فوق‌العاده عالی (Exceptionally good)" else "Exceptionally good"
+                                    log.rmiValue < 0.01 -> "Exceptionally poor"
+                                    log.rmiValue < 0.1 -> "Extremely poor"
+                                    log.rmiValue < 1.0 -> "Very poor"
+                                    log.rmiValue < 4.0 -> "Poor"
+                                    log.rmiValue < 10.0 -> "Fair"
+                                    log.rmiValue < 40.0 -> "Good"
+                                    log.rmiValue < 100.0 -> "Very good"
+                                    log.rmiValue < 400.0 -> "Extremely good"
+                                    else -> "Exceptionally good"
                                 }
                                 Text(
-                                    text = if (isFarsiMode) "رده‌بندی: $qText | معادل RQD: ${log.rmiUcs.toInt()}%" else "Classification: $qText | RQD equivalent: ${log.rmiUcs.toInt()}%", 
-                                    fontSize = 11.sp, 
+                                    text = "Classification: $qText | RQD equivalent: ${log.rmiUcs.toInt()}%",
+                                    fontSize = 11.sp,
                                     color = Color.Gray
                                 )
                             }
                         }
                         if (log.notes.isNotBlank()) {
                             Text(
-                                text = if (isFarsiMode) "یادداشت‌های صحرایی: ${log.notes}" else "Field Comments: ${log.notes}", 
-                                fontSize = 11.sp, 
+                                text = "Field Comments: ${log.notes}",
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -724,13 +693,12 @@ fun LogJournalPanel(
 
 @Composable
 fun RmrPanel(
-    viewModel: GeologyViewModel, 
+    viewModel: GeologyViewModel,
     projectId: Int,
-    onNavigateToTab: ((com.example.MainTab) -> Unit)? = null
+    onNavigateToTab: ((com.example.MainTab) -> Unit)? = null,
+    onOpenCoreRunImport: (((String, BoreholeCoreRun) -> Unit) -> Unit)? = null
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-
-    var locName by remember { mutableStateOf(if (isFarsiMode) "سینه کار گالری ۴" else "Adit 04 Face") }
+    var locName by remember { mutableStateOf("Adit 04 Face") }
     var locError by remember { mutableStateOf(false) }
     var rmrUcs by remember { mutableStateOf("7.0") } // Score of Intact UCS (0-15)
     var rmrRqd by remember { mutableStateOf("13.0") } // Score of RQD (3-20)
@@ -738,7 +706,7 @@ fun RmrPanel(
     var rmrCondition by remember { mutableStateOf("20.0") } // Score of conditions (0-30)
     var rmrWater by remember { mutableStateOf("10.0") } // Score of groundwater (0-15)
     var rmrAdjustment by remember { mutableStateOf("-5.0") } // Discontinuity adjustment (-12-0)
-    var notes by remember { mutableStateOf(if (isFarsiMode) "درزه‌داری متوسط در سنگ شیست لایه‌ای. سطوح صیقلی." else "Moderate phyllite jointing. Slicken-sided surface.") }
+    var notes by remember { mutableStateOf("Moderate phyllite jointing. Slicken-sided surface.") }
 
     var rmrSpan by remember { mutableStateOf(5.0f) }
 
@@ -767,27 +735,16 @@ fun RmrPanel(
     fun calculateRmr() {
         val score = (ucsVal + rqdVal + spacingVal + condVal + waterVal + adjVal).coerceIn(0.0, 100.0)
         finalScore = score
-
-        rockClass = if (isFarsiMode) {
-            when {
-                score >= 81 -> "کلاس I: سنگ بسیار خوب (Very Good)"
-                score >= 61 -> "کلاس II: سنگ خوب (Good)"
-                score >= 41 -> "کلاس III: سنگ متوسط (Fair)"
-                score >= 21 -> "کلاس IV: سنگ ضعیف (Poor)"
-                else -> "کلاس V: سنگ بسیار ضعیف (Very Poor)"
-            }
-        } else {
-            when {
-                score >= 81 -> "Class I: Very Good Rock"
-                score >= 61 -> "Class II: Good Rock"
-                score >= 41 -> "Class III: Fair Rock"
-                score >= 21 -> "Class IV: Poor Rock"
-                else -> "Class V: Very Poor Rock"
-            }
+        rockClass = when {
+            score >= 81 -> "Class I: Very Good Rock"
+            score >= 61 -> "Class II: Good Rock"
+            score >= 41 -> "Class III: Fair Rock"
+            score >= 21 -> "Class IV: Poor Rock"
+            else -> "Class V: Very Poor Rock"
         }
     }
 
-    LaunchedEffect(rmrUcs, rmrRqd, rmrSpacing, rmrCondition, rmrWater, rmrAdjustment, isFarsiMode) {
+    LaunchedEffect(rmrUcs, rmrRqd, rmrSpacing, rmrCondition, rmrWater, rmrAdjustment) {
         calculateRmr()
     }
 
@@ -813,24 +770,13 @@ fun RmrPanel(
             }.coerceAtLeast(5.0)
 
             val standUpHours = Math.pow(10.0, (finalScore - 11.5 * rmrSpan + 10.0) / 13.0)
-            val standUpText = if (isFarsiMode) {
-                when {
-                    standUpHours > 24 * 365 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 365))} سال"
-                    standUpHours > 24 * 30 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 30))} ماه"
-                    standUpHours > 24 * 7 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 7))} هفته"
-                    standUpHours > 24 -> "${String.format(Locale.US, "%.1f", standUpHours / 24)} روز"
-                    standUpHours > 1.0 -> "${String.format(Locale.US, "%.1f", standUpHours)} ساعت"
-                    else -> "${String.format(Locale.US, "%.0f", (standUpHours * 60).coerceAtLeast(1.0))} دقیقه"
-                }
-            } else {
-                when {
-                    standUpHours > 24 * 365 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 365))} Years"
-                    standUpHours > 24 * 30 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 30))} Months"
-                    standUpHours > 24 * 7 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 7))} Weeks"
-                    standUpHours > 24 -> "${String.format(Locale.US, "%.1f", standUpHours / 24)} Days"
-                    standUpHours > 1.0 -> "${String.format(Locale.US, "%.1f", standUpHours)} Hours"
-                    else -> "${String.format(Locale.US, "%.0f", (standUpHours * 60).coerceAtLeast(1.0))} Mins"
-                }
+            val standUpText = when {
+                standUpHours > 24 * 365 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 365))} Years"
+                standUpHours > 24 * 30 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 30))} Months"
+                standUpHours > 24 * 7 -> "${String.format(Locale.US, "%.1f", standUpHours / (24 * 7))} Weeks"
+                standUpHours > 24 -> "${String.format(Locale.US, "%.1f", standUpHours / 24)} Days"
+                standUpHours > 1.0 -> "${String.format(Locale.US, "%.1f", standUpHours)} Hours"
+                else -> "${String.format(Locale.US, "%.0f", (standUpHours * 60).coerceAtLeast(1.0))} Mins"
             }
 
             val rockLoadKpa = ((100.0 - finalScore) / 100.0).coerceAtLeast(0.0) * 26.5 * rmrSpan
@@ -848,18 +794,18 @@ fun RmrPanel(
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "کارت امتیاز RMR بی نیاوسکی (استاندارد ۱۹۸۹)" else "Bieniawski RMR Score Card (1989 Std.)", 
-                                fontSize = 11.sp, 
-                                fontWeight = FontWeight.Bold, 
+                                text = "Bieniawski RMR Score Card (1989 Std.)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = rockClass, 
-                                fontWeight = FontWeight.ExtraBold, 
-                                fontSize = 16.sp, 
+                                text = rockClass,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
                                 color = when {
-                                    finalScore >= 81 -> Color(0xFF2E7D32)
-                                    finalScore >= 61 -> Color(0xFF00ACC1)
+                                    finalScore >= 81 -> Color(0xFF15803D)
+                                    finalScore >= 61 -> Color(0xFF0284C7)
                                     finalScore >= 41 -> Color(0xFFE6A23C)
                                     finalScore >= 21 -> Color(0xFFEF6C00)
                                     else -> Color(0xFFC62828)
@@ -876,14 +822,14 @@ fun RmrPanel(
                             Text("${finalScore.toInt()}", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
-                    
+
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         LinearProgressIndicator(
                             progress = { (finalScore / 100.0).toFloat().coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                             color = when {
-                                finalScore >= 81 -> Color(0xFF2E7D32)
-                                finalScore >= 61 -> Color(0xFF00ACC1)
+                                finalScore >= 81 -> Color(0xFF15803D)
+                                finalScore >= 61 -> Color(0xFF0284C7)
                                 finalScore >= 41 -> Color(0xFFE6A23C)
                                 finalScore >= 21 -> Color(0xFFEF6C00)
                                 else -> Color(0xFFC62828)
@@ -891,22 +837,21 @@ fun RmrPanel(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(if (isFarsiMode) "۰ (بسیار ضعیف)" else "0 (Very Poor)", fontSize = 8.5.sp, color = Color.Gray)
-                            Text(if (isFarsiMode) "متوسط" else "Fair", fontSize = 8.5.sp, color = Color.Gray)
-                            Text(if (isFarsiMode) "۱۰۰ (بسیار خوب)" else "100 (Very Good)", fontSize = 8.5.sp, color = Color.Gray)
+                            Text("0 (Very Poor)", fontSize = 8.5.sp, color = Color.Gray)
+                            Text("Fair", fontSize = 8.5.sp, color = Color.Gray)
+                            Text("100 (Very Good)", fontSize = 8.5.sp, color = Color.Gray)
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
                     Text(
-                        text = if (isFarsiMode) "پارامترهای مقاومتی تخمینی توده سنگ:" else "Estimated Analytical Rock Mass Parameters:", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 11.sp, 
+                        text = "Estimated Analytical Rock Mass Parameters:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    // Param grid row 1
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -918,16 +863,16 @@ fun RmrPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "چسبندگی توده (C)" else "COHESION (C)", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "COHESION (C)",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                                 Text("${cohesionKpa.toInt()} kPa", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
-                                    text = if (isFarsiMode) "میانگین مقاومت چسبندگی برآورد شده توده درزه‌دار." else "Calculated average cohesion limit of jointed block mass.", 
-                                    fontSize = 8.5.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Calculated average cohesion limit of jointed block mass.",
+                                    fontSize = 8.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -940,23 +885,22 @@ fun RmrPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "زاویه اصطکاک (Φ)" else "FRICTION ANGLE (Φ)", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "FRICTION ANGLE (Φ)",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.secondary
                                 )
                                 Text("${String.format(Locale.US, "%.1f", frictionDeg)}°", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
-                                    text = if (isFarsiMode) "حد مقاومت برشی اصطکاکی تخمینی برای گسیختگی." else "Estimated shear friction angle resistance limit.", 
-                                    fontSize = 8.5.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Estimated shear friction angle resistance limit.",
+                                    fontSize = 8.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
                         }
                     }
 
-                    // Excavation size input for Standup time
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -964,8 +908,8 @@ fun RmrPanel(
                     ) {
                         Column(modifier = Modifier.weight(1.3f)) {
                             Text(
-                                text = if (isFarsiMode) "عرض دهانه باز سازه: ${String.format(Locale.US, "%.1f", rmrSpan)} متر" else "Structural Span / Width: ${String.format(Locale.US, "%.1f", rmrSpan)} m", 
-                                fontSize = 10.sp, 
+                                text = "Structural Span / Width: ${String.format(Locale.US, "%.1f", rmrSpan)} m",
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Slider(
@@ -976,12 +920,11 @@ fun RmrPanel(
                             )
                         }
                         Column(modifier = Modifier.weight(0.7f)) {
-                            Text(if (isFarsiMode) "دهانه تونل مبنا" else "Span Width Reference", fontSize = 8.sp, color = Color.Gray)
-                            Text(if (isFarsiMode) "ابعاد گالری بین ۱ تا ۳۰ متر" else "1-30m tunnel/room bounds", fontSize = 8.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Span Width Reference", fontSize = 8.sp, color = Color.Gray)
+                            Text("1-30m tunnel/room bounds", fontSize = 8.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
-                    // Param grid row 2
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -993,21 +936,21 @@ fun RmrPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "زمان ایستایی" else "STAND-UP TIME", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "STAND-UP TIME",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = standUpText, 
-                                    fontSize = 13.sp, 
-                                    fontWeight = FontWeight.ExtraBold, 
+                                    text = standUpText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = if (standUpHours < 24) Color(0xFFC62828) else MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (isFarsiMode) "محدوده مجاز نگهداری لافر قبل از ریزش ناگهانی سقف." else "Lauffer standard exposure limit before ceiling failure.", 
-                                    fontSize = 8.5.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Lauffer standard exposure limit before ceiling failure.",
+                                    fontSize = 8.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1020,16 +963,16 @@ fun RmrPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "بار نهایی سقف (Pr)" else "ULTIMATE ROOF LOAD (Pr)", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "ULTIMATE ROOF LOAD (Pr)",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text("${String.format(Locale.US, "%.1f", rockLoadKpa)} kPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
-                                    text = if (isFarsiMode) "فشار شعاعی معادل وارده به سیستم نگهداری تاج تونل." else "Equivalent crown pressure load sustained by support.", 
-                                    fontSize = 8.5.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Equivalent crown pressure load sustained by support.",
+                                    fontSize = 8.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1038,7 +981,7 @@ fun RmrPanel(
 
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarsiMode) "شبیه‌سازی و پیش‌نمایش هندسه درزه‌ها:" else "Visual Rock Joints & Spacing Simulation Preview:",
+                        text = "Visual Rock Joints & Spacing Simulation Preview:",
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1127,26 +1070,22 @@ fun RmrPanel(
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) {
-                                    "تعداد درزه‌ها: ${(30.0 / spacingVal * 4.0).toInt().coerceIn(3, 30)} دسته | فاصله‌داری: ${spacingVal.toInt()}"
-                                } else {
-                                    "Joint set count: ${(30.0 / spacingVal * 4.0).toInt().coerceIn(3, 30)} sets | Spacing index: ${spacingVal.toInt()}"
-                                },
+                                text = "Joint set count: ${(30.0 / spacingVal * 4.0).toInt().coerceIn(3, 30)} sets | Spacing index: ${spacingVal.toInt()}",
                                 color = Color.White,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             if (waterVal < 15.0) {
                                 Text(
-                                    text = if (isFarsiMode) "آب زیرزمینی: مرطوب/تراوش فعال" else "Groundwater: Seeping/Water Flow", 
-                                    color = Color(0xFF90CAF9), 
-                                    fontSize = 8.sp, 
+                                    text = "Groundwater: Seeping/Water Flow",
+                                    color = Color(0xFF90CAF9),
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             } else {
                                 Text(
-                                    text = if (isFarsiMode) "آب زیرزمینی: کاملاً خشک" else "Groundwater: Completely Dry", 
-                                    color = Color.White, 
+                                    text = "Groundwater: Completely Dry",
+                                    color = Color.White,
                                     fontSize = 8.sp
                                 )
                             }
@@ -1159,15 +1098,15 @@ fun RmrPanel(
         item {
             OutlinedTextField(
                 value = locName,
-                onValueChange = { 
+                onValueChange = {
                     locName = it
                     locError = it.isBlank()
                 },
-                label = { Text(if (isFarsiMode) "نام ایستگاه / موقعیت" else "Location Name / Station") },
+                label = { Text("Location Name / Station") },
                 isError = locError,
                 supportingText = {
                     if (locError) {
-                        Text(if (isFarsiMode) "وارد کردن نام ایستگاه الزامی است!" else "Location Name is required!", color = MaterialTheme.colorScheme.error)
+                        Text("Location Name is required!", color = MaterialTheme.colorScheme.error)
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -1176,35 +1115,12 @@ fun RmrPanel(
         }
 
         item {
-            var showImportDialog by remember { mutableStateOf(false) }
-            
             Button(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isFarsiMode) "بارگذاری داده‌ها از مغزه‌های حفاری" else "Import from Borehole Core Runs",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp
-                )
-            }
-
-            if (showImportDialog) {
-                BoreholeCoreRunImportDialog(
-                    viewModel = viewModel,
-                    projectId = projectId,
-                    onDismiss = { showImportDialog = false },
-                    onImport = { bhCode, run ->
+                onClick = {
+                    onOpenCoreRunImport?.invoke { bhCode, run ->
                         locName = "BH-$bhCode Run-${run.runNumber}"
                         locError = false
-                        
+
                         val ucs = run.ucsMpa
                         val ucsScore = when {
                             ucs >= 250.0 -> 15.0
@@ -1227,23 +1143,32 @@ fun RmrPanel(
                         }
                         rmrRqd = rqdScore.toString()
 
-                        val importNotes = if (isFarsiMode) {
-                            "بارگذاری شده از گمانه $bhCode ران ${run.runNumber} (لیتولوژی: ${run.lithology})."
-                        } else {
-                            "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}."
-                        }
+                        val importNotes = "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}."
                         notes = importNotes + "\n" + notes
-                        showImportDialog = false
                     }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Import from Borehole Core Runs",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp
                 )
             }
         }
 
         item {
             Text(
-                text = if (isFarsiMode) "امتیازدهی متغیرهای ژئوتکنیکی RMR:" else "Bieniawski RMR Geotechnical Variables (Input Scores)", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 12.sp, 
+                text = "Bieniawski RMR Geotechnical Variables (Input Scores)",
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.secondary
             )
         }
@@ -1253,7 +1178,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrUcs,
                     onValueChange = { rmrUcs = it },
-                    label = { Text(if (isFarsiMode) "۱. مقاومت سنگ بکر (0-15)" else "1. UCS Strength (0-15)", fontSize = 8.sp) },
+                    label = { Text("1. UCS Strength (0-15)", fontSize = 8.sp) },
                     isError = isUcsError,
                     supportingText = {
                         if (isUcsError) Text("Range: 0-15", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1265,7 +1190,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrRqd,
                     onValueChange = { rmrRqd = it },
-                    label = { Text(if (isFarsiMode) "۲. شاخص RQD سنگ (3-20)" else "2. RQD Score (3-20)", fontSize = 8.sp) },
+                    label = { Text("2. RQD Score (3-20)", fontSize = 8.sp) },
                     isError = isRqdError,
                     supportingText = {
                         if (isRqdError) Text("Range: 3-20", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1282,7 +1207,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrSpacing,
                     onValueChange = { rmrSpacing = it },
-                    label = { Text(if (isFarsiMode) "۳. فاصله‌داری درزه‌ها (5-20)" else "3. Spacing (5-20)", fontSize = 8.sp) },
+                    label = { Text("3. Spacing (5-20)", fontSize = 8.sp) },
                     isError = isSpacingError,
                     supportingText = {
                         if (isSpacingError) Text("Range: 5-20", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1294,7 +1219,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrCondition,
                     onValueChange = { rmrCondition = it },
-                    label = { Text(if (isFarsiMode) "۴. شرایط درزه‌ها (0-30)" else "4. Condition (0-30)", fontSize = 8.sp) },
+                    label = { Text("4. Condition (0-30)", fontSize = 8.sp) },
                     isError = isCondError,
                     supportingText = {
                         if (isCondError) Text("Range: 0-30", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1311,7 +1236,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrWater,
                     onValueChange = { rmrWater = it },
-                    label = { Text(if (isFarsiMode) "۵. آب زیرزمینی (0-15)" else "5. Groundwater (0-15)", fontSize = 8.sp) },
+                    label = { Text("5. Groundwater (0-15)", fontSize = 8.sp) },
                     isError = isWaterError,
                     supportingText = {
                         if (isWaterError) Text("Range: 0-15", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1323,7 +1248,7 @@ fun RmrPanel(
                 OutlinedTextField(
                     value = rmrAdjustment,
                     onValueChange = { rmrAdjustment = it },
-                    label = { Text(if (isFarsiMode) "۶. تصحیح جهت درزه‌ها (-12-0)" else "6. Orientation Adj (-12-0)", fontSize = 8.sp) },
+                    label = { Text("6. Orientation Adj (-12-0)", fontSize = 8.sp) },
                     isError = isAdjError,
                     supportingText = {
                         if (isAdjError) Text("Range: -12 to 0", color = MaterialTheme.colorScheme.error, fontSize = 10.sp)
@@ -1339,7 +1264,7 @@ fun RmrPanel(
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text(if (isFarsiMode) "یادداشت‌های ارزیابی / شرایط ناپیوستگی‌ها" else "Evaluation Notes / Joint set descriptions") },
+                label = { Text("Evaluation Notes / Joint set descriptions") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
             )
@@ -1373,13 +1298,13 @@ fun RmrPanel(
                         notes = ""
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 enabled = locName.isNotBlank() && !isUcsError && !isRqdError && !isSpacingError && !isCondError && !isWaterError && !isAdjError,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (isFarsiMode) "ذخیره لاگ RMR در دفترچه گزارش" else "Add RMR Log to Journal")
+                Text("Add RMR Log to Journal")
             }
         }
 
@@ -1400,34 +1325,28 @@ fun RmrPanel(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Default.Info, 
-                            contentDescription = null, 
-                            tint = MaterialTheme.colorScheme.secondary, 
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(20.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) 
-                                    "تحلیل پایداری ساختاری (Stereonet)" 
-                                else 
-                                    "Structural Stereonet Plotting",
+                                text = "Structural Stereonet Plotting",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = if (isFarsiMode)
-                                    "آنالیز جهت‌داری ناپیوستگی‌ها جهت شناسایی گسیختگی‌های مستوی، واژگونی و گوه در استریونت"
-                                else
-                                    "Perform kinematic analyses for planar, toppling, and wedge failures on joint orientations.",
+                                text = "Perform kinematic analyses for planar, toppling, and wedge failures on joint orientations.",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
-                            Icons.Default.ArrowForward, 
-                            contentDescription = null, 
-                            tint = MaterialTheme.colorScheme.secondary, 
+                            Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1438,16 +1357,18 @@ fun RmrPanel(
 }
 
 @Composable
-fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-
-    var locName by remember { mutableStateOf(if (isFarsiMode) "دامنه سینه کار A" else "Face Slope A") }
+fun HoekBrownPanel(
+    viewModel: GeologyViewModel,
+    projectId: Int,
+    onOpenCoreRunImport: (((String, BoreholeCoreRun) -> Unit) -> Unit)? = null
+) {
+    var locName by remember { mutableStateOf("Face Slope A") }
     var locError by remember { mutableStateOf(false) }
     var hbSigci by remember { mutableStateOf("80.0") } // Uniaxial compressive strength of intact rock
     var hbGsi by remember { mutableStateOf("60.0") } // GSI
     var hbMi by remember { mutableStateOf("15.0") } // mi parameter
     var hbD by remember { mutableStateOf("0.2") } // Disturbance factor
-    var notes by remember { mutableStateOf(if (isFarsiMode) "توده سنگ گرانیتی با مقاومت متوسط. انفجار با آشفتگی جزئی." else "Medium strength granite slab. Slightly disturbed blast.") }
+    var notes by remember { mutableStateOf("Medium strength granite slab. Slightly disturbed blast.") }
 
     var computedMb by remember { mutableStateOf(0.0) }
     var computedS by remember { mutableStateOf(0.0) }
@@ -1472,7 +1393,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
 
     fun computeHoekBrown() {
         if (!isSigciError && !isGsiError && !isMiError && !isDError) {
-            val safeD = dVal.coerceIn(0.0, 0.999) // avoid division term 0
+            val safeD = dVal.coerceIn(0.0, 0.999)
             val divisionTermGb = 28 - 14 * safeD
             val mb = miVal * Math.exp((gsiVal - 100) / if (divisionTermGb != 0.0) divisionTermGb else 1.0)
             val s = Math.exp((gsiVal - 100) / (9 - 3 * safeD))
@@ -1484,11 +1405,8 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
             computedA = a
             computedSigmaci = massStrength
             computedTensile = if (mb > 0.0) (s * sigciVal / mb) else 0.0
-            
-            // Erm deformation modulus = 100 * (0.02 + (1 - D/2) / (1 + exp((60 + 15D - GSI)/11))) GPa
             computedErm = 100.0 * (0.02 + (1.0 - safeD / 2.0) / (1.0 + Math.exp((60.0 + 15.0 * safeD - gsiVal) / 11.0)))
-            
-            // Global Rock Mass Strength Sigcm = Sigci * ( (mb + 4*s - a*(mb - 8*s)) * (mb/4 + s)^(a-1) ) / ( 2*(1+a)*(2+a) )
+
             val term1 = mb + 4.0 * s - a * (mb - 8.0 * s)
             val term2 = Math.pow((mb / 4.0 + s).coerceAtLeast(0.0001), a - 1.0)
             val denominator = 2.0 * (1.0 + a) * (2.0 + a)
@@ -1496,7 +1414,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
         }
     }
 
-    LaunchedEffect(hbSigci, hbGsi, hbMi, hbD, isFarsiMode) {
+    LaunchedEffect(hbSigci, hbGsi, hbMi, hbD) {
         computeHoekBrown()
     }
 
@@ -1512,34 +1430,32 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
             ) {
                 Column(modifier = Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = if (isFarsiMode) "خروجی‌های ژئوتکنیکی توده سنگ هوک-براون" else "Generalized Hoek-Brown Geotechnical Outputs", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 11.sp, 
+                        text = "Generalized Hoek-Brown Geotechnical Outputs",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.secondary
                     )
-                    
-                    // Parameters grid
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(if (isFarsiMode) "ضریب توده (mb):" else "mb (mass multiplier):", fontSize = 9.sp, color = Color.Gray)
+                            Text("mb (mass multiplier):", fontSize = 9.sp, color = Color.Gray)
                             Text(String.format(Locale.US, "%.4f", computedMb), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(if (isFarsiMode) "پارامتر پایداری (s):" else "s (joint parameter):", fontSize = 9.sp, color = Color.Gray)
+                            Text("s (joint parameter):", fontSize = 9.sp, color = Color.Gray)
                             Text(String.format(Locale.US, "%.6f", computedS), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(if (isFarsiMode) "ثابت منحنی شکست (a):" else "a (slope coefficient):", fontSize = 9.sp, color = Color.Gray)
+                            Text("a (slope coefficient):", fontSize = 9.sp, color = Color.Gray)
                             Text(String.format(Locale.US, "%.4f", computedA), fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
 
-                    // Main Rock Strengths Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1551,16 +1467,16 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "مقاومت فشاری توده (σci)" else "MASS COMPRESSIVE (σci)", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "MASS COMPRESSIVE (σci)",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("${String.format(Locale.US, "%.2f", computedSigmaci)} MPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.secondary)
                                 Text(
-                                    text = if (isFarsiMode) "مقاومت فشاری نهایی توده درزه‌دار." else "Uniaxial compressive strength of jointed mass.", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Uniaxial compressive strength of jointed mass.",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1573,16 +1489,16 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "مقاومت کلی توده (σcm)" else "GLOBAL STRENGTH (σcm)", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "GLOBAL STRENGTH (σcm)",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("${String.format(Locale.US, "%.2f", computedSgcmGlobal)} MPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    text = if (isFarsiMode) "مقاومت توده سنگ معادل با فرمول هوک ۲۰۰۲." else "Equivalent rock mass strength (Hoek 2002).", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Equivalent rock mass strength (Hoek 2002).",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1600,16 +1516,16 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "مقاومت کششی توده سنگ" else "MASS TENSILE STRENGTH", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "MASS TENSILE STRENGTH",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("${String.format(Locale.US, "%.3f", computedTensile)} MPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC62828))
                                 Text(
-                                    text = if (isFarsiMode) "تخمین مرز گسیختگی کششی منفی." else "Tensile failure boundary estimation.", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Tensile failure boundary estimation.",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1622,16 +1538,16 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "مدول الاستیسیته (Erm)" else "DEFORMATION MODULUS (Erm)", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "DEFORMATION MODULUS (Erm)",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text("${String.format(Locale.US, "%.2f", computedErm)} GPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF2E7D32))
+                                Text("${String.format(Locale.US, "%.2f", computedErm)} GPa", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
                                 Text(
-                                    text = if (isFarsiMode) "شاخص مدول دگرشکلی دیریش ۲۰۰۶." else "Diederichs 2006 mass elasticity index.", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Diederichs 2006 mass elasticity index.",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -1640,9 +1556,9 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (isFarsiMode) "نمودار پوش گسیختگی هوک-براون (تنش‌های اصلی σ₁ در برابر σ₃):" else "Failure Envelope Curve Plot (Principal Stresses σ₁ vs σ₃):", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 10.sp, 
+                        text = "Failure Envelope Curve Plot (Principal Stresses σ₁ vs σ₃):",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -1732,7 +1648,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
 
                         // Grid tags labels
                         Text(
-                            text = if (isFarsiMode) "شکست الاستوپلاستیک" else "Failed Plastic State",
+                            text = "Failed Plastic State",
                             color = Color(0xFFC62828).copy(alpha = 0.75f),
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
@@ -1740,8 +1656,8 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         )
 
                         Text(
-                            text = if (isFarsiMode) "محدوده الاستیک امن" else "Sustained Elastic Zone",
-                            color = Color(0xFF2E7D32).copy(alpha = 0.75f),
+                            text = "Sustained Elastic Zone",
+                            color = Color(0xFF15803D).copy(alpha = 0.75f),
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
@@ -1749,7 +1665,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
 
                         Text(
                             text = "UCS (σcm) = ${String.format(Locale.US, "%.1f", computedSigmaci)} MPa",
-                            color = Color(0xFF1565C0),
+                            color = Color(0xFF0D47A1),
                             fontSize = 8.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.align(Alignment.TopStart).padding(start = 28.dp, top = 20.dp)
@@ -1762,28 +1678,38 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
         item {
             OutlinedTextField(
                 value = locName,
-                onValueChange = { 
+                onValueChange = {
                     locName = it
                     locError = it.isBlank()
                 },
                 isError = locError,
                 supportingText = {
                     if (locError) {
-                        Text(if (isFarsiMode) "وارد کردن نام موقعیت الزامی است!" else "Location Name is required!", color = MaterialTheme.colorScheme.error)
+                        Text("Location Name is required!", color = MaterialTheme.colorScheme.error)
                     }
                 },
-                label = { Text(if (isFarsiMode) "نام موقعیت / بخش سینه کار شیب" else "Location Name / Slope Sector") },
+                label = { Text("Location Name / Slope Sector") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
             )
         }
 
         item {
-            var showImportDialog by remember { mutableStateOf(false) }
-            
             Button(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                onClick = {
+                    onOpenCoreRunImport?.invoke { bhCode, run ->
+                        locName = "BH-$bhCode Run-${run.runNumber}"
+                        locError = false
+                        hbSigci = run.ucsMpa.toString()
+
+                        val estimatedGsi = (run.rqdPercent - 15.0).coerceIn(10.0, 100.0)
+                        hbGsi = estimatedGsi.toInt().toString()
+
+                        val importNotes = "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}. Intact UCS ${run.ucsMpa} MPa."
+                        notes = importNotes + "\n" + notes
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -1793,33 +1719,9 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                 Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isFarsiMode) "بارگذاری داده‌ها از مغزه‌های حفاری" else "Import from Borehole Core Runs",
+                    text = "Import from Borehole Core Runs",
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp
-                )
-            }
-
-            if (showImportDialog) {
-                BoreholeCoreRunImportDialog(
-                    viewModel = viewModel,
-                    projectId = projectId,
-                    onDismiss = { showImportDialog = false },
-                    onImport = { bhCode, run ->
-                        locName = "BH-$bhCode Run-${run.runNumber}"
-                        locError = false
-                        hbSigci = run.ucsMpa.toString()
-                        
-                        val estimatedGsi = (run.rqdPercent - 15.0).coerceIn(10.0, 100.0)
-                        hbGsi = estimatedGsi.toInt().toString()
-                        
-                        val importNotes = if (isFarsiMode) {
-                            "بارگذاری شده از گمانه $bhCode ران ${run.runNumber} (لیتولوژی: ${run.lithology}). مقاومت بکر ${run.ucsMpa} MPa."
-                        } else {
-                            "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}. Intact UCS ${run.ucsMpa} MPa."
-                        }
-                        notes = importNotes + "\n" + notes
-                        showImportDialog = false
-                    }
                 )
             }
         }
@@ -1829,7 +1731,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = hbSigci,
                     onValueChange = { hbSigci = it },
-                    label = { Text(if (isFarsiMode) "مقاومت سنگ بکر (σci) [MPa]" else "Intact UCS (σci) [MPa]", fontSize = 8.sp) },
+                    label = { Text("Intact UCS (σci) [MPa]", fontSize = 8.sp) },
                     isError = isSigciError,
                     supportingText = {
                         if (isSigciError) Text("Must be > 0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -1841,7 +1743,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = hbGsi,
                     onValueChange = { hbGsi = it },
-                    label = { Text(if (isFarsiMode) "امتیاز GSI سنگ (0-100)" else "GSI rating (0-100)", fontSize = 8.sp) },
+                    label = { Text("GSI rating (0-100)", fontSize = 8.sp) },
                     isError = isGsiError,
                     supportingText = {
                         if (isGsiError) Text("Range: 0-100", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -1858,7 +1760,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = hbMi,
                     onValueChange = { hbMi = it },
-                    label = { Text(if (isFarsiMode) "ثابت جنس سنگ (mi)" else "Constant (mi) (e.g. 5-35)", fontSize = 8.sp) },
+                    label = { Text("Constant (mi) (e.g. 5-35)", fontSize = 8.sp) },
                     isError = isMiError,
                     supportingText = {
                         if (isMiError) Text("Must be > 0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -1870,7 +1772,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = hbD,
                     onValueChange = { hbD = it },
-                    label = { Text(if (isFarsiMode) "ضریب آشفتگی D (0-1.0)" else "Disturbance D (0-1.0)", fontSize = 8.sp) },
+                    label = { Text("Disturbance D (0-1.0)", fontSize = 8.sp) },
                     isError = isDError,
                     supportingText = {
                         if (isDError) Text("Range: 0 to 1", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -1886,7 +1788,7 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text(if (isFarsiMode) "توضیحات و محاسبات حل‌کننده هوک-براون" else "Hoek-Brown Solver comments") },
+                label = { Text("Hoek-Brown Solver comments") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
             )
@@ -1920,37 +1822,38 @@ fun HoekBrownPanel(viewModel: GeologyViewModel, projectId: Int) {
                         notes = ""
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 enabled = locName.isNotBlank() && !isSigciError && !isGsiError && !isMiError && !isDError,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (isFarsiMode) "ذخیره پارامترهای هوک-براون در لاگ" else "Lock Hoek-Brown Parameters")
+                Text("Lock Hoek-Brown Parameters")
             }
         }
     }
 }
 
 @Composable
-fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-
-    var locName by remember { mutableStateOf(if (isFarsiMode) "تاج کارگاه ۱۰۲" else "Stope 102 Crown") }
+fun MrmrRmiPanel(
+    viewModel: GeologyViewModel,
+    projectId: Int,
+    onOpenCoreRunImport: (((String, BoreholeCoreRun) -> Unit) -> Unit)? = null
+) {
+    var locName by remember { mutableStateOf("Stope 102 Crown") }
     var locError by remember { mutableStateOf(false) }
     var rmrBasic by remember { mutableStateOf("60.0") }
-    var weatheringAdj by remember { mutableStateOf("0.9") } // factor (0.5 to 1.0)
-    var jointOrientationAdj by remember { mutableStateOf("0.85") } // factor (0.7 to 1.0)
-    var blastAdj by remember { mutableStateOf("0.95") } // factor
-    
+    var weatheringAdj by remember { mutableStateOf("0.9") }
+    var jointOrientationAdj by remember { mutableStateOf("0.85") }
+    var blastAdj by remember { mutableStateOf("0.95") }
+
     var rmiUcs by remember { mutableStateOf("70.0") }
-    var rmiJp by remember { mutableStateOf("0.04") } // Joint Factor
+    var rmiJp by remember { mutableStateOf("0.04") }
 
     var mrmrScore by remember { mutableStateOf(48.45) }
     var mrmrClass by remember { mutableStateOf("Class III: Fair Rock") }
     var rmiValue by remember { mutableStateOf(2.8) }
 
-    // Parsing & validation states
     val basicVal = rmrBasic.toDoubleOrNull() ?: 60.0
     val isBasicError = rmrBasic.isNotBlank() && (basicVal < 0 || basicVal > 100)
 
@@ -1975,11 +1878,11 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
             mrmrScore = finalMrmr
 
             mrmrClass = when {
-                finalMrmr >= 81 -> if (isFarsiMode) "رده معدنی ۱: فوق‌العاده پایدار" else "Mining I: Extremely Stable"
-                finalMrmr >= 61 -> if (isFarsiMode) "رده معدنی ۲: زمین کاملاً پایدار و خوب" else "Mining II: Good Ground"
-                finalMrmr >= 41 -> if (isFarsiMode) "رده معدنی ۳: پایدار همراه با راک‌بولت" else "Mining III: Stable with Bolting"
-                finalMrmr >= 21 -> if (isFarsiMode) "رده معدنی ۴: زمین ناپایدار و مچالگی شدید" else "Mining IV: Heavy Squeezing"
-                else -> if (isFarsiMode) "رده معدنی ۵: ریزش و جریان‌های شدید توده" else "Mining V: Extreme Flowing"
+                finalMrmr >= 81 -> "Mining I: Extremely Stable"
+                finalMrmr >= 61 -> "Mining II: Good Ground"
+                finalMrmr >= 41 -> "Mining III: Stable with Bolting"
+                finalMrmr >= 21 -> "Mining IV: Heavy Squeezing"
+                else -> "Mining V: Extreme Flowing"
             }
         }
 
@@ -1989,7 +1892,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
         }
     }
 
-    LaunchedEffect(rmrBasic, weatheringAdj, jointOrientationAdj, blastAdj, rmiUcs, rmiJp, isFarsiMode) {
+    LaunchedEffect(rmrBasic, weatheringAdj, jointOrientationAdj, blastAdj, rmiUcs, rmiJp) {
         calculateMrmrAndRmi()
     }
 
@@ -2000,13 +1903,13 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
         item {
             val stableHR = (mrmrScore * 0.15).coerceIn(1.0, 20.0)
             val stableSpan = stableHR * 4.0
-            
+
             val rmiBlockClass = when {
-                rmiValue >= 10.0 -> if (isFarsiMode) "بلوک‌های توده‌ای فوق‌العاده قوی" else "Extremely Strong Massive Blocks"
-                rmiValue >= 1.0 -> if (isFarsiMode) "توده سنگ بلوکی مستحکم و قوی" else "Strong / Blocky Rock Mass"
-                rmiValue >= 0.1 -> if (isFarsiMode) "بلوک‌های درزه‌دار با شکستگی متوسط" else "Moderately Jointed / Very Blocky"
-                rmiValue >= 0.01 -> if (isFarsiMode) "خردشده نسبی با درزه‌داری بالا" else "Partially Crushed / Heavily Jointed"
-                else -> if (isFarsiMode) "توده به شدت خردشده شبیه خاک" else "Extremely Crushed / Soil-Like"
+                rmiValue >= 10.0 -> "Extremely Strong Massive Blocks"
+                rmiValue >= 1.0 -> "Strong / Blocky Rock Mass"
+                rmiValue >= 0.1 -> "Moderately Jointed / Very Blocky"
+                rmiValue >= 0.01 -> "Partially Crushed / Heavily Jointed"
+                else -> "Extremely Crushed / Soil-Like"
             }
 
             Card(
@@ -2022,15 +1925,15 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "خروجی اصلاح‌شده MRMR (لابشر) و شاخص RMi" else "Modified MRMR (Laubscher) & RMi Core Outputs", 
-                                fontSize = 11.sp, 
-                                fontWeight = FontWeight.SemiBold, 
+                                text = "Modified MRMR (Laubscher) & RMi Core Outputs",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = (if (isFarsiMode) "امتیاز پایداری معدنی: " else "MRMR Mining Rating: ") + String.format(Locale.US, "%.2f", mrmrScore), 
-                                fontWeight = FontWeight.ExtraBold, 
-                                fontSize = 16.sp, 
+                                text = "MRMR Mining Rating: " + String.format(Locale.US, "%.2f", mrmrScore),
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
                                 color = Color(0xFFE65100)
                             )
                             Text(mrmrClass, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2039,15 +1942,14 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
                         ) {
                             Column(modifier = Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (isFarsiMode) "شاخص RMi" else "RMi INDEX", fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                Text(String.format(Locale.US, "%.4f", rmiValue), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF00ACC1))
+                                Text("RMi INDEX", fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                Text(String.format(Locale.US, "%.4f", rmiValue), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0284C7))
                             }
                         }
                     }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
-                    // Engineering Calculations Grid
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2059,16 +1961,16 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "شعاع هیدرولیکی پایدار (HR)" else "STABLE HYDRAULIC RADIUS (HR)", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "STABLE HYDRAULIC RADIUS (HR)",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("${String.format(Locale.US, "%.2f", stableHR)} m", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFE65100))
                                 Text(
-                                    text = if (isFarsiMode) "حداکثر نسبت مساحت حفاری آزاد برای پایداری سقف کارگاه." else "Max undercut area ratio for stable roof.", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Max undercut area ratio for stable roof.",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -2081,16 +1983,16 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "حداکثر دهانه باز بدون نگهداری" else "MAX EXCAVATION SPAN", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "MAX EXCAVATION SPAN",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text("${String.format(Locale.US, "%.1f", stableSpan)} m", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    text = if (isFarsiMode) "دهانه پیشنهادی پایدار بدون سیستم‌های نگهداری راک‌بولت." else "Suggested stable unsupported stope diameter.", 
-                                    fontSize = 8.sp, 
-                                    color = Color.DarkGray, 
+                                    text = "Suggested stable unsupported stope diameter.",
+                                    fontSize = 8.sp,
+                                    color = Color.DarkGray,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -2105,21 +2007,21 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                         Row(modifier = Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFarsiMode) "رده‌بندی ساختاری بلوک بر اساس PALMSTROM RMi:" else "PALMSTROM RMi BLOCK STRUCTURAL CLASSIFICATION:", 
-                                    fontSize = 8.sp, 
-                                    color = Color.Gray, 
+                                    text = "PALMSTROM RMi BLOCK STRUCTURAL CLASSIFICATION:",
+                                    fontSize = 8.sp,
+                                    color = Color.Gray,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(rmiBlockClass, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00ACC1))
+                                Text(rmiBlockClass, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                             }
                         }
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarsiMode) "شبیه‌سازی ابعاد بلوک درزه و قابلیت تخریب توده (Block Caving):" else "Block Caving Cavability & Joint Blocks Size Simulation:", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 10.sp, 
+                        text = "Block Caving Cavability & Joint Blocks Size Simulation:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
@@ -2211,9 +2113,9 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                                 }
                             } else {
                                 // High MRMR is extremely stable! Draw steady anchor beams or bolts holding stope arch
-                                drawLine(color = Color(0xFF4CAF50), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.3f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.3f, stopeTop - 15f), strokeWidth = 2.5f)
-                                drawLine(color = Color(0xFF4CAF50), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.5f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.5f, stopeTop - 15f), strokeWidth = 2.5f)
-                                drawLine(color = Color(0xFF4CAF50), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.7f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.7f, stopeTop - 15f), strokeWidth = 2.5f)
+                                drawLine(color = Color(0xFF15803D), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.3f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.3f, stopeTop - 15f), strokeWidth = 2.5f)
+                                drawLine(color = Color(0xFF15803D), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.5f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.5f, stopeTop - 15f), strokeWidth = 2.5f)
+                                drawLine(color = Color(0xFF15803D), start = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.7f, stopeTop), end = androidx.compose.ui.geometry.Offset(stopeLeft + stopeW * 0.7f, stopeTop - 15f), strokeWidth = 2.5f)
                             }
                         }
 
@@ -2226,23 +2128,23 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = (if (isFarsiMode) "ضریب فاصله درزه: " else "Joint block parameter: ") + String.format(Locale.US, "%.3f", rmiJpValVal),
+                                text = "Joint block parameter: " + String.format(Locale.US, "%.3f", rmiJpValVal),
                                 color = Color.White,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             if (mrmrScore < 50.0) {
                                 Text(
-                                    text = if (isFarsiMode) "سطح تحتانی: گسیختگی فعال تخریب ثقلی" else "Undercut Level: Active Gravity Cave Propagation", 
-                                    color = Color(0xFFFFB74D), 
-                                    fontSize = 8.sp, 
+                                    text = "Undercut Level: Active Gravity Cave Propagation",
+                                    color = Color(0xFFFFB74D),
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             } else {
                                 Text(
-                                    text = if (isFarsiMode) "سطح تحتانی: سقف کارگاهی کاملاً پایدار" else "Undercut Level: Completely Stable", 
-                                    color = Color(0xFF81C784), 
-                                    fontSize = 8.sp, 
+                                    text = "Undercut Level: Completely Stable",
+                                    color = Color(0xFF81C784),
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -2255,53 +2157,30 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
         item {
             OutlinedTextField(
                 value = locName,
-                onValueChange = { 
+                onValueChange = {
                     locName = it
                     locError = it.isBlank()
                 },
                 isError = locError,
                 supportingText = {
                     if (locError) {
-                        Text(if (isFarsiMode) "وارد کردن نام موقعیت معدنی الزامی است!" else "Location Name is required!", color = MaterialTheme.colorScheme.error)
+                        Text("Location Name is required!", color = MaterialTheme.colorScheme.error)
                     }
                 },
-                label = { Text(if (isFarsiMode) "بخش معدنکاری / موقعیت سینه کار کارگاه" else "Mining Segment / Face Location") },
+                label = { Text("Mining Segment / Face Location") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
             )
         }
 
         item {
-            var showImportDialog by remember { mutableStateOf(false) }
-            
             Button(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isFarsiMode) "بارگذاری داده‌ها از مغزه‌های حفاری" else "Import from Borehole Core Runs",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.5.sp
-                )
-            }
-
-            if (showImportDialog) {
-                BoreholeCoreRunImportDialog(
-                    viewModel = viewModel,
-                    projectId = projectId,
-                    onDismiss = { showImportDialog = false },
-                    onImport = { bhCode, run ->
+                onClick = {
+                    onOpenCoreRunImport?.invoke { bhCode, run ->
                         locName = "BH-$bhCode Run-${run.runNumber}"
                         locError = false
                         rmiUcs = run.ucsMpa.toString()
-                        
+
                         val ucs = run.ucsMpa
                         val ucsScore = when {
                             ucs >= 250.0 -> 15.0
@@ -2322,9 +2201,21 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                         }
                         val rmrEst = (ucsScore + rqdScore + 25.0).coerceIn(10.0, 100.0)
                         rmrBasic = rmrEst.toString()
-                        
-                        showImportDialog = false
                     }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Import from Borehole Core Runs",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.5.sp
                 )
             }
         }
@@ -2334,7 +2225,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = rmrBasic,
                     onValueChange = { rmrBasic = it },
-                    label = { Text(if (isFarsiMode) "امتیاز پایه RMR سنگ (0-100)" else "Basic RMR Score (0-100)", fontSize = 8.sp) },
+                    label = { Text("Basic RMR Score (0-100)", fontSize = 8.sp) },
                     isError = isBasicError,
                     supportingText = {
                         if (isBasicError) Text("Range: 1 to 100", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2346,7 +2237,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = weatheringAdj,
                     onValueChange = { weatheringAdj = it },
-                    label = { Text(if (isFarsiMode) "ضریب هوازدگی (0.5-1.0)" else "Weathering Factor (0.5-1.0)", fontSize = 8.sp) },
+                    label = { Text("Weathering Factor (0.5-1.0)", fontSize = 8.sp) },
                     isError = isWeatherError,
                     supportingText = {
                         if (isWeatherError) Text("Range: 0.5 to 1.0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2363,7 +2254,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = jointOrientationAdj,
                     onValueChange = { jointOrientationAdj = it },
-                    label = { Text(if (isFarsiMode) "اصلاح جهت درزه‌داری (0.7-1.0)" else "Structural Joint Adjust (0.7-1.0)", fontSize = 8.sp) },
+                    label = { Text("Structural Joint Adjust (0.7-1.0)", fontSize = 8.sp) },
                     isError = isJointError,
                     supportingText = {
                         if (isJointError) Text("Range: 0.7 to 1.0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2375,7 +2266,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = blastAdj,
                     onValueChange = { blastAdj = it },
-                    label = { Text(if (isFarsiMode) "اصلاح روش حفاری/انفجار" else "Explosive/Blast Adjust", fontSize = 8.sp) },
+                    label = { Text("Explosive/Blast Adjust", fontSize = 8.sp) },
                     isError = isBlastError,
                     supportingText = {
                         if (isBlastError) Text("Range: 0.5 to 1.0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2392,7 +2283,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = rmiUcs,
                     onValueChange = { rmiUcs = it },
-                    label = { Text(if (isFarsiMode) "مقاومت بکر RMi UCS [MPa]" else "RMi Intact UCS [MPa]", fontSize = 8.sp) },
+                    label = { Text("RMi Intact UCS [MPa]", fontSize = 8.sp) },
                     isError = isRmiUcsError,
                     supportingText = {
                         if (isRmiUcsError) Text("Must be > 0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2404,7 +2295,7 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                 OutlinedTextField(
                     value = rmiJp,
                     onValueChange = { rmiJp = it },
-                    label = { Text(if (isFarsiMode) "پارامتر فاصله درزه‌ها (Jp)" else "Joint parameter (Jp)", fontSize = 8.sp) },
+                    label = { Text("Joint parameter (Jp)", fontSize = 8.sp) },
                     isError = isRmiJpError,
                     supportingText = {
                         if (isRmiJpError) Text("Must be > 0", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
@@ -2439,20 +2330,19 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
                                 rmiUcs = rmiUcsValVal,
                                 rmiJp = rmiJpValVal,
                                 rmiValue = rmiValue,
-                                notes = if (isFarsiMode) "ارزیابی یکپارچه سینه کار معدن همراه با نمایه شاخص توده سنگ RMi." else "Unified Mine Block evaluation with RMi rock index indexation."
+                                notes = "Unified Mine Block evaluation with RMi rock mass indexation."
                             )
                         )
-                        val successMsg = if (isFarsiMode) "محاسبات ژئوتکنیکی MRMR و RMi با موفقیت ثبت شد!" else "Unified MRMR & RMi evaluations saved successfully!"
-                        Toast.makeText(viewModel.application, successMsg, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(viewModel.application, "Unified MRMR & RMi evaluations saved successfully!", Toast.LENGTH_SHORT).show()
                     }
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 enabled = locName.isNotBlank() && !isBasicError && !isWeatherError && !isJointError && !isBlastError && !isRmiUcsError && !isRmiJpError,
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Icon(Icons.Default.Save, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(if (isFarsiMode) "ثبت محاسبات MRMR و RMi در سیستم" else "Commit MRMR & RMi Evaluations")
+                Text("Commit MRMR & RMi Evaluations")
             }
         }
     }
@@ -2461,21 +2351,20 @@ fun MrmrRmiPanel(viewModel: GeologyViewModel, projectId: Int) {
 @Composable
 fun QSystemPanel(
     viewModel: GeologyViewModel,
-    projectId: Int
+    projectId: Int,
+    onOpenCoreRunImport: (((String, BoreholeCoreRun) -> Unit) -> Unit)? = null
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
-
     var locName by remember { mutableStateOf("") }
     var locError by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
 
     // Barton's parameters selection
     var rqdStr by remember { mutableStateOf("75") }
-    var jnSelected by remember { mutableStateOf(4.0) } // Default: Two joint sets (Jn = 4)
-    var jrSelected by remember { mutableStateOf(1.5) } // Default: Rough/irregular planar (Jr = 1.5)
-    var jaSelected by remember { mutableStateOf(1.0) } // Default: Unaltered walls (Ja = 1.0)
-    var jwSelected by remember { mutableStateOf(1.0) } // Default: Dry (Jw = 1.0)
-    var srfSelected by remember { mutableStateOf(1.0) } // Default: Medium stress (SRF = 1.0)
+    var jnSelected by remember { mutableStateOf(4.0) }
+    var jrSelected by remember { mutableStateOf(1.5) }
+    var jaSelected by remember { mutableStateOf(1.0) }
+    var jwSelected by remember { mutableStateOf(1.0) }
+    var srfSelected by remember { mutableStateOf(1.0) }
 
     var tunnelSpan by remember { mutableStateOf(8.0f) }
     var esrSelected by remember { mutableStateOf(1.3f) }
@@ -2484,61 +2373,61 @@ fun QSystemPanel(
     val qScore = (if (rqd <= 0.0) 10.0 else rqd) / jnSelected * (jrSelected / jaSelected) * (jwSelected / srfSelected)
 
     val qClass = when {
-        qScore < 0.01 -> if (isFarsiMode) "به طور استثنایی ضعیف" else "Exceptionally poor"
-        qScore < 0.1 -> if (isFarsiMode) "فوق‌العاده ضعیف" else "Extremely poor"
-        qScore < 1.0 -> if (isFarsiMode) "بسیار ضعیف" else "Very poor"
-        qScore < 4.0 -> if (isFarsiMode) "ضعیف" else "Poor"
-        qScore < 10.0 -> if (isFarsiMode) "متوسط (نیمه‌پایدار)" else "Fair"
-        qScore < 40.0 -> if (isFarsiMode) "خوب (پایدار)" else "Good"
-        qScore < 100.0 -> if (isFarsiMode) "بسیار خوب" else "Very good"
-        qScore < 400.0 -> if (isFarsiMode) "فوق‌العاده خوب" else "Extremely good"
-        else -> if (isFarsiMode) "به طور استثنایی عالی" else "Exceptionally good"
+        qScore < 0.01 -> "Exceptionally poor"
+        qScore < 0.1 -> "Extremely poor"
+        qScore < 1.0 -> "Very poor"
+        qScore < 4.0 -> "Poor"
+        qScore < 10.0 -> "Fair"
+        qScore < 40.0 -> "Good"
+        qScore < 100.0 -> "Very good"
+        qScore < 400.0 -> "Extremely good"
+        else -> "Exceptionally good"
     }
 
     val jnOptions = listOf(
-        0.5 to (if (isFarsiMode) "سنگ یکپارچه، بدون درزه یا درزه‌های خیلی کم (Jn = 0.5)" else "Massive, no or few joints (Jn = 0.5)"),
-        1.0 to (if (isFarsiMode) "یک دسته درزه (Jn = 1.0)" else "One joint set (Jn = 1.0)"),
-        2.0 to (if (isFarsiMode) "یک دسته درزه به همراه درزه تصادفی (Jn = 2.0)" else "One joint set plus random (Jn = 2.0)"),
-        4.0 to (if (isFarsiMode) "دو دسته درزه (Jn = 4.0)" else "Two joint sets (Jn = 4.0)"),
-        6.0 to (if (isFarsiMode) "دو دسته درزه به همراه درزه تصادفی (Jn = 6.0)" else "Two joint sets plus random (Jn = 6.0)"),
-        9.0 to (if (isFarsiMode) "سه دسته درزه (Jn = 9.0)" else "Three joint sets (Jn = 9.0)"),
-        12.0 to (if (isFarsiMode) "سه دسته درزه به همراه درزه تصادفی (Jn = 12.0)" else "Three joint sets plus random (Jn = 12.0)"),
-        15.0 to (if (isFarsiMode) "چهار دسته درزه یا بیشتر (Jn = 15.0)" else "Four or more joint sets (Jn = 15.0)"),
-        20.0 to (if (isFarsiMode) "سنگ کاملاً خردشده، شبیه خاک (Jn = 20.0)" else "Crushed rock, earth-like (Jn = 20.0)")
+        0.5 to "Massive, no or few joints (Jn = 0.5)",
+        1.0 to "One joint set (Jn = 1.0)",
+        2.0 to "One joint set plus random (Jn = 2.0)",
+        4.0 to "Two joint sets (Jn = 4.0)",
+        6.0 to "Two joint sets plus random (Jn = 6.0)",
+        9.0 to "Three joint sets (Jn = 9.0)",
+        12.0 to "Three joint sets plus random (Jn = 12.0)",
+        15.0 to "Four or more joint sets (Jn = 15.0)",
+        20.0 to "Crushed rock, earth-like (Jn = 20.0)"
     )
 
     val jrOptions = listOf(
-        4.0 to (if (isFarsiMode) "درزه‌های غیرممتد و گسسته (Jr = 4.0)" else "Discontinuous joints (Jr = 4.0)"),
-        3.0 to (if (isFarsiMode) "زبر یا موج‌دار، ناهموار (Jr = 3.0)" else "Rough or undulating, rustic (Jr = 3.0)"),
-        2.0 to (if (isFarsiMode) "صاف و موج‌دار (Jr = 2.0)" else "Smooth, undulating (Jr = 2.0)"),
-        1.5 to (if (isFarsiMode) "زبر یا ناهموار، صفحه‌ای (Jr = 1.5)" else "Rough or irregular, planar (Jr = 1.5)"),
-        1.0 to (if (isFarsiMode) "صاف و صفحه‌ای (Jr = 1.0)" else "Smooth, planar (Jr = 1.0)"),
-        0.5 to (if (isFarsiMode) "آینه‌لغز یا لغزنده، صفحه‌ای (Jr = 0.5)" else "Slickensided, planar (Jr = 0.5)")
+        4.0 to "Discontinuous joints (Jr = 4.0)",
+        3.0 to "Rough or undulating (Jr = 3.0)",
+        2.0 to "Smooth, undulating (Jr = 2.0)",
+        1.5 to "Rough or irregular, planar (Jr = 1.5)",
+        1.0 to "Smooth, planar (Jr = 1.0)",
+        0.5 to "Slickensided, planar (Jr = 0.5)"
     )
 
     val jaOptions = listOf(
-        0.75 to (if (isFarsiMode) "درزه‌های کاملاً جوش‌خورده با پرکننده سخت (Ja = 0.75)" else "Tightly healed, hard filler (Ja = 0.75)"),
-        1.0 to (if (isFarsiMode) "دیواره‌های دست‌نخورده، فقط لکه‌دار (Ja = 1.0)" else "Unaltered walls, surface staining only (Ja = 1.0)"),
-        2.0 to (if (isFarsiMode) "دیواره‌های درزه کمی دگرگون‌شده، پرکننده ماسه‌ای (Ja = 2.0)" else "Slightly altered joint walls, sandy filler (Ja = 2.0)"),
-        3.0 to (if (isFarsiMode) "پوشش‌های رسی-ماسی یا لای‌دار (Ja = 3.0)" else "Silty- or sandy-clay coatings (Ja = 3.0)"),
-        4.0 to (if (isFarsiMode) "پوشش‌های نرم‌شونده رسی رسوبی (Ja = 4.0)" else "Softening clay mineral coatings (Ja = 4.0)"),
-        8.0 to (if (isFarsiMode) "پرکننده رسی متورم‌شونده مانند بنتونیت (Ja = 8.0)" else "Swelling clay filler e.g. bentonite (Ja = 8.0)")
+        0.75 to "Tightly healed, hard filler (Ja = 0.75)",
+        1.0 to "Unaltered walls, surface staining only (Ja = 1.0)",
+        2.0 to "Slightly altered joint walls, sandy filler (Ja = 2.0)",
+        3.0 to "Silty- or sandy-clay coatings (Ja = 3.0)",
+        4.0 to "Softening clay mineral coatings (Ja = 4.0)",
+        8.0 to "Swelling clay filler e.g. bentonite (Ja = 8.0)"
     )
 
     val jwOptions = listOf(
-        1.0 to (if (isFarsiMode) "خشک یا جریان جزئی و ناچیز آب (Jw = 1.0)" else "Dry, minor inflow (Jw = 1.0)"),
-        0.66 to (if (isFarsiMode) "جریان آب متوسط با فشار گذرا (Jw = 0.66)" else "Medium inflow, transient pressure (Jw = 0.66)"),
-        0.5 to (if (isFarsiMode) "جریان آب زیاد، فشار بالا در درزه‌های باز (Jw = 0.5)" else "Large inflow, high pressure in open joints (Jw = 0.5)"),
-        0.33 to (if (isFarsiMode) "جریان بسیار شدید آب همراه با شستشوی پرکننده (Jw = 0.33)" else "Large inflow with washouts of filler (Jw = 0.33)"),
-        0.1 to (if (isFarsiMode) "جریان آب فوق‌العاده شدید و استثنایی (Jw = 0.1)" else "Exceptionally high inflow (Jw = 0.1)")
+        1.0 to "Dry, minor inflow (Jw = 1.0)",
+        0.66 to "Medium inflow, transient pressure (Jw = 0.66)",
+        0.5 to "Large inflow, high pressure in open joints (Jw = 0.5)",
+        0.33 to "Large inflow with washouts of filler (Jw = 0.33)",
+        0.1 to "Exceptionally high inflow (Jw = 0.1)"
     )
 
     val srfOptions = listOf(
-        1.0 to (if (isFarsiMode) "سرباره با عمق متوسط، تنش پایدار (SRF = 1.0)" else "Medium depth overburden, stable stress (SRF = 1.0)"),
-        2.5 to (if (isFarsiMode) "تنش بالا، ساختار پایدار و محکم (SRF = 2.5)" else "High stress, tight stable structure (SRF = 2.5)"),
-        5.0 to (if (isFarsiMode) "مچالگی ملایم، زون‌های برشی رسی پلاستیک (SRF = 5.0)" else "Mild squeezing, plastic clay shear zones (SRF = 5.0)"),
-        10.0 to (if (isFarsiMode) "سنگ مچاله‌شونده سنگین، عمق بسیار زیاد (SRF = 10.0)" else "Heavy squeezing rock, large depth (SRF = 10.0)"),
-        20.0 to (if (isFarsiMode) "رس متورم‌شونده، هیدراتاسیون فعال (SRF = 20.0)" else "Swelling clay, active hydration (SRF = 20.0)")
+        1.0 to "Medium depth overburden, stable stress (SRF = 1.0)",
+        2.5 to "High stress, tight stable structure (SRF = 2.5)",
+        5.0 to "Mild squeezing, plastic clay shear zones (SRF = 5.0)",
+        10.0 to "Heavy squeezing rock, large depth (SRF = 10.0)",
+        20.0 to "Swelling clay, active hydration (SRF = 20.0)"
     )
 
     LazyColumn(
@@ -2553,20 +2442,20 @@ fun QSystemPanel(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = if (isFarsiMode) "ماشین‌حساب ژئوتکنیکی سیستم Q بارتون" else "Barton's Q-System Geotechnical Calculator", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 13.sp, 
+                        text = "Barton's Q-System Geotechnical Calculator",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = if (isFarsiMode) "فرمول محاسباتی: Q = (RQD / Jn) * (Jr / Ja) * (Jw / SRF)" else "Computational Formula: Q = (RQD/Jn) * (Jr/Ja) * (Jw/SRF)", 
-                        fontSize = 11.sp, 
+                        text = "Computational Formula: Q = (RQD/Jn) * (Jr/Ja) * (Jw/SRF)",
+                        fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (isFarsiMode) "ابزار صحرایی برای رده‌بندی ساختاری کیفیت توده سنگ جهت ارزیابی پایداری هسته حفاری، تونل‌ها و مغارهای معدنی زیرزمینی." else "Field tool for structural rock mass quality classification to assess borehole core and underground mine stability.", 
-                        fontSize = 10.sp, 
+                        text = "Field tool for structural rock mass quality classification to assess borehole core and underground mine stability.",
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -2577,22 +2466,29 @@ fun QSystemPanel(
             OutlinedTextField(
                 value = locName,
                 onValueChange = { locName = it; if (it.isNotBlank()) locError = false },
-                label = { Text(if (isFarsiMode) "نام موقعیت (مانند پرتال تونل، دیواره شرقی کارگاه)" else "Location Name (e.g. Tunnel Portal, East Pit wall)") },
+                label = { Text("Location Name (e.g. Tunnel Portal, East Pit wall)") },
                 modifier = Modifier.fillMaxWidth(),
                 isError = locError,
                 shape = RoundedCornerShape(8.dp)
             )
             if (locError) {
-                Text(if (isFarsiMode) "نام موقعیت جهت ثبت لاگ اجباری است." else "Location name is required to save the log.", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
+                Text("Location name is required to save the log.", color = MaterialTheme.colorScheme.error, fontSize = 9.sp)
             }
         }
 
         item {
-            var showImportDialog by remember { mutableStateOf(false) }
-            
             Button(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                onClick = {
+                    onOpenCoreRunImport?.invoke { bhCode, run ->
+                        locName = "BH-$bhCode Run-${run.runNumber}"
+                        locError = false
+                        rqdStr = run.rqdPercent.toString()
+
+                        val importNotes = "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}."
+                        notes = importNotes + "\n" + notes
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 48.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = MaterialTheme.colorScheme.onTertiaryContainer
@@ -2602,30 +2498,9 @@ fun QSystemPanel(
                 Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (isFarsiMode) "بارگذاری داده‌ها از مغزه‌های حفاری" else "Import from Borehole Core Runs",
+                    text = "Import from Borehole Core Runs",
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.5.sp
-                )
-            }
-
-            if (showImportDialog) {
-                BoreholeCoreRunImportDialog(
-                    viewModel = viewModel,
-                    projectId = projectId,
-                    onDismiss = { showImportDialog = false },
-                    onImport = { bhCode, run ->
-                        locName = "BH-$bhCode Run-${run.runNumber}"
-                        locError = false
-                        rqdStr = run.rqdPercent.toString()
-                        
-                        val importNotes = if (isFarsiMode) {
-                            "بارگذاری شده از گمانه $bhCode ران ${run.runNumber} (لیتولوژی: ${run.lithology})."
-                        } else {
-                            "Loaded from Borehole $bhCode Core Run #${run.runNumber}. Lithology: ${run.lithology}."
-                        }
-                        notes = importNotes + "\n" + notes
-                        showImportDialog = false
-                    }
                 )
             }
         }
@@ -2634,7 +2509,7 @@ fun QSystemPanel(
             OutlinedTextField(
                 value = rqdStr,
                 onValueChange = { rqdStr = it },
-                label = { Text(if (isFarsiMode) "شاخص کیفیت سنگ، RQD (بین 0 تا 100)" else "Rock Quality Designation, RQD (0 - 100)") },
+                label = { Text("Rock Quality Designation, RQD (0 - 100)") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp)
@@ -2643,9 +2518,9 @@ fun QSystemPanel(
 
         item {
             Text(
-                text = if (isFarsiMode) "ضریب سیستم درزه‌داری (Jn):" else "Joint Set Number (Jn):", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 11.sp, 
+                text = "Joint Set Number (Jn):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.primary
             )
             var expanded by remember { mutableStateOf(false) }
@@ -2672,9 +2547,9 @@ fun QSystemPanel(
 
         item {
             Text(
-                text = if (isFarsiMode) "شاخص زبری ناهمواری درزه (Jr):" else "Joint Roughness (Jr):", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 11.sp, 
+                text = "Joint Roughness (Jr):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.primary
             )
             var expanded by remember { mutableStateOf(false) }
@@ -2701,9 +2576,9 @@ fun QSystemPanel(
 
         item {
             Text(
-                text = if (isFarsiMode) "ضریب تغییر و دگرگونی دیواره و اصطکاک (Ja):" else "Joint Alteration & Friction (Ja):", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 11.sp, 
+                text = "Joint Alteration & Friction (Ja):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.primary
             )
             var expanded by remember { mutableStateOf(false) }
@@ -2730,9 +2605,9 @@ fun QSystemPanel(
 
         item {
             Text(
-                text = if (isFarsiMode) "ضریب جریان آب درون درزه (Jw):" else "Joint Water Factor (Jw):", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 11.sp, 
+                text = "Joint Water Factor (Jw):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.primary
             )
             var expanded by remember { mutableStateOf(false) }
@@ -2759,9 +2634,9 @@ fun QSystemPanel(
 
         item {
             Text(
-                text = if (isFarsiMode) "ضریب کاهش تنش (SRF):" else "Stress Reduction Factor (SRF):", 
-                fontWeight = FontWeight.Bold, 
-                fontSize = 11.sp, 
+                text = "Stress Reduction Factor (SRF):",
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.primary
             )
             var expanded by remember { mutableStateOf(false) }
@@ -2794,9 +2669,9 @@ fun QSystemPanel(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (isFarsiMode) "مقدار محاسبه‌شده شاخص ساختاری Q:" else "Calculated Structural Q-Value:", 
-                        fontWeight = FontWeight.Bold, 
-                        fontSize = 10.sp, 
+                        text = "Calculated Structural Q-Value:",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Row(
@@ -2813,24 +2688,23 @@ fun QSystemPanel(
                         )
                     }
                     Text(
-                        text = (if (isFarsiMode) "کلاس کیفی توده سنگ: " else "Rock Quality Class: ") + qClass,
+                        text = "Rock Quality Class: $qClass",
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                    
+
                     Spacer(Modifier.height(4.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                     Spacer(Modifier.height(4.dp))
 
                     Text(
-                        text = if (isFarsiMode) "🔬 شبیه‌ساز مهندسی نگهداری تونل (استاندارد بارتون و گریمستاد)" else "🔬 Scientific Tunnel Support Simulator (Barton & Grimstad Standard)",
+                        text = "Scientific Tunnel Support Simulator (Barton & Grimstad Standard)",
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
 
-                    // Tunnel Span entry
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2838,8 +2712,8 @@ fun QSystemPanel(
                     ) {
                         Column(modifier = Modifier.weight(1.1f)) {
                             Text(
-                                text = (if (isFarsiMode) "عرض دهانه تونل: " else "Tunnel Span / Width: ") + String.format(Locale.US, "%.1f", tunnelSpan) + " m", 
-                                fontSize = 11.sp, 
+                                text = "Tunnel Span / Width: " + String.format(Locale.US, "%.1f", tunnelSpan) + " m",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Slider(
@@ -2850,16 +2724,15 @@ fun QSystemPanel(
                             )
                         }
 
-                        // ESR Selector
                         Column(modifier = Modifier.weight(0.9f)) {
-                            Text(if (isFarsiMode) "ضریب کاربری ESR:" else "ESR Ratio:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("ESR Ratio:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             var esrExpanded by remember { mutableStateOf(false) }
                             val esrOptions = listOf(
-                                0.8f to (if (isFarsiMode) "0.8 تونل‌های اصلی" else "0.8 Tunnels"),
-                                1.0f to (if (isFarsiMode) "1.0 راه‌آهن/بزرگراه" else "1.0 Rail/Road"),
-                                1.3f to (if (isFarsiMode) "1.3 آبراهه/مجاری" else "1.3 Conduits"),
-                                1.6f to (if (isFarsiMode) "1.6 مغارهای معدنی" else "1.6 Mining Drifts"),
-                                3.0f to (if (isFarsiMode) "3.0 تونل موقت" else "3.0 Temp Shafts")
+                                0.8f to "0.8 Tunnels",
+                                1.0f to "1.0 Rail/Road",
+                                1.3f to "1.3 Conduits",
+                                1.6f to "1.6 Mining Drifts",
+                                3.0f to "3.0 Temp Shafts"
                             )
                             Box {
                                 OutlinedButton(
@@ -2886,29 +2759,26 @@ fun QSystemPanel(
                         }
                     }
 
-                    // Perform precise engineering math
                     val deValue = tunnelSpan / esrSelected
                     val maxUnsupportedSpan = 2.0 * esrSelected * Math.pow(qScore, 0.4)
                     val boltLength = 2.0 + (0.15 * tunnelSpan / esrSelected)
 
-                    // Spacing estimates (continuous curve modeling based on Q-value)
                     val boltSpacingVal = if (qScore < 0.001) {
                         0.8
                     } else if (qScore < 0.1) {
-                        0.8 + 0.15 * Math.log10(qScore * 1000) // 0.8m to 1.1m
+                        0.8 + 0.15 * Math.log10(qScore * 1000)
                     } else if (qScore < 10) {
-                        1.1 + 0.35 * Math.log10(qScore * 10) // 1.1m to 1.8m
+                        1.1 + 0.35 * Math.log10(qScore * 10)
                     } else {
-                        1.8 + 0.5 * Math.log10(qScore / 10) // 1.8m to 3.0m
+                        1.8 + 0.5 * Math.log10(qScore / 10)
                     }
                     val finalBoltSpacing = boltSpacingVal.coerceIn(0.8, 3.0)
 
-                    // Shotcrete Thickness formula (based on Q and equivalent dimension De)
                     val baseShotcreteThickness = when {
                         qScore < 0.001 -> 250f
                         qScore < 0.01 -> 160f + 45f * (3f - Math.log10(qScore * 100000).toFloat())
                         qScore < 0.1 -> 100f + 30f * (2f - Math.log10(qScore * 1000).toFloat())
-                        qScore < 1.0 -> 60f + 20f * (1f - Math.log10(qScore * 10).toFloat()) // Fixed domain term to keep it robust
+                        qScore < 1.0 -> 60f + 20f * (1f - Math.log10(qScore * 10).toFloat())
                         qScore < 10.0 -> 30f + 15f * (1f - Math.log10(qScore).toFloat())
                         qScore < 40.0 -> 0f + 10f * (1f - Math.log10(qScore / 10).toFloat())
                         else -> 0f
@@ -2916,26 +2786,23 @@ fun QSystemPanel(
                     val sizeFactor = Math.pow(deValue / 6.0, 0.25).toFloat().coerceIn(0.5f, 2.0f)
                     val shotcreteThicknessMm = (baseShotcreteThickness * sizeFactor).coerceIn(0f, 300f)
 
-                    // Support Class Category designation (Grimstad 9 Classes)
                     val (supportClassStr, supportClassDesc) = when {
-                        qScore < 0.001 -> (if (isFarsiMode) "رده نگهداری ۹" else "Category 9") to (if (isFarsiMode) "لاینینگ کامل بتن ریخته‌شده یا بتن پاششی به شدت مسلح (>200mm)." else "Cast concrete lining or extremely thick reinforced ribs (>200mm shotcrete).")
-                        qScore < 0.01 -> (if (isFarsiMode) "رده نگهداری ۸" else "Category 8") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک با شاتکریت الیافی ضخیم >150mm و قاب‌های سنگین فولادی." else "Systematic bolting with >150mm fiber-reinforced shotcrete and heavy steel arches.")
-                        qScore < 0.1 -> (if (isFarsiMode) "رده نگهداری ۷" else "Category 7") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک با شاتکریت الیافی 120-150mm و قاب‌های تقویت‌شده (RRS)." else "Systematic bolting with 120-150mm fiber-reinforced shotcrete and reinforced ribs (RRS).")
-                        qScore < 1.0 -> (if (isFarsiMode) "رده نگهداری ۶" else "Category 6") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک با شاتکریت الیافی به ضخامت 90-120mm." else "Systematic bolting with 90-120mm fiber-reinforced shotcrete.")
-                        qScore < 4.0 -> (if (isFarsiMode) "رده نگهداری ۵" else "Category 5") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک با شاتکریت الیافی به ضخامت 50-90mm." else "Systematic bolting with 50-90mm fiber-reinforced shotcrete.")
-                        qScore < 10.0 -> (if (isFarsiMode) "رده نگهداری ۴" else "Category 4") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک با شاتکریت ساده به ضخامت 50mm." else "Systematic bolting with 50mm unreinforced shotcrete.")
-                        qScore < 40.0 -> (if (isFarsiMode) "رده نگهداری ۳" else "Category 3") to (if (isFarsiMode) "پیچ‌سنگ سیستماتیک همراه با شاتکریت موضعی پراکنده برحسب نیاز." else "Systematic bolting, spot shotcrete as needed.")
-                        qScore < 1000.0 -> (if (isFarsiMode) "رده نگهداری ۲" else "Category 2") to (if (isFarsiMode) "پیچ‌سنگ موضعی، معمولاً دیواره‌ها نیازی به نگهداری دائمی ندارند." else "Spot bolting, usually unsupported walls.")
-                        else -> (if (isFarsiMode) "رده نگهداری ۱" else "Category 1") to (if (isFarsiMode) "توده سنگ پایدار، کاملاً بدون نیاز به نگهداری." else "Completely unsupported rock mass.")
+                        qScore < 0.001 -> "Category 9" to "Cast concrete lining or extremely thick reinforced ribs (>200mm shotcrete)."
+                        qScore < 0.01 -> "Category 8" to "Systematic bolting with >150mm fiber-reinforced shotcrete and heavy steel arches."
+                        qScore < 0.1 -> "Category 7" to "Systematic bolting with 120-150mm fiber-reinforced shotcrete and reinforced ribs (RRS)."
+                        qScore < 1.0 -> "Category 6" to "Systematic bolting with 90-120mm fiber-reinforced shotcrete."
+                        qScore < 4.0 -> "Category 5" to "Systematic bolting with 50-90mm fiber-reinforced shotcrete."
+                        qScore < 10.0 -> "Category 4" to "Systematic bolting with 50mm unreinforced shotcrete."
+                        qScore < 40.0 -> "Category 3" to "Systematic bolting, spot shotcrete as needed."
+                        qScore < 1000.0 -> "Category 2" to "Spot bolting, usually unsupported walls."
+                        else -> "Category 1" to "Completely unsupported rock mass."
                     }
 
-                    // Barton Active Support Pressure (P_roof)
                     val safeJr = if (jrSelected <= 0.0) 1.0 else jrSelected
                     val safeJn = if (jnSelected <= 0.0) 1.0 else jnSelected
                     val pRoofKgCm2 = (2.0 * Math.sqrt(safeJn)) / (3.0 * safeJr * Math.pow(qScore, 1.0/3.0))
                     val pRoofKpa = pRoofKgCm2 * 98.0665
 
-                    // Render dynamic values inside nice layout
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2947,9 +2814,9 @@ fun QSystemPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "کلاس نگهداری" else "SUPPORT CLASS", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "SUPPORT CLASS",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(supportClassStr, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
@@ -2964,16 +2831,16 @@ fun QSystemPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "طرح چیدمان راک‌بولت" else "BOLTING SCHEME", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "BOLTING SCHEME",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text("S: ${String.format(Locale.US, "%.2f", finalBoltSpacing)}m | L: ${String.format(Locale.US, "%.2f", boltLength)}m", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = if (isFarsiMode) "فاصله سیستماتیک راک‌بولت (S) و طول آنها (L)." else "Suggested systematic spacing and length of structural rock bolts.", 
-                                    fontSize = 9.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Suggested systematic spacing and length of structural rock bolts.",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -2991,21 +2858,21 @@ fun QSystemPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "شاتکریت مسلح الیافی" else "FIBER SHOTCRETE (S(fr))", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "FIBER SHOTCRETE (S(fr))",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = if (shotcreteThicknessMm > 0) "${shotcreteThicknessMm.toInt()} mm" else (if (isFarsiMode) "بدون نیاز" else "None Required"), 
-                                    fontSize = 14.sp, 
-                                    fontWeight = FontWeight.ExtraBold, 
-                                    color = if (shotcreteThicknessMm > 0) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurface
+                                    text = if (shotcreteThicknessMm > 0) "${shotcreteThicknessMm.toInt()} mm" else "None Required",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (shotcreteThicknessMm > 0) Color(0xFF15803D) else MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (isFarsiMode) "ضخامت شاتکریت الیاف‌دار تاییدشده گریمستاد." else "Fiber-reinforced concrete thickness computed via Grimstad criteria.", 
-                                    fontSize = 9.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Fiber-reinforced concrete thickness computed via Grimstad criteria.",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -3018,16 +2885,16 @@ fun QSystemPanel(
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "فشار فعال نگهداری (Pr)" else "SUPPORT PRESSURE (Pr)", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "SUPPORT PRESSURE (Pr)",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text("${String.format(Locale.US, "%.1f", pRoofKpa)} kPa", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC62828))
                                 Text(
-                                    text = if (isFarsiMode) "معادل بار فعال ${String.format(Locale.US, "%.3f", pRoofKgCm2)} کیلوگرم بر سانتی‌متر مربع." else "Equivalent to ${String.format(Locale.US, "%.3f", pRoofKgCm2)} kg/cm² active reinforcement load.", 
-                                    fontSize = 9.sp, 
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, 
+                                    text = "Equivalent to ${String.format(Locale.US, "%.3f", pRoofKgCm2)} kg/cm² active reinforcement load.",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 11.sp
                                 )
                             }
@@ -3046,19 +2913,19 @@ fun QSystemPanel(
                         ) {
                             Column {
                                 Text(
-                                    text = if (isFarsiMode) "حداکثر دهانه بدون نگهداری" else "MAX UNSUPPORTED SPAN", 
-                                    fontSize = 8.sp, 
-                                    fontWeight = FontWeight.Bold, 
+                                    text = "MAX UNSUPPORTED SPAN",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "${String.format(Locale.US, "%.2f", maxUnsupportedSpan)} " + (if (isFarsiMode) "متر" else "meters"), 
-                                    fontSize = 14.sp, 
+                                    text = "${String.format(Locale.US, "%.2f", maxUnsupportedSpan)} meters",
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
                             }
                             Text(
-                                text = (if (isFarsiMode) "بعد معادل (De): " else "Equivalent Dimension (De): ") + String.format(Locale.US, "%.2f", deValue),
+                                text = "Equivalent Dimension (De): " + String.format(Locale.US, "%.2f", deValue),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -3068,7 +2935,7 @@ fun QSystemPanel(
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (isFarsiMode) "مدل ترسیمی و الگوی مقطع پایدارسازی تونل:" else "Tunnel Support Cross Section Simulation Pattern:",
+                        text = "Tunnel Support Cross Section Simulation Pattern:",
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3123,164 +2990,156 @@ fun QSystemPanel(
                             // 1. Fiber shotcrete coloring surrounding path
                             if (shotcreteThicknessMm > 0) {
                                 val strokeWidth = (shotcreteThicknessMm / 10f).coerceIn(3f, 15f)
-                                drawPath(
-                                    path = path,
-                                    color = Color(0xFF4CAF50).copy(alpha = 0.8f),
-                                    style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                        width = strokeWidth,
-                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    drawPath(
+                                        path = path,
+                                        color = Color(0xFF15803D).copy(alpha = 0.85f),
+                                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                            width = strokeWidth,
+                                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                        )
                                     )
-                                )
-                            }
-                            
-                            // 2. Protruding radial Rock Bolts
-                            val boltLenPx = (boltLength * scale * 1.5f).toFloat() // exaggerated to show visual difference nicely
-                            val numBolts = 7
-                            for (i in 0 until numBolts) {
-                                val angleRad = Math.toRadians(15.0 + i * (150.0 / (numBolts - 1))).toFloat()
-                                val cos = Math.cos(angleRad.toDouble()).toFloat()
-                                val sin = Math.sin(angleRad.toDouble()).toFloat()
-                                
-                                val archX = centerX + tunnelRadius * cos
-                                val archY = centerY - tunnelRadius * 0.4f - tunnelRadius * sin
-                                
-                                val endX = archX + boltLenPx * cos
-                                val endY = archY - boltLenPx * sin
-                                
-                                // Anchor bolt line
+                                }
+
+                                val boltLenPx = (boltLength * scale * 1.5f).toFloat()
+                                val numBolts = 7
+                                for (i in 0 until numBolts) {
+                                    val angleRad = Math.toRadians(15.0 + i * (150.0 / (numBolts - 1))).toFloat()
+                                    val cos = Math.cos(angleRad.toDouble()).toFloat()
+                                    val sin = Math.sin(angleRad.toDouble()).toFloat()
+
+                                    val archX = centerX + tunnelRadius * cos
+                                    val archY = centerY - tunnelRadius * 0.4f - tunnelRadius * sin
+
+                                    val endX = archX + boltLenPx * cos
+                                    val endY = archY - boltLenPx * sin
+
+                                    drawLine(
+                                        color = Color(0xFFFF9100),
+                                        start = androidx.compose.ui.geometry.Offset(archX, archY),
+                                        end = androidx.compose.ui.geometry.Offset(endX, endY),
+                                        strokeWidth = 3f
+                                    )
+                                    drawCircle(
+                                        color = Color(0xFFFFCC80),
+                                        radius = 4f,
+                                        center = androidx.compose.ui.geometry.Offset(archX, archY)
+                                    )
+                                }
+
                                 drawLine(
-                                    color = Color(0xFFFF9100),
-                                    start = androidx.compose.ui.geometry.Offset(archX, archY),
-                                    end = androidx.compose.ui.geometry.Offset(endX, endY),
-                                    strokeWidth = 3f
-                                )
-                                
-                                // Anchor washer dot on face
-                                drawCircle(
-                                    color = Color(0xFFFFCC80),
-                                    radius = 4f,
-                                    center = androidx.compose.ui.geometry.Offset(archX, archY)
+                                    color = Color.White.copy(alpha = 0.3f),
+                                    start = androidx.compose.ui.geometry.Offset(centerX - tunnelRadius, centerY),
+                                    end = androidx.compose.ui.geometry.Offset(centerX + tunnelRadius, centerY),
+                                    strokeWidth = 2f
                                 )
                             }
-                            
-                            // Tunnel floor roadway line
-                            drawLine(
-                                color = Color.White.copy(alpha = 0.3f),
-                                start = androidx.compose.ui.geometry.Offset(centerX - tunnelRadius, centerY),
-                                end = androidx.compose.ui.geometry.Offset(centerX + tunnelRadius, centerY),
-                                strokeWidth = 2f
-                            )
-                        }
-                        
-                        // Dimensions label overlay at bottom left of Canvas
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(8.dp)
-                                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = (if (isFarsiMode) "دهانه تونل: " else "Tunnel Span: ") + String.format(Locale.US, "%.1f", tunnelSpan) + "m", 
-                                color = Color.White, 
-                                fontSize = 8.sp, 
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (shotcreteThicknessMm > 0) {
+
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(8.dp)
+                                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
                                 Text(
-                                    text = (if (isFarsiMode) "شاتکریت الیافی: " else "Shotcrete: ") + "${shotcreteThicknessMm.toInt()}mm", 
-                                    color = Color(0xFF81C784), 
-                                    fontSize = 8.sp, 
+                                    text = "Tunnel Span: " + String.format(Locale.US, "%.1f", tunnelSpan) + "m",
+                                    color = Color.White,
+                                    fontSize = 8.sp,
                                     fontWeight = FontWeight.Bold
                                 )
-                            } else {
-                                Text(if (isFarsiMode) "شاتکریت: بدون نیاز" else "Shotcrete: None", color = Color.White, fontSize = 8.sp)
+                                if (shotcreteThicknessMm > 0) {
+                                    Text(
+                                        text = "Shotcrete: ${shotcreteThicknessMm.toInt()}mm",
+                                        color = Color(0xFF81C784),
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Text("Shotcrete: None", color = Color.White, fontSize = 8.sp)
+                                }
                             }
-                        }
-                        
-                        // Dimensions label overlay at bottom right of Canvas
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
+
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                                    .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Bolt Length: " + String.format(Locale.US, "%.2f", boltLength) + "m",
+                                    color = Color(0xFFFFE082),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Bolt Spacing: " + String.format(Locale.US, "%.2f", finalBoltSpacing) + "m",
+                                    color = Color(0xFFFFB74D),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
                             Text(
-                                text = (if (isFarsiMode) "طول راک‌بولت: " else "Bolt Length: ") + String.format(Locale.US, "%.2f", boltLength) + "m", 
-                                color = Color(0xFFFFE082), 
-                                fontSize = 8.sp, 
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = (if (isFarsiMode) "فاصله گام‌ها: " else "Bolt Spacing: ") + String.format(Locale.US, "%.2f", finalBoltSpacing) + "m", 
-                                color = Color(0xFFFFB74D), 
-                                fontSize = 8.sp, 
-                                fontWeight = FontWeight.Bold
+                                text = "Geotechnical Support Design Cross-Section (ESR = ${String.format(Locale.US, "%.1f", esrSelected)})",
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 6.dp)
                             )
                         }
-                        
-                        Text(
-                            text = (if (isFarsiMode) "پروفیل مقطع طراحی سیستم نگهداری تجربی" else "Geotechnical Support Design Cross-Section") + " (ESR = ${String.format(Locale.US, "%.1f", esrSelected)})",
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .padding(top = 6.dp)
-                        )
                     }
                 }
             }
-        }
 
-        item {
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(if (isFarsiMode) "یادداشت‌های صحرایی / بررسی ژئومکانیکی درزه‌ها" else "Field Notes / Structural joint comments") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp)
-            )
-        }
+            item {
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Field Notes / Structural joint comments") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            }
 
-        item {
-            Button(
-                onClick = {
-                    if (locName.isBlank()) {
-                        locError = true
-                    } else {
-                        locError = false
-                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                        viewModel.saveRockMechanicsEvaluation(
-                            RockMechanicsEvaluation(
-                                projectId = projectId,
-                                locationName = locName,
-                                evaluationType = "Q-System",
-                                evaluationDate = sdf.format(Date()),
-                                rmiUcs = rqd,
-                                rmiJp = jnSelected,
-                                rmiValue = qScore,
-                                notes = "Jn: $jnSelected, Jr: $jrSelected, Ja: $jaSelected, Jw: $jwSelected, SRF: $srfSelected\n$notes"
+            item {
+                Button(
+                    onClick = {
+                        if (locName.isBlank()) {
+                            locError = true
+                        } else {
+                            locError = false
+                            val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                            viewModel.saveRockMechanicsEvaluation(
+                                RockMechanicsEvaluation(
+                                    projectId = projectId,
+                                    locationName = locName,
+                                    evaluationType = "Q-System",
+                                    evaluationDate = sdf.format(Date()),
+                                    rmiUcs = rqd,
+                                    rmiJp = jnSelected,
+                                    rmiValue = qScore,
+                                    notes = "Jn: $jnSelected, Jr: $jrSelected, Ja: $jaSelected, Jw: $jwSelected, SRF: $srfSelected\n$notes"
+                                )
                             )
-                        )
-                        locName = ""
-                        notes = ""
-                        val successMsg = if (isFarsiMode) "محاسبات ژئوتکنیکی سیستم Q بارتون با موفقیت ثبت شد!" else "Geotechnical Barton Q Log committed successfully!"
-                        Toast.makeText(viewModel.application, successMsg, Toast.LENGTH_SHORT).show()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = locName.isNotBlank(),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (isFarsiMode) "ذخیره لاگ سیستم Q بارتون" else "Commit Q-System Log")
+                            locName = ""
+                            notes = ""
+                            Toast.makeText(viewModel.application, "Geotechnical Barton Q Log committed successfully!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = locName.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Default.Save, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Commit Q-System Log")
+                }
             }
         }
     }
-}
 
 @Composable
 fun KinematicStereonetPanel(
@@ -3321,16 +3180,16 @@ fun KinematicStereonetPanel(
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
             <style>
                 body {
-                    background-color: #0c100d;
-                    color: #fff;
+                    background-color: #0F172A;
+                    color: #F8FAFC;
                     font-family: system-ui, -apple-system, sans-serif;
                     padding: 8px;
                     margin: 0;
                     text-align: center;
                 }
                 canvas {
-                    background-color: #0c100d;
-                    border: 1px solid #444;
+                    background-color: #0F172A;
+                    border: 1px solid #334155;
                     border-radius: 8px;
                     display: block;
                     margin: 12px auto;
@@ -3338,11 +3197,11 @@ fun KinematicStereonetPanel(
                     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
                 }
                 .label {
-                    color: #0dffe1;
+                    color: #38BDF8;
                     font-weight: bold;
                 }
                 .card {
-                    background: #151c17;
+                    background: #1E293B;
                     border-radius: 8px;
                     padding: 10px;
                     margin-top: 8px;
@@ -3353,7 +3212,7 @@ fun KinematicStereonetPanel(
             </style>
         </head>
         <body>
-            <h4 style="margin:4px 0; color:#0dffe1;">3D Equal-Angle Schmidt Projection</h4>
+            <h4 style="margin:4px 0; color:#38BDF8;">3D Equal-Angle Schmidt Projection</h4>
             <canvas id="stereonet" width="300" height="300"></canvas>
             
             <div class="card">
@@ -3377,14 +3236,14 @@ fun KinematicStereonetPanel(
                     ctx.clearRect(0, 0, 300, 300);
                     
                     // Main circum
-                    ctx.strokeStyle = '#444';
+                    ctx.strokeStyle = '#64748B';
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     ctx.arc(cx, cy, r, 0, 2*Math.PI);
                     ctx.stroke();
 
                     // Net rings
-                    ctx.strokeStyle = '#222';
+                    ctx.strokeStyle = '#334155';
                     for (var r_ang = 20; r_ang <= 80; r_ang += 20) {
                         ctx.beginPath();
                         var rad_i = r * Math.tan((r_ang/2) * Math.PI / 180);
@@ -3393,7 +3252,7 @@ fun KinematicStereonetPanel(
                     }
 
                     // Card axes
-                    ctx.strokeStyle = '#2d332f';
+                    ctx.strokeStyle = '#475569';
                     ctx.beginPath();
                     ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
                     ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
@@ -3465,7 +3324,7 @@ fun KinematicStereonetPanel(
                         }
 
                         // Draw joint point
-                        ctx.fillStyle = inPlanarRegion ? '#ff5252' : (inToppleRegion ? '#ffab40' : '#4caf50');
+                        ctx.fillStyle = inPlanarRegion ? '#ff5252' : (inToppleRegion ? '#ffab40' : '#15803D');
                         ctx.beginPath();
                         ctx.arc(pt.x, pt.y, 5, 0, 2*Math.PI);
                         ctx.fill();
@@ -3498,7 +3357,6 @@ fun KinematicStereonetPanel(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val isFarsi = viewModel.isFarsiModeSetting.value
         if (projectObservations.isNotEmpty()) {
             Card(
                 shape = RoundedCornerShape(12.dp),
@@ -3518,17 +3376,14 @@ fun KinematicStereonetPanel(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsi) "برداشت‌های همگام‌سازی شده" else "Auto-Synced Discontinuities",
+                            text = "Auto-Synced Discontinuities",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isFarsi)
-                                "تعداد ${projectObservations.size} دسته درزه ساختاری فعال از بخش زمین‌شناسی بارگذاری شده است."
-                            else
-                                "${projectObservations.size} structural discontinuities loaded from Joint Mapping observations.",
+                            text = "${projectObservations.size} structural discontinuities loaded from Joint Mapping observations.",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3539,7 +3394,7 @@ fun KinematicStereonetPanel(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (isFarsi) "ویرایش برداشت‌ها" else "Edit Joints",
+                                text = "Edit Joints",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -3566,16 +3421,13 @@ fun KinematicStereonetPanel(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsi) "برداشتی یافت نشد" else "No Discontinuities Found",
+                            text = "No Discontinuities Found",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = if (isFarsi)
-                                "هیچ درزه یا لایه‌بندی برای این پروژه ثبت نشده است."
-                            else
-                                "Go to Geological Mapping to record dip/dip-direction first.",
+                            text = "Go to Geological Mapping to record dip/dip-direction first.",
                             fontSize = 9.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3591,7 +3443,7 @@ fun KinematicStereonetPanel(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (isFarsi) "ثبت درزه" else "Record Now",
+                                text = "Record Now",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -3805,7 +3657,7 @@ fun DynamicSupportPanel(
                     Text(String.format(Locale.US, "%.2f kJ/m²", kineticEnergyKJ), fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                 }
 
-                Divider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
 
                 Text(
                     "Dynamic Bolt Classification:",
@@ -3842,18 +3694,15 @@ fun DynamicSupportPanel(
 }
 
 @Composable
-fun BoreholeCoreRunImportDialog(
+fun BoreholeCoreRunImportScreen(
     viewModel: GeologyViewModel,
     projectId: Int,
     onDismiss: () -> Unit,
     onImport: (boreholeCode: String, run: BoreholeCoreRun) -> Unit
 ) {
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val boreholes by viewModel.getBoreholesForProject(projectId).collectAsStateWithLifecycle(initialValue = emptyList())
-
     var selectedBorehole by remember { mutableStateOf<Borehole?>(null) }
-    
-    // Dynamically observe core runs once a borehole is selected
+
     val coreRuns = remember(selectedBorehole) {
         if (selectedBorehole != null) {
             viewModel.getCoreRunsForBorehole(selectedBorehole!!.id)
@@ -3862,46 +3711,59 @@ fun BoreholeCoreRunImportDialog(
         }
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isFarsiMode) "بارگذاری داده‌ها از مغزه‌های حفاری" else "Import Data from Borehole Core Runs",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp
-            )
-        },
-        text = {
-            Column(
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 400.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "Import Data from Borehole Core Runs",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            HorizontalDivider()
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) 
-                        "ابتدا گمانه و سپس ران (پارت) حفاری مورد نظر را انتخاب کنید تا داده‌های RQD و مقاومت فشاری تک‌محوری (UCS) خودکار بارگذاری و امتیازدهی شوند."
-                    else 
-                        "Select a borehole and then the target core run to automatically populate and score RQD and UCS values.",
-                    fontSize = 11.sp,
+                    text = "Select a borehole and then the target core run to automatically populate and score RQD and UCS values.",
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 if (boreholes.isEmpty()) {
                     Text(
-                        text = if (isFarsiMode) "هیچ گمانه‌ای در این پروژه ثبت نشده است." else "No boreholes recorded in this project yet.",
+                        text = "No boreholes recorded in this project yet.",
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 } else {
-                    // Borehole Selector
                     Text(
-                        text = if (isFarsiMode) "۱. انتخاب گمانه:" else "1. Select Borehole:",
+                        text = "1. Select Borehole:",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
 
@@ -3909,12 +3771,12 @@ fun BoreholeCoreRunImportDialog(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { expandedBh = true },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -3922,19 +3784,18 @@ fun BoreholeCoreRunImportDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = selectedBorehole?.let { "BH: ${it.boreholeCode}" } 
-                                        ?: (if (isFarsiMode) "لطفاً گمانه‌ای انتخاب کنید" else "Select Borehole..."),
-                                    fontSize = 12.sp,
+                                    text = selectedBorehole?.let { "BH: ${it.boreholeCode}" } ?: "Select Borehole...",
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Icon(Icons.Default.ArrowDropDown, null)
+                                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                             }
                         }
 
                         DropdownMenu(
                             expanded = expandedBh,
                             onDismissRequest = { expandedBh = false },
-                            modifier = Modifier.fillMaxWidth(0.8f)
+                            modifier = Modifier.fillMaxWidth(0.85f)
                         ) {
                             boreholes.forEach { bh ->
                                 DropdownMenuItem(
@@ -3950,18 +3811,18 @@ fun BoreholeCoreRunImportDialog(
 
                     if (selectedBorehole != null) {
                         Text(
-                            text = if (isFarsiMode) "۲. انتخاب ران حفاری (مغزه):" else "2. Select Core Run:",
+                            text = "2. Select Core Run:",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 6.dp)
                         )
 
                         if (coreRuns.value.isEmpty()) {
                             Text(
-                                text = if (isFarsiMode) "هیچ ران مغزه‌گیری برای این گمانه ثبت نشده است." else "No core runs logged for this borehole yet.",
+                                text = "No core runs logged for this borehole yet.",
                                 color = MaterialTheme.colorScheme.error,
-                                fontSize = 11.sp
+                                fontSize = 11.5.sp
                             )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3977,7 +3838,7 @@ fun BoreholeCoreRunImportDialog(
                                         ),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3986,22 +3847,22 @@ fun BoreholeCoreRunImportDialog(
                                                 Text(
                                                     text = "Run #${run.runNumber} (${run.depthFrom}m - ${run.depthTo}m)",
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
                                                     text = "RQD: ${run.rqdPercent}% | UCS: ${run.ucsMpa} MPa",
                                                     fontWeight = FontWeight.Medium,
-                                                    fontSize = 11.sp,
+                                                    fontSize = 11.5.sp,
                                                     color = MaterialTheme.colorScheme.secondary
                                                 )
                                             }
                                             if (run.lithology.isNotBlank()) {
                                                 Text(
-                                                    text = "${if (isFarsiMode) "لیتولوژی: " else "Lithology: "}${run.lithology}",
-                                                    fontSize = 10.5.sp,
-                                                    color = Color.Gray,
-                                                    modifier = Modifier.padding(top = 2.dp)
+                                                    text = "Lithology: ${run.lithology}",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(top = 4.dp)
                                                 )
                                             }
                                         }
@@ -4012,13 +3873,22 @@ fun BoreholeCoreRunImportDialog(
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isFarsiMode) "لغو" else "Cancel")
+
+            Surface(tonalElevation = 3.dp, shadowElevation = 4.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                }
             }
         }
-    )
+    }
 }
 

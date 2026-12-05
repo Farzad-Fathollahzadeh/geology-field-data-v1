@@ -19,13 +19,13 @@ data class SampleSeedResult(
 
 object SampleProjectSeeder {
 
-    const val SAMPLE_PROJECT_NAME = "پروژه نمونه: مس پورفیری سونگون (Demo)"
+    const val SAMPLE_PROJECT_NAME = "Demo Project: Sungun Copper Porphyry"
 
     fun findExistingSampleProject(projects: List<Project>): Project? {
         return projects.firstOrNull {
             it.name == SAMPLE_PROJECT_NAME ||
-                it.name.contains("پروژه نمونه") ||
-                it.name.contains("Sungun Copper-Gold Porphyry")
+                it.name.contains("\u067E\u0631\u0648\u0698\u0647 \u0646\u0645\u0648\u0646\u0647") ||
+                it.name.contains("Sungun")
         }
     }
 
@@ -40,13 +40,13 @@ object SampleProjectSeeder {
         val projId = dao.insertProject(
             Project(
                 name = SAMPLE_PROJECT_NAME,
-                description = "پروژه نمونه جامع برای آشنایی سریع با تمام امکانات برنامه:\n" +
-                    "• ۶ ایستگاه صحرایی با مختصات دقیق UTM (زون 38N) در محدوده سونگون\n" +
-                    "• ساختارهای چین‌خورده (یال غربی و شرقی تاقدیس)، گسل معکوس و ۳ دسته درزه برای تحلیل در استریونت و نیمرخ عرضی\n" +
-                    "• دگرسانی‌های پتاسیک، فیلیک، پروپیلیتیک، اسکارن + رگه‌های کانی‌سازی + ۲ نمونه سنگی\n" +
-                    "• ۲ تصویر رخنمون اسکچ‌شده قابل ویرایش و خروجی در بسته ZIP\n" +
-                    "• ۱ گمانه اکتشافی (BH-SG-01) با گزارش شیفت روزانه و ۴ ران مغزه‌گیری RQD\n" +
-                    "• ۲ ارزیابی مهندسی مکانیک سنگ (RMR و Hoek-Brown) + ۲ مرز زمین‌شناسی + مسیر پیمایش GPS",
+                description = "Comprehensive interactive field geology demo showcasing core workflows:\n" +
+                    "• 6 field stations with high-precision UTM coordinates (Zone 38N) across the Sungun corridor\n" +
+                    "• Folded anticline limbs (west/east S0 bedding), reverse-dextral fault & 3 joint sets for Stereonet & Cross-Section\n" +
+                    "• Potassic, phyllic, propylitic & skarn alteration zones + stockwork mineralization + 2 rock samples\n" +
+                    "• 2 annotated outcrop photos ready for live finger sketching & ZIP export\n" +
+                    "• 1 exploration borehole (BH-SG-01) with daily shift reports & 4 core RQD runs\n" +
+                    "• 2 rock mechanics evaluations (RMR & Hoek-Brown) + 2 mapped contacts + GPS traverse track",
                 date = "2026-06-04",
                 utmZoneMode = "MANUAL",
                 utmZoneManual = "38N"
@@ -70,7 +70,7 @@ object SampleProjectSeeder {
             ProjectPicklistEntity(projectId = projId, category = "MINERALIZATION", label = "Porphyry Cu-Mo Stockwork", code = "CuMo", colorHex = "#0277BD"),
             ProjectPicklistEntity(projectId = projId, category = "MINERALIZATION", label = "Malachite-Chalcocite Oxide", code = "OxCu", colorHex = "#C62828")
         )
-        picklists.forEach { repository.insertPicklistItem(it) }
+        repository.insertPicklistItems(picklists)
 
         // Helper for Station creation with real UTM coordinates
         suspend fun addStation(
@@ -127,7 +127,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st1.id,
                 observationType = "Lithology",
-                notes = "ایستگاه مرجع هسته توده پورفیری: گرانودیوریت تا مونزونیت پورفیری با فنوکریست‌های پلاژیوکلاز و بیوتیت ماگمایی. این رکورد نمونه نحوه ثبت واحد سنگ‌شناسی از فرهنگ لغت کنترل‌شده پروژه را نمایش می‌دهد.",
+                notes = "Reference porphyry intrusion core station: Granodiorite to Monzonite Porphyry with plagioclase and magmatic biotite phenocrysts. Demonstrates controlled project lithology picklists.",
                 latitude = st1.latitude,
                 longitude = st1.longitude,
                 elevation = st1.elevation,
@@ -144,7 +144,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st1.id,
                 observationType = "Alteration",
-                notes = "دگرسانی پتاسیک شدید همراه با رگچه‌های استوک‌ورک کوارتز-فلدسپار پتاسیک و کانی‌سازی پراکنده کالکوپیریت و مولیبدنیت. نمونه دستی SG-01-HS از این ایستگاه برداشت و به آزمایشگاه کدگذاری شد.",
+                notes = "Strong potassic alteration with quartz-K-feldspar stockwork veinlets and disseminated chalcopyrite/molybdenite. Hand specimen SG-01-HS collected and tagged for assay.",
                 latitude = st1.latitude,
                 longitude = st1.longitude,
                 elevation = st1.elevation,
@@ -160,7 +160,7 @@ object SampleProjectSeeder {
                 observationId = obsAlt1Id,
                 sampleCodeId = "SG-01-HS",
                 sampleType = "Hand specimen",
-                description = "نمونه دستی هسته پتاسیک با رگچه کوارتز-کالکوپیریت (قابل مشاهده در لیست نمونه‌ها و خروجی Excel/ZIP)",
+                description = "Potassic core hand specimen with quartz-chalcopyrite veinlet (visible in Sample Registry and Excel/ZIP exports)",
                 photoPath = stockworkVeinPhotoPath,
                 latitude = st1.latitude,
                 longitude = st1.longitude,
@@ -176,7 +176,7 @@ object SampleProjectSeeder {
                 stationId = st1.id,
                 observationType = "Vein",
                 photoPath = stockworkVeinPhotoPath,
-                notes = "رگه کوارتز-کالکوپیریت-پیریت (Stockwork B-Vein) با ضخامت ۶ سانتی‌متر. جهت و شیب رگه (048/72) مستقیماً روی نقشه GIS و دیاگرام استریونت ترسیم می‌شود.",
+                notes = "6 cm wide quartz-chalcopyrite-pyrite B-vein (stockwork). Strike/dip (048/72) plots directly on the GIS map and Stereonet.",
                 latitude = st1.latitude,
                 longitude = st1.longitude,
                 elevation = st1.elevation,
@@ -196,7 +196,7 @@ object SampleProjectSeeder {
                 stationId = st2.id,
                 observationType = "Fault",
                 photoPath = outcropFaultPhotoPath,
-                notes = "پهنه گسل معکوس-راست‌لغز سونگون با گوج گسلی و رگه‌های کلسیتی خردشده. روی عکس این رخنمون اسکچ خط گسل، لایه‌بندی و مقیاس انجام شده؛ با لمس عکس می‌توانید ویرایشگر اسکچ را آزمایش کنید!",
+                notes = "Sungun reverse-dextral shear zone with fault gouge and brecciated calcite veins. Photo includes outcrop annotations (fault trace, bedding S0, scale bar) — tap photo to open the sketch editor!",
                 latitude = st2.latitude,
                 longitude = st2.longitude,
                 elevation = st2.elevation,
@@ -215,7 +215,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st2.id,
                 observationType = "Joint",
-                notes = "دسته درزه برشی J1 با سطوح صاف و پرشدگی کلریت-هماتیت. در تحلیل گوه استریونت و محاسبه RMR استفاده می‌شود.",
+                notes = "Shear joint set J1 with planar surfaces and chlorite-hematite infill. Used in Stereonet wedge hazard analysis and RMR spacing input.",
                 latitude = st2.latitude,
                 longitude = st2.longitude,
                 elevation = st2.elevation,
@@ -233,7 +233,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st3.id,
                 observationType = "Structure",
-                notes = "لایه‌بندی S0 در یال غربی تاقدیس آهکی (شیب ۴۲ درجه به سمت جنوب‌غرب ۲۴۵°). در کنار ایستگاه SG-04، هندسه کامل چین را در استریونت و نیمرخ عرضی ایجاد می‌کند.",
+                notes = "Bedding S0 on the western anticline limb (42° dip toward SW 245°). Combined with SG-04, defines the full fold geometry in Stereonet and Cross-Section.",
                 latitude = st3.latitude,
                 longitude = st3.longitude,
                 elevation = st3.elevation,
@@ -248,7 +248,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st3.id,
                 observationType = "Joint",
-                notes = "دسته درزه متقاطع J2 در سنگ آهک بلورین؛ فاصله‌داری ۰.۴۰ متر با پرشدگی کلسیتی.",
+                notes = "Cross joint set J2 in crystalline limestone; 0.40 m spacing with white calcite infill.",
                 latitude = st3.latitude,
                 longitude = st3.longitude,
                 elevation = st3.elevation,
@@ -264,7 +264,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st3.id,
                 observationType = "Lithology",
-                notes = "سنگ آهک بلورین کرتاسه در حاشیه غربی توده نفوذی با لایه‌بندی مشخص و رگچه‌های کلسیت سفید.",
+                notes = "Cretaceous crystalline limestone along the western margin of the intrusion with distinct bedding and white calcite veinlets.",
                 latitude = st3.latitude,
                 longitude = st3.longitude,
                 elevation = st3.elevation,
@@ -281,7 +281,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st4.id,
                 observationType = "Structure",
-                notes = "لایه‌بندی S0 در یال شرقی تاقدیس (شیب ۳۸ درجه به سمت شمال‌شرق ۰۶۰°). اختلاف جهت شیب با SG-03 محور چین را در استریونت آشکار می‌سازد.",
+                notes = "Bedding S0 on the eastern anticline limb (38° dip toward NE 060°). Opposing dip azimuth to SG-03 reveals the fold hinge axis on the Stereonet.",
                 latitude = st4.latitude,
                 longitude = st4.longitude,
                 elevation = st4.elevation,
@@ -296,7 +296,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st4.id,
                 observationType = "Alteration",
-                notes = "زون اسکارن گارنت-اپیدوت-مگنتیت در مرز تماس توده گرانودیوریتی با آهک کرتاسه.",
+                notes = "Garnet-epidote-magnetite calc-silicate skarn zone at the contact between granodiorite porphyry and Cretaceous limestone.",
                 latitude = st4.latitude,
                 longitude = st4.longitude,
                 elevation = st4.elevation,
@@ -313,7 +313,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st5.id,
                 observationType = "Mineralization",
-                notes = "کلاهک اکسیدی و زون غنی‌شدگی سوپرژن با کانی‌های مالاکیت، آزوریت و کالکوسیت بر روی زون فیلیک (QSP). عیار برآوردی صحرایی ~۱.۱۵٪ مس.",
+                notes = "Oxide leached cap and supergene enrichment zone with malachite, azurite, and chalcocite over phyllic (QSP) alteration. Field grade est. ~1.15% Cu.",
                 latitude = st5.latitude,
                 longitude = st5.longitude,
                 elevation = st5.elevation,
@@ -331,7 +331,7 @@ object SampleProjectSeeder {
                 observationId = obsMin5Id,
                 sampleCodeId = "SG-05-CH",
                 sampleType = "Channel",
-                description = "نمونه شیاری ۲ متری از افق اکسیدی مالاکیت‌دار زون فیلیک جهت آنالیز ICP-OES",
+                description = "2-meter channel sample across malachite-bearing oxide horizon in phyllic zone for ICP-OES assay",
                 photoPath = null,
                 latitude = st5.latitude,
                 longitude = st5.longitude,
@@ -348,7 +348,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st6.id,
                 observationType = "Joint",
-                notes = "دسته درزه J3 در آندزیت پروپیلیتیک حاشیه کانسار (شیب ۵۴ درجه به سمت ۳۳۰°).",
+                notes = "Release joint set J3 in peripheral propylitic andesite (54° dip toward 330°).",
                 latitude = st6.latitude,
                 longitude = st6.longitude,
                 elevation = st6.elevation,
@@ -364,7 +364,7 @@ object SampleProjectSeeder {
             Observation(
                 stationId = st6.id,
                 observationType = "Lithology",
-                notes = "واحد آندزیت پورفیری با دگرسانی ضعیف پروپیلیتیک (اپیدوت-کلریت) در حاشیه جنوبی محدوده اکتشافی.",
+                notes = "Andesite porphyry unit with weak propylitic (epidote-chlorite) alteration along the southern exploration perimeter.",
                 latitude = st6.latitude,
                 longitude = st6.longitude,
                 elevation = st6.elevation,
@@ -396,7 +396,7 @@ object SampleProjectSeeder {
         repository.insertContact(
             GeologicalContactEntity(
                 projectId = projId,
-                name = "گسل اصلی سونگون / Main Shear Fault",
+                name = "Main Shear Fault",
                 type = "FAULT_CONTACT",
                 colorHex = "#FF3D00",
                 pointsJson = serializeStations(listOf(st1, st2, st5))
@@ -405,7 +405,7 @@ object SampleProjectSeeder {
         repository.insertContact(
             GeologicalContactEntity(
                 projectId = projId,
-                name = "مرز توده پورفیری و اسکارن / Porphyry-Skarn Contact",
+                name = "Porphyry-Skarn Contact",
                 type = "FORMATION_CONTACT",
                 colorHex = "#0D47A1",
                 pointsJson = serializeStations(listOf(st3, st4, st6))
@@ -426,7 +426,7 @@ object SampleProjectSeeder {
         dao.insertTrack(
             Track(
                 projectId = projId,
-                name = "پیمایش صحرایی روز اول (Sungun Traverse)",
+                name = "Day 1 Traverse (Sungun Corridor)",
                 pointsJson = serializeTrackPoints(trackPts),
                 lengthMeters = 1680.0,
                 durationSeconds = 2580L,
@@ -456,8 +456,8 @@ object SampleProjectSeeder {
                 shift = "Day",
                 progressMeters = 24.0,
                 stoppagesHours = 1.0,
-                problemsRemarks = "حفاری روان در زون اکسیدی و فیلیک بالایی با بنتونیت استاندارد",
-                shiftGeologist = "مهندس رضایی / R. Rezaei",
+                problemsRemarks = "Smooth drilling through upper oxide and phyllic intervals using standard bentonite mud.",
+                shiftGeologist = "R. Rezaei",
                 drillRigId = "Longyear LF-90"
             )
         )
@@ -468,8 +468,8 @@ object SampleProjectSeeder {
                 shift = "Night",
                 progressMeters = 24.0,
                 stoppagesHours = 2.5,
-                problemsRemarks = "برخورد به پهنه خردشده گسلی در عمق ۳۶ تا ۴۸ متر؛ استفاده از تیوب سه‌جداره HQ3",
-                shiftGeologist = "مهندس محمدی / S. Mohammadi",
+                problemsRemarks = "Intersected crushed fault gouge zone at 36–48 m depth; switched to HQ3 triple-tube barrel.",
+                shiftGeologist = "S. Mohammadi",
                 drillRigId = "Longyear LF-90"
             )
         )
@@ -528,13 +528,13 @@ object SampleProjectSeeder {
                 ucsMpa = 22.0
             )
         )
-        coreRuns.forEach { dao.insertCoreRun(it) }
+        dao.insertCoreRuns(coreRuns)
 
         // 7. Rock Mechanics Engineering Evaluations (RMR + Hoek-Brown)
         dao.insertRockMechanicsEvaluation(
             RockMechanicsEvaluation(
                 projectId = projId,
-                locationName = "پورتال تونل اکتشافی شماره ۱ / Adit Portal #1",
+                locationName = "Adit Portal #1",
                 evaluationType = "RMR",
                 evaluationDate = "2026-06-04",
                 rmrUcsVal = 7.0,
@@ -545,13 +545,13 @@ object SampleProjectSeeder {
                 rmrAdjustmentVal = -5.0,
                 rmrScore = 64.0,
                 rmrClass = "Class II - Good Rock",
-                notes = "توده سنگ گرانودیوریت پورفیری با RQD=86% و شرایط درزه زبر؛ مناسب برای نگهداری با راک‌بولت سیستماتیک"
+                notes = "Granodiorite porphyry rock mass with RQD=86% and rough joint surfaces; suitable for systematic rockbolt support."
             )
         )
         dao.insertRockMechanicsEvaluation(
             RockMechanicsEvaluation(
                 projectId = projId,
-                locationName = "دیواره شرقی پیت سونگون / East Pit Slope",
+                locationName = "East Pit Slope",
                 evaluationType = "Hoek-Brown",
                 evaluationDate = "2026-06-04",
                 hbSigci = 85.0,
@@ -562,7 +562,7 @@ object SampleProjectSeeder {
                 hbS = 0.0052,
                 hbA = 0.503,
                 hbSigmaci = 6.12,
-                notes = "برآورد پارامترهای مقاومتی معیار هوک-براون تعمیم‌یافته جهت پایداری شیب پیت روباز"
+                notes = "Generalized Hoek-Brown rock mass strength parameters for open-pit bench slope stability."
             )
         )
 

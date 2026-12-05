@@ -1,5 +1,6 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -43,25 +44,25 @@ import kotlin.math.*
 // Geological Cross-Section Data Models
 // -------------------------------------------------------------
 
-enum class TopoProfileType(val faName: String, val enName: String) {
-    HILL("تپه / بلندی (Ridge)", "Ridge / Hill"),
-    VALLEY("دره / شیار (Valley)", "Valley / Depr."),
-    SLOPE("شیب یکنواخت (Slope)", "Uniform Slope"),
-    PLATEAU("فلات مسطح (Plateau)", "Flat Plateau"),
-    ANTICLINE_LAND("چین ناودیسی/طاقدیسی", "Folded Land")
+enum class TopoProfileType(val enName: String) {
+    HILL("Ridge / Hill"),
+    VALLEY("Valley / Depr."),
+    SLOPE("Uniform Slope"),
+    PLATEAU("Flat Plateau"),
+    ANTICLINE_LAND("Folded Land")
 }
 
-enum class LithoPattern(val faName: String, val enName: String, val color: Color) {
-    LIMESTONE("آهک (Limestone)", "Limestone", Color(0xFF64B5F6)),
-    DOLOMITE("دولومیت (Dolomite)", "Dolomite", Color(0xFF4FC3F7)),
-    SANDSTONE("ماسه سنگ (Sandstone)", "Sandstone", Color(0xFFFFD54F)),
-    SHALE("شیل و سیلتستون (Shale)", "Shale / Siltstone", Color(0xFFA1887F)),
-    CONGLOMERATE("کنگلومرا (Conglomerate)", "Conglomerate", Color(0xFFFF8A65)),
-    BASALT("بازالت / ولکانیک (Basalt)", "Basalt / Volcanic", Color(0xFF78909C)),
-    ANDESITE("آندزیت (Andesite)", "Andesite", Color(0xFF8D6E63)),
-    GRANITE("گرانیت و پلوتونیک (Granite)", "Granite / Plutonic", Color(0xFFF06292)),
-    SCHIST("شیست / دگرگونی (Schist)", "Schist / Metamorphic", Color(0xFF81C784)),
-    ALLUVIUM("آبرفت کواترنری (Alluvium)", "Quaternary Alluvium", Color(0xFFFFE082))
+enum class LithoPattern(val enName: String, val color: Color) {
+    LIMESTONE("Limestone", Color(0xFF64B5F6)),
+    DOLOMITE("Dolomite", Color(0xFF4FC3F7)),
+    SANDSTONE("Sandstone", Color(0xFFFFD54F)),
+    SHALE("Shale / Siltstone", Color(0xFFA1887F)),
+    CONGLOMERATE("Conglomerate", Color(0xFFFF8A65)),
+    BASALT("Basalt / Volcanic", Color(0xFF78909C)),
+    ANDESITE("Andesite", Color(0xFF8D6E63)),
+    GRANITE("Granite / Plutonic", Color(0xFFF06292)),
+    SCHIST("Schist / Metamorphic", Color(0xFF81C784)),
+    ALLUVIUM("Quaternary Alluvium", Color(0xFFFFE082))
 }
 
 data class GeoFormationLayer(
@@ -89,27 +90,27 @@ data class GeoFault(
 private fun matchLithoPatternFromName(raw: String): LithoPattern {
     val s = raw.lowercase(Locale.US)
     return when {
-        s.contains("limestone") || s.contains("آهک") || s.contains("carbonate") -> LithoPattern.LIMESTONE
-        s.contains("dolomit") || s.contains("دولومیت") -> LithoPattern.DOLOMITE
-        s.contains("sand") || s.contains("ماسه") -> LithoPattern.SANDSTONE
-        s.contains("shale") || s.contains("marl") || s.contains("silt") || s.contains("شیل") -> LithoPattern.SHALE
-        s.contains("conglom") || s.contains("کنگلومرا") -> LithoPattern.CONGLOMERATE
-        s.contains("basalt") || s.contains("بازالت") -> LithoPattern.BASALT
-        s.contains("andesit") || s.contains("آندزیت") || s.contains("dacit") -> LithoPattern.ANDESITE
-        s.contains("gran") || s.contains("diorit") || s.contains("گرانیت") -> LithoPattern.GRANITE
-        s.contains("schist") || s.contains("gneiss") || s.contains("شیست") -> LithoPattern.SCHIST
-        s.contains("alluv") || s.contains("soil") || s.contains("آبرفت") -> LithoPattern.ALLUVIUM
+        s.contains("limestone") || s.contains("carbonate") -> LithoPattern.LIMESTONE
+        s.contains("dolomit") -> LithoPattern.DOLOMITE
+        s.contains("sand") -> LithoPattern.SANDSTONE
+        s.contains("shale") || s.contains("marl") || s.contains("silt") -> LithoPattern.SHALE
+        s.contains("conglom") -> LithoPattern.CONGLOMERATE
+        s.contains("basalt") -> LithoPattern.BASALT
+        s.contains("andesit") || s.contains("dacit") -> LithoPattern.ANDESITE
+        s.contains("gran") || s.contains("diorit") -> LithoPattern.GRANITE
+        s.contains("schist") || s.contains("gneiss") -> LithoPattern.SCHIST
+        s.contains("alluv") || s.contains("soil") -> LithoPattern.ALLUVIUM
         else -> LithoPattern.LIMESTONE
     }
 }
 
 @Composable
 fun GeologicalCrossSectionModule(
-    isFarsiMode: Boolean = true,
     viewModel: GeologyViewModel? = null
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val isDark = com.example.ui.theme.isAppDarkTheme()
 
     // Section Parameters
     var sectionAzimuthStr by remember { mutableStateOf("045") }
@@ -130,7 +131,7 @@ fun GeologicalCrossSectionModule(
             listOf(
                 GeoFormationLayer(
                     id = "1",
-                    name = if (isFarsiMode) "سازند قم (آهک و مارن)" else "Qom Fm (Limestone)",
+                    name = "Qom Fm (Limestone)",
                     pattern = LithoPattern.LIMESTONE,
                     trueThickness = 120.0,
                     trueDip = 35.0,
@@ -138,7 +139,7 @@ fun GeologicalCrossSectionModule(
                 ),
                 GeoFormationLayer(
                     id = "2",
-                    name = if (isFarsiMode) "ماسه سنگ قرمز بالایی" else "Upper Red Sandstone",
+                    name = "Upper Red Sandstone",
                     pattern = LithoPattern.SANDSTONE,
                     trueThickness = 180.0,
                     trueDip = 38.0,
@@ -146,7 +147,7 @@ fun GeologicalCrossSectionModule(
                 ),
                 GeoFormationLayer(
                     id = "3",
-                    name = if (isFarsiMode) "شیل و سیلتستون سازند کرج" else "Karaj Fm (Shale)",
+                    name = "Karaj Fm (Shale)",
                     pattern = LithoPattern.SHALE,
                     trueThickness = 140.0,
                     trueDip = 40.0,
@@ -154,7 +155,7 @@ fun GeologicalCrossSectionModule(
                 ),
                 GeoFormationLayer(
                     id = "4",
-                    name = if (isFarsiMode) "کنگلومرای قاعده دگرگونی" else "Basal Conglomerate",
+                    name = "Basal Conglomerate",
                     pattern = LithoPattern.CONGLOMERATE,
                     trueThickness = 90.0,
                     trueDip = 42.0,
@@ -207,6 +208,7 @@ fun GeologicalCrossSectionModule(
         viewModel.consumePendingCrossSection()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -228,7 +230,7 @@ fun GeologicalCrossSectionModule(
                     Icon(Icons.Default.Timeline, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsiMode) "مقطع تولیدشده از خط A–A' نقشه" else "Profile Seeded from Map Line A–A'",
+                            text = "Profile Seeded from Map Line A–A'",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -243,9 +245,9 @@ fun GeologicalCrossSectionModule(
                         FilledTonalButton(
                             onClick = { viewModel.navigateToTab(MainTab.Map) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text(if (isFarsiMode) "بازگشت به نقشه" else "Back to Map", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Back to Map", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -280,16 +282,13 @@ fun GeologicalCrossSectionModule(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFarsiMode) "مولد برش عرضی و پروفیل زمین‌شناسی" else "Geological Cross-Section Generator",
+                        text = "Geological Cross-Section Generator",
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.tertiary
                     )
                     Text(
-                        text = if (isFarsiMode)
-                            "رسم اتوماتیک مقطع ساختاری بر اساس امتداد خط برش، زاویه شیب ظاهری (Apparent Dip) و گسل‌ها"
-                        else
-                            "Interactive structural profile based on section bearing, apparent dips, stratigraphy & faults",
+                        text = "Interactive structural profile based on section bearing, apparent dips, stratigraphy & faults",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.5.sp
@@ -310,7 +309,7 @@ fun GeologicalCrossSectionModule(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "تنظیمات خط برش و مشخصات توپوگرافی" else "Section Line & Topography Setup",
+                    text = "Section Line & Topography Setup",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -323,7 +322,7 @@ fun GeologicalCrossSectionModule(
                     OutlinedTextField(
                         value = sectionAzimuthStr,
                         onValueChange = { sectionAzimuthStr = it },
-                        label = { Text(if (isFarsiMode) "آزیموت خط برش (°)" else "Section Bearing (°)", fontSize = 10.sp) },
+                        label = { Text("Section Bearing (°)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -333,7 +332,7 @@ fun GeologicalCrossSectionModule(
                     OutlinedTextField(
                         value = sectionLengthStr,
                         onValueChange = { sectionLengthStr = it },
-                        label = { Text(if (isFarsiMode) "طول مقطع (m)" else "Length (m)", fontSize = 10.sp) },
+                        label = { Text("Length (m)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -348,7 +347,7 @@ fun GeologicalCrossSectionModule(
                     OutlinedTextField(
                         value = baseElevationStr,
                         onValueChange = { baseElevationStr = it },
-                        label = { Text(if (isFarsiMode) "ارتفاع مبنا (m)" else "Base Elev (m)", fontSize = 10.sp) },
+                        label = { Text("Base Elev (m)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -358,7 +357,7 @@ fun GeologicalCrossSectionModule(
                     OutlinedTextField(
                         value = maxElevationRelStr,
                         onValueChange = { maxElevationRelStr = it },
-                        label = { Text(if (isFarsiMode) "برجستگی نسبی (m)" else "Rel. Relief (m)", fontSize = 10.sp) },
+                        label = { Text("Rel. Relief (m)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -368,7 +367,7 @@ fun GeologicalCrossSectionModule(
 
                 // Topo Type Selection
                 Text(
-                    text = if (isFarsiMode) "فرم توپوگرافی سطح زمین:" else "Ground Topography Form:",
+                    text = "Ground Topography Form:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -384,7 +383,7 @@ fun GeologicalCrossSectionModule(
                         FilterChip(
                             selected = selectedTopoType == t,
                             onClick = { selectedTopoType = t },
-                            label = { Text(if (isFarsiMode) t.faName else t.enName, fontSize = 10.sp) },
+                            label = { Text(t.enName, fontSize = 10.sp) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
@@ -418,7 +417,7 @@ fun GeologicalCrossSectionModule(
                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
                         )
                         Text(
-                            text = if (isFarsiMode) "پیش‌نمایش شماتیک مقطع زمین‌شناسی" else "Live Geological Cross-Section",
+                            text = "Live Geological Cross-Section",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -433,13 +432,15 @@ fun GeologicalCrossSectionModule(
                     )
                 }
 
-                // The Canvas Renderer
+                // The Canvas Renderer (High contrast crisp white in sunlight/light mode, deep slate in dark mode)
+                val canvasContainerBg = if (isDark) Color(0xFF0F172A) else Color(0xFFFFFFFF)
+                val canvasContainerBorder = if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp)
-                        .background(Color(0xFF1E222B), RoundedCornerShape(12.dp))
-                        .border(1.dp, Color(0xFF374151), RoundedCornerShape(12.dp))
+                        .background(canvasContainerBg, RoundedCornerShape(12.dp))
+                        .border(1.dp, canvasContainerBorder, RoundedCornerShape(12.dp))
                 ) {
                     GeologicalCrossSectionCanvas(
                         sectionAzimuth = sectionAzimuth,
@@ -456,13 +457,13 @@ fun GeologicalCrossSectionModule(
                             dipDirectionRight = faultDipRight,
                             verticalThrow = faultThrow
                         ),
-                        isFarsiMode = isFarsiMode
+                        isDark = isDark
                     )
                 }
 
                 // Legend row
                 Text(
-                    text = if (isFarsiMode) "راهنمای لایه‌ها و سازندها:" else "Formation Legend & Apparent Dips:",
+                    text = "Formation Legend & Apparent Dips:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -538,7 +539,7 @@ fun GeologicalCrossSectionModule(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isFarsiMode) "گسل ساختاری در مقطع (Fault Offset)" else "Structural Fault in Section",
+                        text = "Structural Fault in Section",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
@@ -557,7 +558,7 @@ fun GeologicalCrossSectionModule(
                         OutlinedTextField(
                             value = faultDipStr,
                             onValueChange = { faultDipStr = it },
-                            label = { Text(if (isFarsiMode) "شیب صفحه گسل (°)" else "Fault Dip (°)", fontSize = 10.sp) },
+                            label = { Text("Fault Dip (°)", fontSize = 10.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true,
@@ -567,7 +568,7 @@ fun GeologicalCrossSectionModule(
                         OutlinedTextField(
                             value = faultThrowStr,
                             onValueChange = { faultThrowStr = it },
-                            label = { Text(if (isFarsiMode) "میزان جابه‌جایی (m)" else "Fault Throw (m)", fontSize = 10.sp) },
+                            label = { Text("Fault Throw (m)", fontSize = 10.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true,
@@ -581,20 +582,20 @@ fun GeologicalCrossSectionModule(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "جهت شیب گسل:" else "Fault Dip Direction:",
+                            text = "Fault Dip Direction:",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         FilterChip(
                             selected = !faultDipRight,
                             onClick = { faultDipRight = false },
-                            label = { Text(if (isFarsiMode) "به سمت چپ (West/SW)" else "Left (SW)", fontSize = 10.sp) },
+                            label = { Text("Left (SW)", fontSize = 10.sp) },
                             shape = RoundedCornerShape(8.dp)
                         )
                         FilterChip(
                             selected = faultDipRight,
                             onClick = { faultDipRight = true },
-                            label = { Text(if (isFarsiMode) "به سمت راست (East/NE)" else "Right (NE)", fontSize = 10.sp) },
+                            label = { Text("Right (NE)", fontSize = 10.sp) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
@@ -619,7 +620,7 @@ fun GeologicalCrossSectionModule(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isFarsiMode) "مدیریت لایه‌ها و سازندها" else "Layer & Formation Manager",
+                        text = "Layer & Formation Manager",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -633,12 +634,13 @@ fun GeologicalCrossSectionModule(
                             newLayerDipDir = sectionAzimuthStr
                             showAddLayerDialog = true
                         },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(8.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isFarsiMode) "افزودن لایه" else "Add Layer", fontSize = 11.sp)
+                        Text("Add Layer", fontSize = 11.sp)
                     }
                 }
 
@@ -719,42 +721,72 @@ fun GeologicalCrossSectionModule(
                         sb.append("${i + 1}. ${f.name} (${f.pattern.enName}): TrueThick=${f.trueThickness}m, TrueDip=${f.trueDip}°, DipDir=${f.trueDipDir}°, ApparentDip=${String.format(Locale.US, "%.1f°", appDip)}\n")
                     }
                     clipboardManager.setText(AnnotatedString(sb.toString()))
-                    android.widget.Toast.makeText(context, if (isFarsiMode) "خلاصه مشخصات مقطع کپی شد" else "Cross-section data copied", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, "Cross-section data copied", android.widget.Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isFarsiMode) "کپی گزارش مقطع" else "Copy Section Summary", fontSize = 11.sp)
+                Text("Copy Section Summary", fontSize = 11.sp)
             }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
     }
 
-    // Add Layer Dialog
+    // Full-Screen Add Formation Screen
     if (showAddLayerDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddLayerDialog = false },
-            title = { Text(if (isFarsiMode) "افزودن سازند جدید به مقطع" else "Add Formation to Section", fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-            text = {
+        BackHandler { showAddLayerDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { showAddLayerDialog = false },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Add Formation to Section",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedTextField(
                         value = newLayerName,
                         onValueChange = { newLayerName = it },
-                        label = { Text(if (isFarsiMode) "نام سازند یا لایه" else "Formation Name", fontSize = 11.sp) },
+                        label = { Text("Formation Name") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp)
                     )
 
-                    Text(if (isFarsiMode) "نوع لیتولوژی و الگو:" else "Lithology Pattern:", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Lithology Pattern:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -765,78 +797,90 @@ fun GeologicalCrossSectionModule(
                             FilterChip(
                                 selected = newLayerPattern == lp,
                                 onClick = { newLayerPattern = lp },
-                                label = { Text(if (isFarsiMode) lp.faName else lp.enName, fontSize = 9.5.sp) },
-                                shape = RoundedCornerShape(6.dp)
+                                label = { Text(lp.enName, fontSize = 11.sp) },
+                                shape = RoundedCornerShape(8.dp)
                             )
                         }
                     }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedTextField(
                             value = newLayerThickness,
                             onValueChange = { newLayerThickness = it },
-                            label = { Text(if (isFarsiMode) "ضخامت واقعی (m)" else "True Thick (m)", fontSize = 10.sp) },
+                            label = { Text("True Thickness (m)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         )
                         OutlinedTextField(
                             value = newLayerDip,
                             onValueChange = { newLayerDip = it },
-                            label = { Text(if (isFarsiMode) "شیب واقعی (°)" else "True Dip (°)", fontSize = 10.sp) },
+                            label = { Text("True Dip (°)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         )
                     }
 
                     OutlinedTextField(
                         value = newLayerDipDir,
                         onValueChange = { newLayerDipDir = it },
-                        label = { Text(if (isFarsiMode) "جهت شیب حقیقی (° DipDir)" else "True Dip Direction (°)", fontSize = 10.sp) },
+                        label = { Text("True Dip Direction (°)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp)
                     )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val th = newLayerThickness.toDoubleOrNull() ?: 80.0
-                        val d = (newLayerDip.toDoubleOrNull() ?: 30.0).coerceIn(0.0, 90.0)
-                        val dd = (newLayerDipDir.toDoubleOrNull() ?: 45.0).coerceIn(0.0, 360.0)
-                        val nm = if (newLayerName.isBlank()) {
-                            if (isFarsiMode) "سازند ${newLayerPattern.faName}" else "${newLayerPattern.enName} Unit"
-                        } else newLayerName
 
-                        formations = formations + GeoFormationLayer(
-                            id = (formations.size + 1).toString(),
-                            name = nm,
-                            pattern = newLayerPattern,
-                            trueThickness = th,
-                            trueDip = d,
-                            trueDipDir = dd
-                        )
-                        showAddLayerDialog = false
-                    },
-                    shape = RoundedCornerShape(8.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp
                 ) {
-                    Text(if (isFarsiMode) "تأیید و افزودن" else "Add Layer", fontSize = 11.sp)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddLayerDialog = false }) {
-                    Text(if (isFarsiMode) "انصراف" else "Cancel", fontSize = 11.sp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showAddLayerDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                val th = newLayerThickness.toDoubleOrNull() ?: 80.0
+                                val d = (newLayerDip.toDoubleOrNull() ?: 30.0).coerceIn(0.0, 90.0)
+                                val dd = (newLayerDipDir.toDoubleOrNull() ?: 45.0).coerceIn(0.0, 360.0)
+                                val nm = if (newLayerName.isBlank()) "${newLayerPattern.enName} Unit" else newLayerName
+
+                                formations = formations + GeoFormationLayer(
+                                    id = (formations.size + 1).toString(),
+                                    name = nm,
+                                    pattern = newLayerPattern,
+                                    trueThickness = th,
+                                    trueDip = d,
+                                    trueDipDir = dd
+                                )
+                                showAddLayerDialog = false
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Add Layer", fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
-        )
+        }
+    }
     }
 }
 
@@ -853,7 +897,7 @@ fun GeologicalCrossSectionCanvas(
     topoType: TopoProfileType,
     formations: List<GeoFormationLayer>,
     fault: GeoFault,
-    isFarsiMode: Boolean
+    isDark: Boolean = false
 ) {
     Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
         val w = size.width
@@ -868,8 +912,12 @@ fun GeologicalCrossSectionCanvas(
         val plotH = h - topPad - bottomPad
 
         // 1. Draw Background Grid & Elevation Axes
-        val gridColor = Color(0xFF2C3240)
-        val axisTextColor = android.graphics.Color.argb(180, 200, 210, 225)
+        val gridColor = if (isDark) Color(0xFF2C3240) else Color(0xFFCBD5E1)
+        val axisTextColor = if (isDark) {
+            android.graphics.Color.argb(200, 200, 210, 225)
+        } else {
+            android.graphics.Color.rgb(15, 23, 42)
+        }
         val paint = android.graphics.Paint().apply {
             color = axisTextColor
             textSize = 22f
@@ -1000,14 +1048,17 @@ fun GeologicalCrossSectionCanvas(
 
         // 4. Draw Fault Line if enabled
         if (fault.enabled) {
-            val faultRad = Math.toRadians(fault.dipAngle)
-            val faultDx = (plotH * 0.7f / tan(faultRad)).toFloat() * (if (fault.dipDirectionRight) 1 else -1)
+            val safeFaultDip = fault.dipAngle.coerceIn(5.0, 89.9)
+            val faultRad = Math.toRadians(safeFaultDip)
+            val tanVal = tan(faultRad).coerceAtLeast(0.05)
+            val faultDx = (plotH * 0.7f / tanVal).toFloat().coerceIn(-plotW, plotW) * (if (fault.dipDirectionRight) 1 else -1)
 
             val faultTop = Offset(faultX, topPad)
             val faultBottom = Offset(faultX + faultDx, topPad + plotH)
+            val faultColor = if (isDark) Color(0xFFFF5252) else Color(0xFFC62828)
 
             drawLine(
-                color = Color(0xFFFF5252),
+                color = faultColor,
                 start = faultTop,
                 end = faultBottom,
                 strokeWidth = 3f,
@@ -1016,7 +1067,7 @@ fun GeologicalCrossSectionCanvas(
 
             // Fault Label
             val faultPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.parseColor("#FF5252")
+                color = if (isDark) android.graphics.Color.parseColor("#FF5252") else android.graphics.Color.parseColor("#C62828")
                 textSize = 24f
                 isFakeBoldText = true
                 isAntiAlias = true
@@ -1031,16 +1082,17 @@ fun GeologicalCrossSectionCanvas(
             groundPath.lineTo(topoPoints[i].x, topoPoints[i].y)
         }
 
-        // Draw ground stroke
+        // Draw ground stroke (High contrast Cobalt Blue in daylight, crisp Sky Blue in dark mode)
+        val groundColor = if (isDark) Color(0xFF60A5FA) else Color(0xFF0D47A1)
         drawPath(
             path = groundPath,
-            color = Color(0xFF69F0AE),
+            color = groundColor,
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.5f)
         )
 
         // Draw Section End Directions (e.g. SW / NE)
         val dirPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#69F0AE")
+            color = if (isDark) android.graphics.Color.parseColor("#60A5FA") else android.graphics.Color.parseColor("#0D47A1")
             textSize = 22f
             isFakeBoldText = true
             isAntiAlias = true

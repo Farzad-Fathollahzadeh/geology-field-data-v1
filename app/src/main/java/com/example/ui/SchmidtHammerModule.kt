@@ -37,23 +37,21 @@ import kotlin.math.*
 // Schmidt Rebound Hammer ISRM / ASTM D5873 Analyzer Module
 // -------------------------------------------------------------
 
-enum class HammerOrientation(val faName: String, val enName: String, val angleDeg: Int) {
-    VERTICALLY_DOWN("عمود به پایین (کف / زمین - ۹۰°)", "Vertically Down (-90°)", -90),
-    INCLINED_DOWN("مایل به پایین (-۴۵°)", "Inclined Down (-45°)", -45),
-    HORIZONTAL("افقی (دیواره گمانه / ترانشه ۰°)", "Horizontal (0°)", 0),
-    INCLINED_UP("مایل به بالا (+۴۵°)", "Inclined Up (+45°)", 45),
-    VERTICALLY_UP("عمود به بالا (سقف تونل / سینه کار +۹۰°)", "Vertically Up (+90°)", 90)
+enum class HammerOrientation(val enName: String, val angleDeg: Int) {
+    VERTICALLY_DOWN("Vertically Down (-90°)", -90),
+    INCLINED_DOWN("Inclined Down (-45°)", -45),
+    HORIZONTAL("Horizontal (0°)", 0),
+    INCLINED_UP("Inclined Up (+45°)", 45),
+    VERTICALLY_UP("Vertically Up (+90°)", 90)
 }
 
 enum class HammerType(val label: String, val impactEnergy: String) {
-    TYPE_L("چکش اشمیت تیپ L (سنگ‌های ژئوتکنیکی ضعیف تا متوسط)", "0.735 Nm"),
-    TYPE_N("چکش اشمیت تیپ N (سنگ‌های سخت و بتن سازه‌ای)", "2.207 Nm")
+    TYPE_L("Schmidt Hammer Type L (Weak to Medium Rock)", "0.735 Nm"),
+    TYPE_N("Schmidt Hammer Type N (Hard Rock & Concrete)", "2.207 Nm")
 }
 
 @Composable
-fun SchmidtHammerModule(
-    isFarsiMode: Boolean = true
-) {
+fun SchmidtHammerModule() {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -106,12 +104,12 @@ fun SchmidtHammerModule(
 
     // Rock hardness classification
     val hardnessClass = when {
-        ucsMillerMPa > 250 -> if (isFarsiMode) "فوق‌العاده سخت (Extremely Strong - R6)" else "Extremely Strong (R6)"
-        ucsMillerMPa > 100 -> if (isFarsiMode) "بسیار سخت (Very Strong - R5)" else "Very Strong (R5)"
-        ucsMillerMPa > 50 -> if (isFarsiMode) "سخت (Strong - R4)" else "Strong (R4)"
-        ucsMillerMPa > 25 -> if (isFarsiMode) "متوسط (Medium Strong - R3)" else "Medium Strong (R3)"
-        ucsMillerMPa > 5 -> if (isFarsiMode) "ضعیف (Weak - R2)" else "Weak (R2)"
-        else -> if (isFarsiMode) "بسیار ضعیف (Very Weak - R1)" else "Very Weak (R1)"
+        ucsMillerMPa > 250 -> "Extremely Strong (R6)"
+        ucsMillerMPa > 100 -> "Very Strong (R5)"
+        ucsMillerMPa > 50 -> "Strong (R4)"
+        ucsMillerMPa > 25 -> "Medium Strong (R3)"
+        ucsMillerMPa > 5 -> "Weak (R2)"
+        else -> "Very Weak (R1)"
     }
 
     val df1 = DecimalFormat("#,##0.0")
@@ -151,16 +149,13 @@ fun SchmidtHammerModule(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFarsiMode) "تست چکش اشمیت و مقاومت سنگ (JCS / UCS)" else "Schmidt Rebound Hammer & JCS Estimator",
+                        text = "Schmidt Rebound Hammer & JCS Estimator",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Text(
-                        text = if (isFarsiMode)
-                            "ثبت ضربات صحرایی (۱۰ الی ۲۰ ضربه)، تصحیح زاویه طبق استاندارد ISRM، حذف مقادیر پرت و تخمین مقاومت فشاری تک‌محوری"
-                        else
-                            "ISRM & ASTM D5873 rebound logging, inclination angle compensation & Barton JCS / UCS estimation",
+                        text = "ISRM & ASTM D5873 rebound logging, inclination angle compensation & Barton JCS / UCS estimation",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -189,7 +184,7 @@ fun SchmidtHammerModule(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "نتایج محاسباتی مقاومت فشاری و عدد بازگشت (ISRM)" else "ISRM Rebound & Strength Results",
+                    text = "ISRM Rebound & Strength Results",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -209,7 +204,7 @@ fun SchmidtHammerModule(
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "عدد بازگشت تصحیح‌شده (R)" else "Corrected R Value",
+                                text = "Corrected R Value",
                                 fontSize = 10.sp,
                                 color = labelMuted
                             )
@@ -238,7 +233,7 @@ fun SchmidtHammerModule(
                     ) {
                         Column {
                             Text(
-                                text = if (isFarsiMode) "مقاومت فشاری (UCS/JCS)" else "Estimated UCS (MPa)",
+                                text = "Estimated UCS (MPa)",
                                 fontSize = 10.sp,
                                 color = labelMuted
                             )
@@ -270,7 +265,7 @@ fun SchmidtHammerModule(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = if (isFarsiMode) "رده‌بندی سختی ISRM:" else "ISRM Rock Hardness:",
+                            text = "ISRM Rock Hardness:",
                             fontSize = 11.sp,
                             color = if (isDark) Color(0xFFB0BEC5) else Color(0xFF1E293B)
                         )
@@ -297,7 +292,7 @@ fun SchmidtHammerModule(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "مشخصات دستگاه و جهت‌گیری ضربه" else "Hammer Setup & Impact Orientation",
+                    text = "Hammer Setup & Impact Orientation",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -305,7 +300,7 @@ fun SchmidtHammerModule(
 
                 // Orientation Selector
                 Text(
-                    text = if (isFarsiMode) "زاویه ضربه چکش به سطح سنگ:" else "Impact Orientation Angle:",
+                    text = "Impact Orientation Angle:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -324,7 +319,7 @@ fun SchmidtHammerModule(
                             onClick = { orientation = orient }
                         )
                         Text(
-                            text = if (isFarsiMode) orient.faName else orient.enName,
+                            text = orient.enName,
                             fontSize = 11.sp,
                             fontWeight = if (orientation == orient) FontWeight.Bold else FontWeight.Normal,
                             color = if (orientation == orient) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -339,7 +334,7 @@ fun SchmidtHammerModule(
                     OutlinedTextField(
                         value = rockDensityStr,
                         onValueChange = { rockDensityStr = it },
-                        label = { Text(if (isFarsiMode) "وزن مخصوص (kN/m³)" else "Unit Wt (kN/m³)", fontSize = 10.sp) },
+                        label = { Text("Unit Wt (kN/m³)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -348,7 +343,7 @@ fun SchmidtHammerModule(
                     OutlinedTextField(
                         value = rockName,
                         onValueChange = { rockName = it },
-                        label = { Text(if (isFarsiMode) "نام جنس سنگ" else "Lithology", fontSize = 10.sp) },
+                        label = { Text("Lithology", fontSize = 10.sp) },
                         modifier = Modifier.weight(1.2f),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
@@ -374,7 +369,7 @@ fun SchmidtHammerModule(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (isFarsiMode) "قرائت ضربات صحرایی (${impacts.size} ضربه)" else "Impact Readings (${impacts.size})",
+                        text = "Impact Readings (${impacts.size})",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -385,7 +380,7 @@ fun SchmidtHammerModule(
                             impacts = listOf(40, 42, 45, 47, 44, 46, 50, 43, 48, 41)
                         }
                     ) {
-                        Text(if (isFarsiMode) "بازنشانی پیش‌فرض" else "Reset Sample", fontSize = 10.sp)
+                        Text("Reset Sample", fontSize = 10.sp)
                     }
                 }
 
@@ -398,7 +393,7 @@ fun SchmidtHammerModule(
                     OutlinedTextField(
                         value = newImpactValueStr,
                         onValueChange = { newImpactValueStr = it },
-                        placeholder = { Text(if (isFarsiMode) "عدد ضربه جدید (۱۰-۷۰)" else "Value (10-70)", fontSize = 10.sp) },
+                        placeholder = { Text("Value (10-70)", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -417,7 +412,7 @@ fun SchmidtHammerModule(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isFarsiMode) "افزودن" else "Add", fontSize = 11.sp)
+                        Text("Add", fontSize = 11.sp)
                     }
                 }
 
@@ -478,14 +473,14 @@ fun SchmidtHammerModule(
                     ISRM Hardness Class: $hardnessClass
                 """.trimIndent()
                 clipboardManager.setText(AnnotatedString(report))
-                android.widget.Toast.makeText(context, if (isFarsiMode) "گزارش آزمون اشمیت کپی شد" else "Schmidt test report copied", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, "Schmidt test report copied", android.widget.Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp)
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(if (isFarsiMode) "کپی گزارش آزمون چکش اشمیت" else "Copy Schmidt Test Report", fontSize = 11.sp)
+            Text("Copy Schmidt Test Report", fontSize = 11.sp)
         }
 
         Spacer(modifier = Modifier.height(20.dp))

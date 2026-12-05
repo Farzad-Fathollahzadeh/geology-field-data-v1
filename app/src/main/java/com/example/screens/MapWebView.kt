@@ -18,9 +18,14 @@ object MbtilesDatabaseCache {
     private val openDbs = java.util.concurrent.ConcurrentHashMap<String, android.database.sqlite.SQLiteDatabase>()
     private val sqlitedbInvertedFlags = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val dbLock = Any()
+    // 24 MB in-memory LRU cache for MBTiles/SQLiteDB tiles to avoid repeated disk SQLite lookups during pan/zoom
+    private val tileMemCache = object : android.util.LruCache<String, ByteArray>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size.coerceAtLeast(1)
+    }
 
     fun getDatabase(file: java.io.File): android.database.sqlite.SQLiteDatabase? {
         val path = file.absolutePath
+        openDbs[path]?.let { existing -> if (existing.isOpen) return existing }
         synchronized(dbLock) {
             var db = openDbs[path]
             if (db == null || !db.isOpen) {
@@ -43,6 +48,7 @@ object MbtilesDatabaseCache {
         val path = file.absolutePath
         synchronized(dbLock) {
             sqlitedbInvertedFlags.remove(path)
+            tileMemCache.evictAll()
             val db = openDbs.remove(path)
             try {
                 db?.close()
@@ -73,16 +79,22 @@ object MbtilesDatabaseCache {
     }
 
     fun getTileBytesDirectly(file: java.io.File, z: Int, x: Int, y: Int): ByteArray? {
+        val safeZ = z.coerceIn(0, 22)
+        val cacheKey = "${file.absolutePath}|$safeZ|$x|$y"
+        tileMemCache.get(cacheKey)?.let { return it }
+
         val db = getDatabase(file) ?: return null
-        val tmsY = (1 shl z) - 1 - y
+        val tmsY = (1 shl safeZ) - 1 - y
         var cursor: android.database.Cursor? = null
         try {
             cursor = db.rawQuery(
                 "SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?",
-                arrayOf(z.toString(), x.toString(), tmsY.toString())
+                arrayOf(safeZ.toString(), x.toString(), tmsY.toString())
             )
             if (cursor.moveToFirst()) {
-                return cursor.getBlob(0)
+                val bytes = cursor.getBlob(0)
+                if (bytes != null) tileMemCache.put(cacheKey, bytes)
+                return bytes
             }
         } catch (_: Exception) {
             // Fallback for SAS.Planet / RMaps / OsmAnd .sqlitedb schema: tiles(x, y, z, s, image)
@@ -90,13 +102,15 @@ object MbtilesDatabaseCache {
             cursor = null
             try {
                 val inverted = isInvertedSqlitedb(file.absolutePath, db)
-                val targetZ = if (inverted) (17 - z) else z
+                val targetZ = if (inverted) (17 - safeZ) else safeZ
                 cursor = db.rawQuery(
                     "SELECT image FROM tiles WHERE x = ? AND y = ? AND z = ?",
                     arrayOf(x.toString(), y.toString(), targetZ.toString())
                 )
                 if (cursor.moveToFirst()) {
-                    return cursor.getBlob(0)
+                    val bytes = cursor.getBlob(0)
+                    if (bytes != null) tileMemCache.put(cacheKey, bytes)
+                    return bytes
                 }
             } catch (_: Exception) {
             }
@@ -104,6 +118,30 @@ object MbtilesDatabaseCache {
             try { cursor?.close() } catch (_: Exception) {}
         }
         return null
+    }
+}
+
+private class MapJsDispatchCache {
+    var htmlHash: Int = 0
+    var isPageReady: Boolean = false
+    var lastLocationSig: String = ""
+    var lastTrackJson: String = ""
+    var lastGridVisible: Boolean? = null
+    var lastGridStyleSig: String = ""
+    var lastNavSig: String = ""
+    var lastRulerSig: String = ""
+    var lastSectionSig: String = ""
+    var lastPanSeq: Long = 0L
+
+    fun resetForReload() {
+        isPageReady = false
+        lastLocationSig = ""
+        lastTrackJson = ""
+        lastGridVisible = null
+        lastGridStyleSig = ""
+        lastNavSig = ""
+        lastRulerSig = ""
+        lastSectionSig = ""
     }
 }
 
@@ -129,7 +167,7 @@ fun WebViewMap(
     baseMapOpacity: Float = 0.95f,
     offlineModeForce: Boolean = false,
     showOfflineBoundaries: Boolean = true,
-    downloadedRegions: List<com.example.ui.gis.OfflineRegion> = emptyList(),
+    downloadedRegions: List<OfflineRegion> = emptyList(),
     importedFeatures: List<ImportedFeature> = emptyList(),
     rulerAnchor: MapCoordinate? = null,
     sectionAnchor: MapCoordinate? = null,
@@ -151,17 +189,21 @@ fun WebViewMap(
     modifier: Modifier = Modifier
 ) {
     val localCtx = androidx.compose.ui.platform.LocalContext.current
-    val sasOverlayMaxZooms = remember(sasOverlayIds) {
-        sasOverlayIds.associateWith { id ->
-            (SasZmpStorage.findSourceById(localCtx, id)?.maxZoom ?: 19).coerceIn(5, 21)
+    val sasOverlayMaxZooms by produceState<Map<String, Int>>(initialValue = emptyMap(), sasOverlayIds) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            sasOverlayIds.associateWith { id ->
+                (SasZmpStorage.findSourceById(localCtx, id)?.maxZoom ?: 19).coerceIn(5, 21)
+            }
         }
     }
-    val mbtilesMaxZooms = remember(activeMbtilesList) {
-        val dir = UserMapManager.getMbtilesDir(localCtx)
-        activeMbtilesList.associate { (name, _) ->
-            val file = java.io.File(dir, name)
-            val info = if (file.exists()) UserMapManager.getMbtilesInfo(file) else null
-            name to ((info?.maxZoom ?: 19).coerceIn(5, 21))
+    val mbtilesMaxZooms by produceState<Map<String, Int>>(initialValue = emptyMap(), activeMbtilesList) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val dir = UserMapManager.getMbtilesDir(localCtx)
+            activeMbtilesList.associate { (name, _) ->
+                val file = java.io.File(dir, name)
+                val info = if (file.exists()) UserMapManager.getMbtilesInfo(file) else null
+                name to ((info?.maxZoom ?: 19).coerceIn(5, 21))
+            }
         }
     }
 
@@ -229,11 +271,52 @@ fun WebViewMap(
     val pannedCenterLonState = androidx.compose.runtime.rememberUpdatedState(pannedCenterLon)
     val offlineModeForceState = androidx.compose.runtime.rememberUpdatedState(offlineModeForce)
     val panCommandState = androidx.compose.runtime.rememberUpdatedState(panCommand)
+    val onCenterChangedState = androidx.compose.runtime.rememberUpdatedState(onCenterChanged)
+    val onZoomChangedState = androidx.compose.runtime.rememberUpdatedState(onZoomChanged)
     val onStationClickedState = androidx.compose.runtime.rememberUpdatedState(onStationClicked)
-    var lastExecutedPanSeq by remember { mutableStateOf(0L) }
+    val trackPtsJsonState = androidx.compose.runtime.rememberUpdatedState(
+        remember(trackPoints) {
+            if (trackPoints.isEmpty()) "[]"
+            else {
+                val step = if (trackPoints.size > 1500) (trackPoints.size / 1500).coerceAtLeast(1) else 1
+                val sb = StringBuilder((trackPoints.size / step + 2) * 38)
+                sb.append('[')
+                var first = true
+                var i = 0
+                while (i < trackPoints.size) {
+                    val pt = trackPoints[i]
+                    if (!first) sb.append(',')
+                    first = false
+                    sb.append("{\"lat\":").append(pt.lat).append(",\"lon\":").append(pt.lon).append('}')
+                    i += step
+                }
+                if (step > 1 && (trackPoints.size - 1) % step != 0) {
+                    val last = trackPoints.last()
+                    sb.append(",{\"lat\":").append(last.lat).append(",\"lon\":").append(last.lon).append('}')
+                }
+                sb.append(']')
+                sb.toString()
+            }
+        }
+    )
+    val trackPtsJson = trackPtsJsonState.value
+    val gridSizeState = androidx.compose.runtime.rememberUpdatedState(gridSizeSetting)
+    val gridColorState = androidx.compose.runtime.rememberUpdatedState(gridColorSetting)
+    val jsDispatchCache = remember { MapJsDispatchCache() }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val centerLat = if (pannedCenterLat != 0.0) pannedCenterLat else currentLatState.value
-    val centerLon = if (pannedCenterLon != 0.0) pannedCenterLon else currentLonState.value
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                removeJavascriptInterface("AndroidInterface")
+                stopLoading()
+                loadUrl("about:blank")
+                clearHistory()
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
 
     Box(
         modifier = modifier
@@ -241,18 +324,19 @@ fun WebViewMap(
         AndroidView(
             factory = { ctx ->
                 WebView(ctx).apply {
+                    webViewRef = this
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface
                         fun onCenterChanged(lat: Double, lon: Double) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                onCenterChanged(lat, lon)
+                                onCenterChangedState.value(lat, lon)
                             }
                         }
 
                         @android.webkit.JavascriptInterface
                         fun onZoomChanged(lvl: Int) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                onZoomChanged(lvl)
+                                onZoomChangedState.value(lvl)
                             }
                         }
 
@@ -360,15 +444,16 @@ fun WebViewMap(
                                     return android.webkit.WebResourceResponse("image/png", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
                                 }
                                 
+                                var connection: java.net.HttpURLConnection? = null
                                 try {
-                                    val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                                    connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                                     connection.connectTimeout = 3000
                                     connection.readTimeout = 3000
                                     connection.useCaches = false
                                     connection.connect()
                                     
                                     if (connection.responseCode == 200) {
-                                        val contentType = connection.contentType ?: "image/png"
+                                        val contentType = connection.contentType?.substringBefore(";")?.trim()?.ifEmpty { "image/png" } ?: "image/png"
                                         val bytes = connection.inputStream.use { it.readBytes() }
                                         helper.putTile(url, bytes, contentType)
                                         return android.webkit.WebResourceResponse(
@@ -377,8 +462,10 @@ fun WebViewMap(
                                             java.io.ByteArrayInputStream(bytes)
                                         )
                                     }
-                                } catch (e: Exception) {
+                                } catch (_: Exception) {
                                     // Fail gracefully (e.g. no internet/timeout)
+                                } finally {
+                                    try { connection?.disconnect() } catch (_: Exception) {}
                                 }
                             }
                             return super.shouldInterceptRequest(view, request)
@@ -413,11 +500,17 @@ fun WebViewMap(
                             val activePan = panCommandState.value
                             val hasPan = activePan != null
                             val panIsBounds = activePan?.south != null && activePan.west != null && activePan.north != null && activePan.east != null
-                            val panScript = if (panIsBounds && activePan != null) {
-                                "if (typeof fitMapBounds !== 'undefined') { fitMapBounds(${activePan.south}, ${activePan.west}, ${activePan.north}, ${activePan.east}); }"
-                            } else if (activePan != null) {
-                                "if (typeof panToLocation !== 'undefined') { panToLocation(${activePan.centerLat}, ${activePan.centerLon}, ${activePan.zoom ?: lz}); }"
+                            val panScript = if (activePan != null) {
+                                if (panIsBounds) {
+                                    "if (typeof fitMapBounds !== 'undefined') { fitMapBounds(${activePan.south}, ${activePan.west}, ${activePan.north}, ${activePan.east}); }"
+                                } else {
+                                    "if (typeof panToLocation !== 'undefined') { panToLocation(${activePan.centerLat}, ${activePan.centerLon}, ${activePan.zoom ?: lz}); }"
+                                }
                             } else ""
+
+                            val tJson = trackPtsJsonState.value
+                            val gSize = gridSizeState.value
+                            val gColor = gridColorState.value
 
                             val jsCall = """
                                 (function() {
@@ -425,7 +518,9 @@ fun WebViewMap(
                                     var r = function() {
                                         if (typeof updateLiveLocation !== 'undefined') {
                                             updateLiveLocation($lat, $lon, $accuracy, $realPos, $lock, $lz);
+                                            if (typeof updateLiveTrackPoints !== 'undefined') { updateLiveTrackPoints($tJson); }
                                             if (typeof setUtmGridVisible !== 'undefined') { setUtmGridVisible($utmGrid); }
+                                            if (typeof setUtmGridStyle !== 'undefined') { setUtmGridStyle($gSize, '$gColor'); }
                                             
                                             if ($hasNavTarget) {
                                                 if (typeof updateNavigationLine !== 'undefined') {
@@ -459,8 +554,16 @@ fun WebViewMap(
                                 })();
                             """.trimIndent()
 
+                            jsDispatchCache.isPageReady = true
+                            jsDispatchCache.lastLocationSig = "$lat,$lon,$accuracy,$realPos,$lock,$lz"
+                            jsDispatchCache.lastTrackJson = tJson
+                            jsDispatchCache.lastGridVisible = utmGrid
+                            jsDispatchCache.lastGridStyleSig = "$gSize|$gColor"
+                            jsDispatchCache.lastNavSig = if (hasNavTarget) "$lat,$lon,$navTargetLat,$navTargetLon,true" else "0,0,0,0,false"
+                            jsDispatchCache.lastRulerSig = if (hasRuler) "$rxLat,$rxLon,$pLat,$pLon,true" else "0,0,0,0,false"
+                            jsDispatchCache.lastSectionSig = if (hasSection) "$sxLat,$sxLon,$pLat,$pLon,true" else "0,0,0,0,false"
                             if (activePan != null) {
-                                lastExecutedPanSeq = activePan.seq
+                                jsDispatchCache.lastPanSeq = activePan.seq
                             }
                             view?.evaluateJavascript(jsCall, null)
                         }
@@ -473,87 +576,89 @@ fun WebViewMap(
                     settings.displayZoomControls = false
                     settings.setSupportZoom(true)
                     setBackgroundColor(android.graphics.Color.WHITE)
+                    jsDispatchCache.htmlHash = htmlContent.hashCode()
+                    jsDispatchCache.isPageReady = false
                     tag = htmlContent
                     loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
                 }
             },
             update = { webView ->
+                val newHash = htmlContent.hashCode()
                 val oldHtml = webView.tag as? String
-                if (oldHtml != htmlContent) {
+                if (jsDispatchCache.htmlHash != newHash || oldHtml != htmlContent) {
+                    jsDispatchCache.htmlHash = newHash
+                    jsDispatchCache.resetForReload()
                     webView.tag = htmlContent
                     webView.loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
+                    return@AndroidView
                 }
-                webView.evaluateJavascript(
-                    "if (typeof updateLiveLocation !== 'undefined') { updateLiveLocation($currentLat, $currentLon, $gpsAccuracy, $isRealPos, $lockGpsCenter, $leafZoom); }",
-                    null
-                )
-                val trackPtsJson = trackPoints.joinToString(prefix = "[", postfix = "]") { pt ->
-                    "{\"lat\": ${pt.lat}, \"lon\": ${pt.lon}}"
+
+                if (!jsDispatchCache.isPageReady) {
+                    return@AndroidView
                 }
-                webView.evaluateJavascript(
-                    "if (typeof updateLiveTrackPoints !== 'undefined') { updateLiveTrackPoints($trackPtsJson); }",
-                    null
-                )
-                webView.evaluateJavascript(
-                    "if (typeof setUtmGridVisible !== 'undefined') { setUtmGridVisible($showUtmGrid); }",
-                    null
-                )
-                webView.evaluateJavascript(
-                    "if (typeof setUtmGridStyle !== 'undefined') { setUtmGridStyle($gridSizeSetting, '$gridColorSetting'); }",
-                    null
-                )
+
+                // Coalesce & diff only changed properties into a single evaluateJavascript IPC batch
+                val jsBatch = StringBuilder()
+
+                val locSig = "$currentLat,$currentLon,$gpsAccuracy,$isRealPos,$lockGpsCenter,$leafZoom"
+                if (jsDispatchCache.lastLocationSig != locSig) {
+                    jsDispatchCache.lastLocationSig = locSig
+                    jsBatch.append("if(typeof updateLiveLocation!=='undefined'){updateLiveLocation($locSig);}")
+                }
+
+                if (jsDispatchCache.lastTrackJson != trackPtsJson) {
+                    jsDispatchCache.lastTrackJson = trackPtsJson
+                    jsBatch.append("if(typeof updateLiveTrackPoints!=='undefined'){updateLiveTrackPoints($trackPtsJson);}")
+                }
+
+                if (jsDispatchCache.lastGridVisible != showUtmGrid) {
+                    jsDispatchCache.lastGridVisible = showUtmGrid
+                    jsBatch.append("if(typeof setUtmGridVisible!=='undefined'){setUtmGridVisible($showUtmGrid);}")
+                }
+
+                val gridStyleSig = "$gridSizeSetting|$gridColorSetting"
+                if (jsDispatchCache.lastGridStyleSig != gridStyleSig) {
+                    jsDispatchCache.lastGridStyleSig = gridStyleSig
+                    jsBatch.append("if(typeof setUtmGridStyle!=='undefined'){setUtmGridStyle($gridSizeSetting,'$gridColorSetting');}")
+                }
+
                 val navTarget = navigationTargetStation
-                if (navTarget != null) {
-                    webView.evaluateJavascript(
-                        "if (typeof updateNavigationLine !== 'undefined') { updateNavigationLine($currentLat, $currentLon, ${navTarget.latitude}, ${navTarget.longitude}, true); }",
-                        null
-                    )
-                } else {
-                    webView.evaluateJavascript(
-                        "if (typeof updateNavigationLine !== 'undefined') { updateNavigationLine(0, 0, 0, 0, false); }",
-                        null
-                    )
+                val navSig = if (navTarget != null) "$currentLat,$currentLon,${navTarget.latitude},${navTarget.longitude},true" else "0,0,0,0,false"
+                if (jsDispatchCache.lastNavSig != navSig) {
+                    jsDispatchCache.lastNavSig = navSig
+                    jsBatch.append("if(typeof updateNavigationLine!=='undefined'){updateNavigationLine($navSig);}")
                 }
 
                 val rx = rulerAnchor
-                if (rx != null) {
-                    webView.evaluateJavascript(
-                        "if (typeof updateRulerLine !== 'undefined') { updateRulerLine(${rx.lat}, ${rx.lon}, $pannedCenterLat, $pannedCenterLon, true); }",
-                        null
-                    )
-                } else {
-                    webView.evaluateJavascript(
-                        "if (typeof updateRulerLine !== 'undefined') { updateRulerLine(0, 0, 0, 0, false); }",
-                        null
-                    )
+                val rulerSig = if (rx != null) "${rx.lat},${rx.lon},$pannedCenterLat,$pannedCenterLon,true" else "0,0,0,0,false"
+                if (jsDispatchCache.lastRulerSig != rulerSig) {
+                    jsDispatchCache.lastRulerSig = rulerSig
+                    jsBatch.append("if(typeof updateRulerLine!=='undefined'){updateRulerLine($rulerSig);}")
                 }
 
                 val sx = sectionAnchor
-                if (sx != null) {
-                    webView.evaluateJavascript(
-                        "if (typeof updateSectionLine !== 'undefined') { updateSectionLine(${sx.lat}, ${sx.lon}, $pannedCenterLat, $pannedCenterLon, true); }",
-                        null
-                    )
-                } else {
-                    webView.evaluateJavascript(
-                        "if (typeof updateSectionLine !== 'undefined') { updateSectionLine(0, 0, 0, 0, false); }",
-                        null
-                    )
+                val sectionSig = if (sx != null) "${sx.lat},${sx.lon},$pannedCenterLat,$pannedCenterLon,true" else "0,0,0,0,false"
+                if (jsDispatchCache.lastSectionSig != sectionSig) {
+                    jsDispatchCache.lastSectionSig = sectionSig
+                    jsBatch.append("if(typeof updateSectionLine!=='undefined'){updateSectionLine($sectionSig);}")
                 }
 
-                if (panCommand != null && panCommand.seq != lastExecutedPanSeq) {
-                    lastExecutedPanSeq = panCommand.seq
+                if (panCommand != null && panCommand.seq != jsDispatchCache.lastPanSeq) {
+                    jsDispatchCache.lastPanSeq = panCommand.seq
                     val s = panCommand.south
                     val w = panCommand.west
                     val n = panCommand.north
                     val e = panCommand.east
-                    val jsNav = if (s != null && w != null && n != null && e != null) {
-                        "if (typeof fitMapBounds !== 'undefined') { fitMapBounds($s, $w, $n, $e); }"
+                    if (s != null && w != null && n != null && e != null) {
+                        jsBatch.append("if(typeof fitMapBounds!=='undefined'){fitMapBounds($s,$w,$n,$e);}")
                     } else {
                         val z = panCommand.zoom ?: leafZoom
-                        "if (typeof panToLocation !== 'undefined') { panToLocation(${panCommand.centerLat}, ${panCommand.centerLon}, $z); }"
+                        jsBatch.append("if(typeof panToLocation!=='undefined'){panToLocation(${panCommand.centerLat},${panCommand.centerLon},$z);}")
                     }
-                    webView.evaluateJavascript(jsNav, null)
+                }
+
+                if (jsBatch.isNotEmpty()) {
+                    webView.evaluateJavascript(jsBatch.toString(), null)
                 }
             },
             modifier = Modifier.fillMaxSize()

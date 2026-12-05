@@ -12,8 +12,12 @@ class TileCacheDatabaseHelper private constructor(context: Context) :
         setWriteAheadLoggingEnabled(true)
     }
 
-    // Fast in-memory LRU cache for up to 120 map tiles to eliminate disk reads on pan/zoom
-    private val memoryCache = object : android.util.LruCache<String, TileData>(120) {}
+    // Fast 24 MB in-memory LRU cache for map tiles to eliminate disk reads on pan/zoom
+    private val memoryCache = object : android.util.LruCache<String, TileData>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: TileData): Int {
+            return (value.data.size + key.length * 2 + 64).coerceAtLeast(1)
+        }
+    }
 
     companion object {
         private const val DATABASE_NAME = "geogis_tile_cache.db"
@@ -49,6 +53,10 @@ class TileCacheDatabaseHelper private constructor(context: Context) :
 
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
+        try {
+            db.execSQL("PRAGMA synchronous = NORMAL")
+            db.execSQL("PRAGMA temp_store = MEMORY")
+        } catch (_: Exception) {}
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {

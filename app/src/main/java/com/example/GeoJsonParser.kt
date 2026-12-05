@@ -45,7 +45,7 @@ object GeoJsonParser {
         val colorHex = props.optString("stroke").takeIf { it.isNotBlank() }
             ?: props.optString("fill").takeIf { it.isNotBlank() }
             ?: props.optString("marker-color").takeIf { it.isNotBlank() }
-            ?: "#00E5FF"
+            ?: "#0284C7"
 
         val geom = featObj.optJSONObject("geometry") ?: return
         parseGeometry(name, desc, geom, features, colorHex)
@@ -56,7 +56,7 @@ object GeoJsonParser {
         desc: String,
         geom: JSONObject,
         features: MutableList<ImportedFeature>,
-        customColor: String = "#00E5FF"
+        customColor: String = "#0284C7"
     ) {
         val geomType = geom.optString("type", "")
         when (geomType) {

@@ -11,6 +11,18 @@ enum class GisTab { MAP, LAYERS, DATA, POSITION, SETTINGS }
 
 // GeologicalContact moved to ViewModel.kt (package com.example)
 
+data class OfflineRegion(
+    val id: String,
+    val name: String,
+    val minLat: Double,
+    val minLon: Double,
+    val maxLat: Double,
+    val maxLon: Double,
+    val sizeMb: Double,
+    val zoomRange: String,
+    val dateDownloaded: String
+)
+
 fun isInternetAvailable(context: android.content.Context): Boolean {
     return try {
         val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -26,8 +38,8 @@ fun openBrowserLink(context: android.content.Context, url: String) {
     try {
         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
         context.startActivity(intent)
-    } catch (e: Exception) {
-        // Safe fallback
+    } catch (_: Exception) {
+        android.widget.Toast.makeText(context, "No browser app found to open this link.", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -47,7 +59,7 @@ fun generateLeafletHtml(
     baseMapOpacity: Float = 0.95f,
     offlineModeForce: Boolean = false,
     showOfflineBoundaries: Boolean = true,
-    downloadedRegions: List<com.example.ui.gis.OfflineRegion> = emptyList(),
+    downloadedRegions: List<OfflineRegion> = emptyList(),
     importedFeatures: List<ImportedFeature> = emptyList(),
     savedTracks: List<Track> = emptyList(),
     showTracksOverlay: Boolean = true,
@@ -148,7 +160,7 @@ fun generateLeafletHtml(
             filter: $filterVal;
             -webkit-filter: $filterVal;
         }
-        .leaflet-bar { border: 1.5px solid #00FFE0 !important; background-color: #ffffff !important; }
+        .leaflet-bar { border: 1.5px solid #38BDF8 !important; background-color: #ffffff !important; }
         .leaflet-bar a { background-color: #ffffff !important; color: #0D47A1 !important; border-bottom: 1.5px solid rgba(13, 71, 161, 0.25) !important; }
         .leaflet-bar a:hover { background-color: #0D47A1 !important; color: #ffffff !important; }
         .leaflet-popup-content-wrapper, .leaflet-popup-tip { background-color: #ffffff !important; color: #0F172A !important; border: 1.5px solid #0D47A1 !important; box-shadow: 0 4px 12px rgba(0,0,0,0.15) !important; }
@@ -158,9 +170,9 @@ fun generateLeafletHtml(
         """.trimIndent()
     }
 
-    val scaleBg = if (isOutdoorMode) "rgba(255, 255, 255, 0.95)" else "rgba(20, 26, 23, 0.95)"
-    val scaleBorderColor = if (isOutdoorMode) "#0D47A1" else "#00FFE0"
-    val scaleTextColor = if (isOutdoorMode) "#0A2E6E" else "#00FFE0"
+    val scaleBg = if (isOutdoorMode) "rgba(255, 255, 255, 0.96)" else "rgba(15, 23, 42, 0.94)"
+    val scaleBorderColor = if (isOutdoorMode) "#0D47A1" else "#38BDF8"
+    val scaleTextColor = if (isOutdoorMode) "#0F172A" else "#F8FAFC"
 
     val coordinatesDisplay = if (isSimpleMode) "none" else "flex"
     val toolsDisplay = if (isSimpleMode) "none" else "flex"
@@ -182,19 +194,19 @@ fun generateLeafletHtml(
                     overflow: hidden; 
                     background-color: #ffffff !important; 
                     background-image: 
-                        linear-gradient(rgba(0,121,107,0.18) 1.5px, transparent 1.5px),
-                        linear-gradient(90deg, rgba(0,121,107,0.18) 1.5px, transparent 1.5px),
-                        linear-gradient(rgba(0,121,107,0.08) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(0,121,107,0.08) 1px, transparent 1px) !important;
+                        linear-gradient(rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
+                        linear-gradient(90deg, rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
+                        linear-gradient(rgba(13,71,161,0.06) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(13,71,161,0.06) 1px, transparent 1px) !important;
                     background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px !important;
                 }
                 .leaflet-container { 
                     background-color: #ffffff !important; 
                     background-image: 
-                        linear-gradient(rgba(0,121,107,0.18) 1.5px, transparent 1.5px),
-                        linear-gradient(90deg, rgba(0,121,107,0.18) 1.5px, transparent 1.5px),
-                        linear-gradient(rgba(0,121,107,0.08) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(0,121,107,0.08) 1px, transparent 1px) !important;
+                        linear-gradient(rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
+                        linear-gradient(90deg, rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
+                        linear-gradient(rgba(13,71,161,0.06) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(13,71,161,0.06) 1px, transparent 1px) !important;
                     background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px !important;
                 }
                 .custom-div-icon {
@@ -258,18 +270,18 @@ fun generateLeafletHtml(
 
             <!-- Interactive Measurement tools -->
             <div id="map-tools" style="position: absolute; bottom: 95px; left: 12px; z-index: 1000; display: $toolsDisplay; flex-direction: column; gap: 8px;">
-                <button id="ruler-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="خط‌کش اندازه‌گیری مسافت" onclick="toggleRulerMode()">📏</button>
-                <button id="area-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="مساحی و اندازه‌گیری مساحت" onclick="toggleAreaMode()">📐</button>
-                <button id="clear-ruler-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 14px; cursor: pointer; display: none; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="پاک کردن اندازه‌گیری‌ها" onclick="clearMeasurements()">🧹</button>
+                <button id="ruler-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="Distance Ruler" onclick="toggleRulerMode()">📏</button>
+                <button id="area-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="Area Measurement" onclick="toggleAreaMode()">📐</button>
+                <button id="clear-ruler-btn" style="width: 32px; height: 32px; border-radius: 4px; border: 1.5px solid $scaleBorderColor; background: $scaleBg; color: $scaleTextColor; font-size: 14px; cursor: pointer; display: none; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.2); transition: all 0.2s;" title="Clear Measurements" onclick="clearMeasurements()">🧹</button>
             </div>
 
             <!-- Distance and Area tracker result panel -->
-            <div id="ruler-distance-display" style="position: absolute; bottom: 35px; right: 12px; z-index: 1000; background: $scaleBg; border: 1.5px solid $scaleBorderColor; padding: 6px 12px; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); font-family: monospace; font-size: 10px; font-weight: bold; color: $scaleTextColor; pointer-events: none; display: none; text-align: right; direction: rtl; max-width: 250px;">
-                <div id="ruler-distance-label">فاصله کل: ۰ متر</div>
+            <div id="ruler-distance-display" style="position: absolute; bottom: 35px; right: 12px; z-index: 1000; background: $scaleBg; border: 1.5px solid $scaleBorderColor; padding: 6px 12px; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); font-family: monospace; font-size: 10px; font-weight: bold; color: $scaleTextColor; pointer-events: none; display: none; text-align: left; direction: ltr; max-width: 250px;">
+                <div id="ruler-distance-label">Total Distance: 0 m</div>
             </div>
 
             <!-- Custom Toast container -->
-            <div id="map-toast" style="position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%); z-index: 1002; background: rgba(0,0,0,0.85); color: #ffffff; padding: 6px 16px; border-radius: 20px; font-family: system-ui, -apple-system; font-size: 11px; font-weight: bold; pointer-events: none; opacity: 0; transition: opacity 0.3s; text-align: center; white-space: nowrap; direction: rtl; box-shadow: 0 2px 8px rgba(0,0,0,0.35);"></div>
+            <div id="map-toast" style="position: absolute; bottom: 85px; left: 50%; transform: translateX(-50%); z-index: 1002; background: rgba(0,0,0,0.85); color: #ffffff; padding: 6px 16px; border-radius: 20px; font-family: system-ui, -apple-system; font-size: 11px; font-weight: bold; pointer-events: none; opacity: 0; transition: opacity 0.3s; text-align: center; white-space: nowrap; direction: ltr; box-shadow: 0 2px 8px rgba(0,0,0,0.35);"></div>
 
             <div id="dual-scale-container" style="position: absolute; bottom: 35px; left: 12px; z-index: 1000; background: $scaleBg; border: 1.5px solid $scaleBorderColor; padding: 4px 10px; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); font-family: monospace; font-size: 10px; font-weight: bold; color: $scaleTextColor; pointer-events: none; display: $scaleDisplay;">
                 <div id="dual-scale-label" style="text-align: center; margin-bottom: 2px;">0 m ⇄ 0 km</div>
@@ -502,10 +514,10 @@ fun generateLeafletHtml(
                         ctx.clearRect(0, 0, canvas.width, canvas.height);
                         
                         var isOutdoor = $isOutdoorMode;
-                        var gridColor = isOutdoor ? '#E0E0E0' : 'rgba(0, 255, 224, 0.15)';
-                        var textColor = isOutdoor ? '#2E4F43' : '#00FFE0';
+                        var gridColor = isOutdoor ? '#CBD5E1' : 'rgba(56, 189, 248, 0.16)';
+                        var textColor = isOutdoor ? '#0F172A' : '#60A5FA';
                         
-                        ctx.fillStyle = isOutdoor ? '#FFFFFF' : '#0B100E';
+                        ctx.fillStyle = isOutdoor ? '#FFFFFF' : '#0F172A';
                         ctx.fillRect(0, 0, canvas.width, canvas.height);
                         
                         ctx.strokeStyle = gridColor;
@@ -537,51 +549,56 @@ fun generateLeafletHtml(
                             
                             if (isNaN(eStart) || isNaN(eEnd) || isNaN(nStart) || isNaN(nEnd) || eEnd - eStart <= 0 || nEnd - nStart <= 0) return;
                             
-                            ctx.strokeStyle = isOutdoor ? '#0D47A1' : '#00E5FF';
-                            ctx.lineWidth = 0.5;
+                            ctx.strokeStyle = isOutdoor ? '#0D47A1' : '#38BDF8';
+                            ctx.lineWidth = 0.7;
                             if (ctx.setLineDash) ctx.setLineDash([3, 4]);
-                            ctx.fillStyle = isOutdoor ? '#0D47A1' : '#00FFE0';
+                            ctx.fillStyle = isOutdoor ? '#0D47A1' : '#60A5FA';
                             ctx.font = '8px monospace';
                             
                             // Draw vertical lines (constant easting)
-                            for (var e = eStart; e <= eEnd; e += spacingUtm) {
-                                ctx.beginPath();
-                                var first = true;
-                                for (var n = nStart; n <= nEnd; n += (nEnd - nStart) / 4) {
-                                    var ptC = utmToLatLng(e, n, utmZone, isSouthern);
-                                    var ptPx = toPixels(ptC.lat, ptC.lon);
-                                    if (first) {
-                                        ctx.moveTo(ptPx.x, ptPx.y);
-                                        first = false;
-                                    } else {
-                                        ctx.lineTo(ptPx.x, ptPx.y);
+                            var stepN = (nEnd - nStart) / 4;
+                            if (stepN > 0 && isFinite(stepN) && spacingUtm > 0) {
+                                for (var e = eStart; e <= eEnd; e += spacingUtm) {
+                                    ctx.beginPath();
+                                    var first = true;
+                                    for (var n = nStart; n <= nEnd; n += stepN) {
+                                        var ptC = utmToLatLng(e, n, utmZone, isSouthern);
+                                        var ptPx = toPixels(ptC.lat, ptC.lon);
+                                        if (first) {
+                                            ctx.moveTo(ptPx.x, ptPx.y);
+                                            first = false;
+                                        } else {
+                                            ctx.lineTo(ptPx.x, ptPx.y);
+                                        }
                                     }
-                                }
-                                ctx.stroke();
-                                
-                                // Label
-                                var lblPtC = utmToLatLng(e, nStart + (nEnd - nStart) * 0.1, utmZone, isSouthern);
-                                var lblPtPx = toPixels(lblPtC.lat, lblPtC.lon);
-                                if (lblPtPx.x >= 0 && lblPtPx.x <= canvas.width && lblPtPx.y >= 0 && lblPtPx.y <= canvas.height) {
-                                    ctx.fillText((e / 1000).toFixed(0) + 'k E', lblPtPx.x + 4, lblPtPx.y - 4);
+                                    ctx.stroke();
+                                    
+                                    // Label
+                                    var lblPtC = utmToLatLng(e, nStart + (nEnd - nStart) * 0.1, utmZone, isSouthern);
+                                    var lblPtPx = toPixels(lblPtC.lat, lblPtC.lon);
+                                    if (lblPtPx.x >= 0 && lblPtPx.x <= canvas.width && lblPtPx.y >= 0 && lblPtPx.y <= canvas.height) {
+                                        ctx.fillText((e / 1000).toFixed(0) + 'k E', lblPtPx.x + 4, lblPtPx.y - 4);
+                                    }
                                 }
                             }
                             
                             // Draw horizontal lines (constant northing)
-                            for (var n = nStart; n <= nEnd; n += spacingUtm) {
-                                ctx.beginPath();
-                                var first = true;
-                                for (var e = eStart; e <= eEnd; e += (eEnd - eStart) / 4) {
-                                    var ptC = utmToLatLng(e, n, utmZone, isSouthern);
-                                    var ptPx = toPixels(ptC.lat, ptC.lon);
-                                    if (first) {
-                                        ctx.moveTo(ptPx.x, ptPx.y);
-                                        first = false;
-                                    } else {
-                                        ctx.lineTo(ptPx.x, ptPx.y);
+                            var stepE = (eEnd - eStart) / 4;
+                            if (stepE > 0 && isFinite(stepE) && spacingUtm > 0) {
+                                for (var n = nStart; n <= nEnd; n += spacingUtm) {
+                                    ctx.beginPath();
+                                    var first = true;
+                                    for (var e = eStart; e <= eEnd; e += stepE) {
+                                        var ptC = utmToLatLng(e, n, utmZone, isSouthern);
+                                        var ptPx = toPixels(ptC.lat, ptC.lon);
+                                        if (first) {
+                                            ctx.moveTo(ptPx.x, ptPx.y);
+                                            first = false;
+                                        } else {
+                                            ctx.lineTo(ptPx.x, ptPx.y);
+                                        }
                                     }
-                                }
-                                ctx.stroke();
+                                    ctx.stroke();
                                 
                                 // Label
                                 var lblPtC = utmToLatLng(eStart + (eEnd - eStart) * 0.1, n, utmZone, isSouthern);
@@ -631,8 +648,8 @@ fun generateLeafletHtml(
                             }
                         }
                         
-                        ctx.strokeStyle = isOutdoor ? '#0D47A1' : '#00FFE0';
-                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = isOutdoor ? '#0D47A1' : '#38BDF8';
+                        ctx.lineWidth = 1.2;
                         ctx.beginPath();
                         ctx.arc(canvas.width/2, canvas.height/2, 12, 0, 2*Math.PI);
                         ctx.stroke();
@@ -655,15 +672,15 @@ fun generateLeafletHtml(
                                 var h = Math.abs(pMin.y - pMax.y);
                                 
                                 ctx.save();
-                                ctx.strokeStyle = '#4CAF50';
-                                ctx.lineWidth = 1.5;
+                                ctx.strokeStyle = '#15803D';
+                                ctx.lineWidth = 1.8;
                                 ctx.setLineDash([4, 4]);
                                 ctx.strokeRect(x, y, w, h);
                                 
-                                ctx.fillStyle = 'rgba(76, 175, 80, 0.05)';
+                                ctx.fillStyle = 'rgba(21, 128, 61, 0.08)';
                                 ctx.fillRect(x, y, w, h);
                                 
-                                ctx.fillStyle = '#4CAF50';
+                                ctx.fillStyle = '#15803D';
                                 ctx.font = 'bold 8px monospace';
                                 ctx.fillText(reg.name + ' [OFFLINE SECTOR]', x + 6, y + 12);
                                 ctx.restore();
@@ -712,7 +729,7 @@ fun generateLeafletHtml(
                                     ctx.strokeStyle = '#FFFFFF';
                                     ctx.lineWidth = 1;
                                     ctx.stroke();
-                                    ctx.fillStyle = isOutdoorMode ? '#000000' : '#FFFFFF';
+                                    ctx.fillStyle = isOutdoor ? '#000000' : '#FFFFFF';
                                     ctx.font = '8px monospace';
                                     ctx.fillText('📌 ' + feat.name, pt.x + 8, pt.y + 3);
                                 } else {
@@ -783,7 +800,7 @@ fun generateLeafletHtml(
                                 ctx.fillStyle = symbolCol;
                                 ctx.font = 'bold 9px monospace';
                                 ctx.fillText(st.dip, pt.x + 8, pt.y + 12);
-                                ctx.fillStyle = isOutdoor ? '#0D47A1' : '#00FFE0';
+                                ctx.fillStyle = isOutdoor ? '#0D47A1' : '#60A5FA';
                                 ctx.fillText(st.code, pt.x + 8, pt.y - 6);
                             } else {
                                 ctx.restore();
@@ -805,11 +822,11 @@ fun generateLeafletHtml(
                         if (gpsPt.x >= 0 && gpsPt.x <= canvas.width && gpsPt.y >= 0 && gpsPt.y <= canvas.height) {
                             ctx.beginPath();
                             ctx.arc(gpsPt.x, gpsPt.y, 16, 0, 2*Math.PI);
-                            ctx.fillStyle = isOutdoor ? 'rgba(13,71,161,0.16)' : 'rgba(0,229,255,0.15)';
+                            ctx.fillStyle = isOutdoor ? 'rgba(13,71,161,0.16)' : 'rgba(56,189,248,0.18)';
                             ctx.fill();
                             ctx.beginPath();
                             ctx.arc(gpsPt.x, gpsPt.y, 5, 0, 2*Math.PI);
-                            ctx.fillStyle = isOutdoor ? '#0D47A1' : '#00E5FF';
+                            ctx.fillStyle = isOutdoor ? '#0D47A1' : '#38BDF8';
                             ctx.fill();
                             ctx.strokeStyle = '#FFFFFF';
                             ctx.lineWidth = 1.5;
@@ -853,8 +870,8 @@ fun generateLeafletHtml(
                         ctx.stroke();
                         
                         ctx.font = 'bold 9px monospace';
-                        var mLabel = niceMeters + " m (" + niceMeters + " متر)";
-                        var kmLabel = (niceMeters >= 1000) ? ((niceMeters / 1000) + " km (" + (niceMeters / 1000) + " کیلومتر)") : "";
+                        var mLabel = niceMeters + " m";
+                        var kmLabel = (niceMeters >= 1000) ? ((niceMeters / 1000) + " km") : "";
                         var comparisonText = kmLabel ? mLabel + " / " + kmLabel : mLabel;
                         ctx.fillText(comparisonText, barX, barY - 8);
                         ctx.restore();
@@ -910,9 +927,9 @@ fun generateLeafletHtml(
                         }
                         var targetPxWidth = niceMeters / metersPerPx;
                         
-                        // Bilingual Scale Labels
-                        var mLabel = niceMeters + " m (" + niceMeters + " متر)";
-                        var kmLabel = (niceMeters >= 1000) ? ((niceMeters / 1000) + " km (" + (niceMeters / 1000) + " کیلومتر)") : "";
+                        // English Scale Labels
+                        var mLabel = niceMeters + " m";
+                        var kmLabel = (niceMeters >= 1000) ? ((niceMeters / 1000) + " km") : "";
                         var comparisonText = kmLabel ? mLabel + " ⇄ " + kmLabel : mLabel;
                         
                         var scaleBar = document.getElementById('dual-scale-bar');
@@ -992,14 +1009,14 @@ fun generateLeafletHtml(
                         if (window.isRulerMode) {
                             if (btn) {
                                 btn.style.background = '$scaleBorderColor';
-                                btn.style.color = (typeof isOutdoorMode !== 'undefined' && isOutdoorMode) ? '#ffffff' : '#0B100E';
+                                btn.style.color = (typeof isOutdoorMode !== 'undefined' && isOutdoorMode) ? '#ffffff' : '#0F172A';
                             }
                             if (map && map.getContainer()) {
                                 map.getContainer().style.cursor = 'crosshair';
                             }
                             var clearBtn = document.getElementById('clear-ruler-btn');
                             if (clearBtn) clearBtn.style.display = 'flex';
-                            window.showToast("📏 ابزار خط‌کش فعال شد. روی نقشه کلیک کنید تا نقاط اندازه‌گیری فاصله ترسیم شوند.");
+                            window.showToast("📏 Distance ruler active. Tap map points to measure.");
                         } else {
                             window.resetRulerModeUI();
                         }
@@ -1037,14 +1054,14 @@ fun generateLeafletHtml(
                         if (window.isAreaMode) {
                             if (btn) {
                                 btn.style.background = '$scaleBorderColor';
-                                btn.style.color = (typeof isOutdoorMode !== 'undefined' && isOutdoorMode) ? '#ffffff' : '#0B100E';
+                                btn.style.color = (typeof isOutdoorMode !== 'undefined' && isOutdoorMode) ? '#ffffff' : '#0F172A';
                             }
                             if (map && map.getContainer()) {
                                 map.getContainer().style.cursor = 'crosshair';
                             }
                             var clearBtn = document.getElementById('clear-ruler-btn');
                             if (clearBtn) clearBtn.style.display = 'flex';
-                            window.showToast("📐 ابزار سنجش مساحت فعال شد. روی نقشه کلیک کنید تا نقاط مرز محدوده مشخص شوند.");
+                            window.showToast("📐 Area tool active. Tap boundary vertices on the map.");
                         } else {
                             window.resetAreaModeUI();
                         }
@@ -1096,7 +1113,7 @@ fun generateLeafletHtml(
                         
                         window.resetRulerModeUI();
                         window.resetAreaModeUI();
-                        window.showToast("🧹 تمامی اندازه‌گیری‌ها و مساحی‌ها پاک شدند.");
+                        window.showToast("🧹 All distance & area measurements cleared.");
                     };
 
                     window.updateRulerDistance = function() {
@@ -1107,10 +1124,10 @@ fun generateLeafletHtml(
                         }
                         var displayStr = "";
                         if (totalDist < 1000) {
-                            displayStr = "فاصله کل: " + Math.round(totalDist).toLocaleString() + " متر" + " (" + Math.round(totalDist) + " m)";
+                            displayStr = "Distance: " + Math.round(totalDist).toLocaleString() + " m";
                         } else {
                             var km = (totalDist / 1000).toFixed(2);
-                            displayStr = "فاصله کل: " + parseFloat(km).toLocaleString() + " کیلومتر" + " (" + km + " km)";
+                            displayStr = "Distance: " + parseFloat(km).toLocaleString() + " km (" + Math.round(totalDist).toLocaleString() + " m)";
                         }
                         var displayDiv = document.getElementById('ruler-distance-display');
                         if (displayDiv) {
@@ -1138,7 +1155,7 @@ fun generateLeafletHtml(
                         if (!displayDiv) return;
                         
                         if (window.areaPoints.length < 3) {
-                            displayDiv.innerText = "📐 نقاط مرز: " + window.areaPoints.length + " (حداقل ۳ نقطه لازم است)";
+                            displayDiv.innerText = "📐 Boundary Points: " + window.areaPoints.length + " (min 3 required)";
                             displayDiv.style.display = 'block';
                             return;
                         }
@@ -1146,11 +1163,11 @@ fun generateLeafletHtml(
                         var areaSqMeters = calculatePolygonArea(window.areaPoints);
                         var displayStr = "";
                         if (areaSqMeters < 10000) {
-                            displayStr = "مساحت محدوده: " + Math.round(areaSqMeters).toLocaleString() + " متر مربع" + " (" + Math.round(areaSqMeters).toLocaleString() + " m²)";
+                            displayStr = "Area: " + Math.round(areaSqMeters).toLocaleString() + " m²";
                         } else {
                             var hectares = (areaSqMeters / 10000).toFixed(2);
                             var sqKm = (areaSqMeters / 1000000).toFixed(4);
-                            displayStr = "مساحت: " + parseFloat(hectares).toLocaleString() + " هکتار (" + parseFloat(sqKm).toLocaleString() + " km²)";
+                            displayStr = "Area: " + parseFloat(hectares).toLocaleString() + " ha (" + parseFloat(sqKm).toLocaleString() + " km²)";
                         }
                         displayDiv.innerText = displayStr;
                         displayDiv.style.display = 'block';
@@ -1310,10 +1327,10 @@ fun generateLeafletHtml(
                     boundsList.forEach(function(reg) {
                         var bounds = [[reg.minLat, reg.minLon], [reg.maxLat, reg.maxLon]];
                         L.rectangle(bounds, {
-                            color: "#4CAF50",
-                            weight: 1.5,
+                            color: "#15803D",
+                            weight: 1.8,
                             dashArray: "4, 4",
-                            fillColor: "rgba(76,175,80,0.05)",
+                            fillColor: "rgba(21,128,61,0.08)",
                             fill: true,
                             interactive: false
                         }).addTo(map);
@@ -1325,27 +1342,27 @@ fun generateLeafletHtml(
                     var markerIcon;
                     if (st.strike >= 0 && st.dip >= 0) {
                         var rotation = st.dipDir - 180;
-                        var color = "#ffeb3b"; // Bedding (yellow)
+                        var color = "#F59E0B"; // Bedding (high-contrast amber)
                         var svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="3" />' +
                                         '<line x1="20" y1="20" x2="20" y2="30" stroke="' + color + '" stroke-width="3" />';
 
                         var obsLower = st.type.toLowerCase();
                         if (obsLower.includes("fault") || obsLower === "fault") {
-                            color = "#ff3d00"; // Fault (Red)
+                            color = "#DC2626"; // Fault (Red)
                             svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="3.5" />' +
                                         '<line x1="12" y1="16" x2="16" y2="24" stroke="' + color + '" stroke-width="2.5" />' +
                                         '<line x1="24" y1="16" x2="28" y2="24" stroke="' + color + '" stroke-width="2.5" />';
                         } else if (obsLower.includes("joint") || obsLower === "joint") {
-                            color = "#00e676"; // Joint (Green)
+                            color = "#15803D"; // Joint (Forest Green)
                             svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="3" />' +
                                         '<line x1="20" y1="14" x2="20" y2="26" stroke="' + color + '" stroke-width="3" />';
                         } else if (obsLower.includes("structure") || obsLower.includes("foliation") || obsLower.includes("cleavage")) {
-                            color = "#e040fb"; // Foliation/Cleavage (Purple)
+                            color = "#9333EA"; // Foliation/Cleavage (Purple)
                             svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="2.5" />' +
                                         '<line x1="14" y1="17" x2="26" y2="17" stroke="' + color + '" stroke-width="1.5" />' +
                                         '<line x1="11" y1="23" x2="29" y2="23" stroke="' + color + '" stroke-width="1.5" />';
                         } else if (obsLower.includes("vein")) {
-                            color = "#00b0ff"; // Vein (Cyan)
+                            color = "#0D47A1"; // Vein (Cobalt)
                             svgSymbol = '<line x1="8" y1="17" x2="32" y2="17" stroke="' + color + '" stroke-width="2" />' +
                                         '<line x1="8" y1="23" x2="32" y2="23" stroke="' + color + '" stroke-width="2" />';
                         }
@@ -1356,7 +1373,7 @@ fun generateLeafletHtml(
                             svgSymbol +
                             '  </g>' +
                             '  <text x="28" y="38" fill="' + color + '" font-size="11" font-weight="bold" font-family="sans-serif" style="text-shadow: 1px 1px 1px black;">' + st.dip + '</text>' +
-                            '  <div style="position: absolute; left: 26px; top: -12px; color: #00ffcc; font-weight: bold; font-size: 10px; text-shadow: 1px 1px 1.5px black; white-space: nowrap;">' + st.code + '</div>' +
+                            '  <div style="position: absolute; left: 26px; top: -12px; color: #FFFFFF; background: rgba(15,23,42,0.75); padding: 0 3px; border-radius: 3px; font-weight: bold; font-size: 10px; white-space: nowrap;">' + st.code + '</div>' +
                             '</svg>' +
                             '</div>';
                         markerIcon = L.divIcon({
@@ -1378,7 +1395,7 @@ fun generateLeafletHtml(
                         popupText += "<br><b>Structure Type: " + st.type + "</b><br>Strike: " + st.strike + "°<br>Dip: " + st.dip + "° (Dir: " + st.dipDir + "°)";
                     }
                     if (st.id) {
-                        popupText += "<br><button onclick=\"if(window.AndroidInterface && window.AndroidInterface.onStationClicked){window.AndroidInterface.onStationClicked(" + st.id + ");}\" style=\"margin-top:6px;padding:4px 10px;background:#0D47A1;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;\">جزئیات ایستگاه / Open Details</button>";
+                        popupText += "<br><button onclick=\"if(window.AndroidInterface && window.AndroidInterface.onStationClicked){window.AndroidInterface.onStationClicked(" + st.id + ");}\" style=\"margin-top:6px;padding:4px 10px;background:#0D47A1;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;\">Open Station Details</button>";
                     }
                     marker.bindPopup(popupText);
                 });
@@ -1482,8 +1499,8 @@ fun generateLeafletHtml(
                 var liveMarkerPoint = null;
 
                 window.updateLiveLocation = function(lat, lon, accuracy, isRealPos, lockCenter, leafZoom) {
-                    var markerColor = isRealPos ? '#29b6f6' : '#ff9100';
-                    var accuracyColor = isRealPos ? '#00e5ff' : '#ffb74d';
+                    var markerColor = isRealPos ? '#0D47A1' : '#EA580C';
+                    var accuracyColor = isRealPos ? '#2563EB' : '#F59E0B';
                     var popupMsg = isRealPos ? "GNSS Tracker Target Locked" : "Position Simulator Active";
 
                     if (!liveAccuracyCircle) {
@@ -1569,7 +1586,7 @@ fun generateLeafletHtml(
                     }
                     if (show) {
                         rulerLine = L.polyline([[anchorLat, anchorLon], [targetLat, targetLon]], {
-                            color: '#00FFE0',
+                            color: '#0D47A1',
                             weight: 3.0,
                             dashArray: '5, 5',
                             opacity: 0.95
@@ -1577,10 +1594,10 @@ fun generateLeafletHtml(
 
                         rulerAnchorMarker = L.circleMarker([anchorLat, anchorLon], {
                             radius: 6,
-                            color: '#00FFE0',
-                            fillColor: '#121212',
-                            fillOpacity: 0.9,
-                            weight: 2
+                            color: '#0D47A1',
+                            fillColor: '#FFFFFF',
+                            fillOpacity: 0.95,
+                            weight: 2.5
                         }).addTo(map);
                     }
                 };
@@ -1692,7 +1709,7 @@ fun generateLeafletHtml(
                     if (isNaN(eStart) || isNaN(eEnd) || isNaN(nStart) || isNaN(nEnd) || eEnd - eStart <= 0 || nEnd - nStart <= 0) return;
                     if ((eEnd - eStart) / spacing > 120 || (nEnd - nStart) / spacing > 120) return;
 
-                    var defaultColor = '${if (isOutdoorMode) "#0D47A1" else "#00e5ff"}';
+                    var defaultColor = '${if (isOutdoorMode) "#0D47A1" else "#38BDF8"}';
                     var activeColor = window.utmGridColorSetting || defaultColor;
 
                     var lineStyle = {
@@ -1703,51 +1720,55 @@ fun generateLeafletHtml(
                         interactive: false
                     };
 
-                    for (var e = eStart; e <= eEnd; e += spacing) {
-                        var latlngs = [];
-                        var step = (nEnd - nStart) / 4;
-                        for (var n = nStart; n <= nEnd; n += step) {
-                            var pt = utmToLatLng(e, n, utmZone, isSouthern);
-                            latlngs.push([pt.lat, pt.lon]);
-                        }
-                        L.polyline(latlngs, lineStyle).addTo(utmGridLayer);
+                    var stepN = (nEnd - nStart) / 4;
+                    if (stepN > 0 && isFinite(stepN) && spacing > 0) {
+                        for (var e = eStart; e <= eEnd; e += spacing) {
+                            var latlngs = [];
+                            for (var n = nStart; n <= nEnd; n += stepN) {
+                                var pt = utmToLatLng(e, n, utmZone, isSouthern);
+                                latlngs.push([pt.lat, pt.lon]);
+                            }
+                            L.polyline(latlngs, lineStyle).addTo(utmGridLayer);
 
-                        var lblPt = utmToLatLng(e, nStart + (nEnd - nStart) * 0.1, utmZone, isSouthern);
-                        if (lblPt.lat >= sw.lat && lblPt.lat <= ne.lat && lblPt.lon >= sw.lng && lblPt.lon <= ne.lng) {
-                            var text = (e / 1000).toFixed(0) + "k E";
-                            L.marker([lblPt.lat, lblPt.lon], {
-                                icon: L.divIcon({
-                                    className: 'utm-grid-label',
-                                    html: '<div style="color: ' + activeColor + '; font-family: monospace; font-size: 8px; background: ${if (isOutdoorMode) "rgba(255,255,255,0.9)" else "rgba(15,21,18,0.75)"}; border: 1.5px solid ' + (window.utmGridColorSetting ? (activeColor + "66") : '${if (isOutdoorMode) "rgba(128,161,160,0.4)" else "rgba(0,229,255,0.3)"}') + '; padding: 1.5px 4px; border-radius: 2px; white-space: nowrap; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">' + text + '</div>',
-                                    iconSize: [45, 14],
-                                    iconAnchor: [22, 7]
-                                }),
-                                interactive: false
-                            }).addTo(utmGridLayer);
+                            var lblPt = utmToLatLng(e, nStart + (nEnd - nStart) * 0.1, utmZone, isSouthern);
+                            if (lblPt.lat >= sw.lat && lblPt.lat <= ne.lat && lblPt.lon >= sw.lng && lblPt.lon <= ne.lng) {
+                                var text = (e / 1000).toFixed(0) + "k E";
+                                L.marker([lblPt.lat, lblPt.lon], {
+                                    icon: L.divIcon({
+                                        className: 'utm-grid-label',
+                                        html: '<div style="color: ' + activeColor + '; font-family: monospace; font-size: 8px; background: ${if (isOutdoorMode) "rgba(255,255,255,0.92)" else "rgba(15,23,42,0.85)"}; border: 1.5px solid ' + (window.utmGridColorSetting ? (activeColor + "66") : '${if (isOutdoorMode) "rgba(13,71,161,0.35)" else "rgba(56,189,248,0.4)"}') + '; padding: 1.5px 4px; border-radius: 2px; white-space: nowrap; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">' + text + '</div>',
+                                        iconSize: [45, 14],
+                                        iconAnchor: [22, 7]
+                                    }),
+                                    interactive: false
+                                }).addTo(utmGridLayer);
+                            }
                         }
                     }
 
-                    for (var n = nStart; n <= nEnd; n += spacing) {
-                        var latlngs = [];
-                        var step = (eEnd - eStart) / 4;
-                        for (var e = eStart; e <= eEnd; e += step) {
-                            var pt = utmToLatLng(e, n, utmZone, isSouthern);
-                            latlngs.push([pt.lat, pt.lon]);
-                        }
-                        L.polyline(latlngs, lineStyle).addTo(utmGridLayer);
+                    var stepE = (eEnd - eStart) / 4;
+                    if (stepE > 0 && isFinite(stepE) && spacing > 0) {
+                        for (var n = nStart; n <= nEnd; n += spacing) {
+                            var latlngs = [];
+                            for (var e = eStart; e <= eEnd; e += stepE) {
+                                var pt = utmToLatLng(e, n, utmZone, isSouthern);
+                                latlngs.push([pt.lat, pt.lon]);
+                            }
+                            L.polyline(latlngs, lineStyle).addTo(utmGridLayer);
 
-                        var lblPt = utmToLatLng(eStart + (eEnd - eStart) * 0.1, n, utmZone, isSouthern);
-                        if (lblPt.lat >= sw.lat && lblPt.lat <= ne.lat && lblPt.lon >= sw.lng && lblPt.lon <= ne.lng) {
-                            var text = (n / 1000).toFixed(0) + "k N";
-                            L.marker([lblPt.lat, lblPt.lon], {
-                                icon: L.divIcon({
-                                    className: 'utm-grid-label',
-                                    html: '<div style="color: ' + activeColor + '; font-family: monospace; font-size: 8px; background: ${if (isOutdoorMode) "rgba(255,255,255,0.9)" else "rgba(15,21,18,0.75)"}; border: 1.5px solid ' + (window.utmGridColorSetting ? (activeColor + "66") : '${if (isOutdoorMode) "rgba(128,161,160,0.4)" else "rgba(0,229,255,0.3)"}') + '; padding: 1.5px 4px; border-radius: 2px; white-space: nowrap; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">' + text + '</div>',
-                                    iconSize: [45, 14],
-                                    iconAnchor: [22, 7]
-                                }),
-                                interactive: false
-                            }).addTo(utmGridLayer);
+                            var lblPt = utmToLatLng(eStart + (eEnd - eStart) * 0.1, n, utmZone, isSouthern);
+                            if (lblPt.lat >= sw.lat && lblPt.lat <= ne.lat && lblPt.lon >= sw.lng && lblPt.lon <= ne.lng) {
+                                var text = (n / 1000).toFixed(0) + "k N";
+                                L.marker([lblPt.lat, lblPt.lon], {
+                                    icon: L.divIcon({
+                                        className: 'utm-grid-label',
+                                        html: '<div style="color: ' + activeColor + '; font-family: monospace; font-size: 8px; background: ${if (isOutdoorMode) "rgba(255,255,255,0.92)" else "rgba(15,23,42,0.85)"}; border: 1.5px solid ' + (window.utmGridColorSetting ? (activeColor + "66") : '${if (isOutdoorMode) "rgba(13,71,161,0.35)" else "rgba(56,189,248,0.4)"}') + '; padding: 1.5px 4px; border-radius: 2px; white-space: nowrap; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">' + text + '</div>',
+                                        iconSize: [45, 14],
+                                        iconAnchor: [22, 7]
+                                    }),
+                                    interactive: false
+                                }).addTo(utmGridLayer);
+                            }
                         }
                     }
                 }
@@ -1775,8 +1796,11 @@ fun generateLeafletHtml(
                             var group = new L.featureGroup(markersGroup);
                             map.fitBounds(group.getBounds());
                         }
-                    } else if (polyline) {
-                        map.fitBounds(polyline.getBounds());
+                    } else if (window.activeTrackPolyline) {
+                        map.fitBounds(window.activeTrackPolyline.getBounds());
+                    } else if (window.savedTrackPolylines && window.savedTrackPolylines.length > 0) {
+                        var trackGroup = new L.featureGroup(window.savedTrackPolylines);
+                        map.fitBounds(trackGroup.getBounds());
                     }
                 }
             </script>

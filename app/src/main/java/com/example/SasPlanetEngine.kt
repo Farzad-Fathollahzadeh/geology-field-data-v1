@@ -49,7 +49,6 @@ enum class SasTileAddressing {
 data class SasMapSource(
     val id: String,
     val name: String,
-    val nameFa: String = name,
     val category: String = "Satellite",
     val urlTemplate: String,
     val subdomains: List<String> = emptyList(),
@@ -66,7 +65,6 @@ data class SasMapSource(
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("name", name)
-        put("nameFa", nameFa)
         put("category", category)
         put("urlTemplate", urlTemplate)
         put("subdomains", JSONArray(subdomains))
@@ -96,7 +94,6 @@ data class SasMapSource(
             return SasMapSource(
                 id = obj.optString("id", UUID.randomUUID().toString()),
                 name = obj.optString("name", "Custom SAS Map"),
-                nameFa = obj.optString("nameFa", obj.optString("name", "نقشه سفارشی SAS")),
                 category = obj.optString("category", "Custom ZMP"),
                 urlTemplate = obj.optString("urlTemplate", ""),
                 subdomains = subs,
@@ -122,7 +119,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_google_sat",
             name = "Google Satellite",
-            nameFa = "ماهواره گوگل (Google Sat)",
             category = "Satellite",
             urlTemplate = "https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
             subdomains = listOf("0", "1", "2", "3"),
@@ -133,7 +129,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_google_hybrid",
             name = "Google Hybrid",
-            nameFa = "ترکیبی گوگل (Google Hybrid)",
             category = "Satellite",
             urlTemplate = "https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}",
             subdomains = listOf("0", "1", "2", "3"),
@@ -144,7 +139,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_bing_sat",
             name = "Bing Maps Satellite",
-            nameFa = "ماهواره بینگ (Bing QuadKey)",
             category = "Satellite",
             urlTemplate = "https://ecn.t{s}.tiles.virtualearth.net/tiles/a{q}.jpeg?g=14571",
             subdomains = listOf("0", "1", "2", "3"),
@@ -157,7 +151,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_esri_sat",
             name = "Esri World Imagery",
-            nameFa = "ماهواره Esri World Imagery",
             category = "Satellite",
             urlTemplate = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             maxZoom = 19,
@@ -167,7 +160,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_yandex_sat",
             name = "Yandex Satellite (EPSG:3395)",
-            nameFa = "ماهواره یاندکس (Elliptical 3395)",
             category = "Satellite",
             urlTemplate = "https://sat0{s}.maps.yandex.net/tiles?l=sat&x={x}&y={y}&z={z}",
             subdomains = listOf("1", "2", "3", "4"),
@@ -180,7 +172,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_opentopomap",
             name = "OpenTopoMap",
-            nameFa = "توپوگرافی OpenTopoMap",
             category = "Topo",
             urlTemplate = "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
             subdomains = listOf("a", "b", "c"),
@@ -192,7 +183,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_google_terrain",
             name = "Google Terrain / Topo",
-            nameFa = "توپوگرافی و ارتفاعات گوگل",
             category = "Topo",
             urlTemplate = "https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}",
             subdomains = listOf("0", "1", "2", "3"),
@@ -203,7 +193,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_esri_topo",
             name = "Esri World Topo",
-            nameFa = "نقشه توپوگرافی Esri",
             category = "Topo",
             urlTemplate = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
             maxZoom = 19,
@@ -213,7 +202,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_macrostrat_base",
             name = "Macrostrat Geology Map",
-            nameFa = "نقشه زمین‌شناسی Macrostrat",
             category = "Geology",
             urlTemplate = "https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png",
             maxZoom = 16,
@@ -223,7 +211,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_osm",
             name = "OpenStreetMap Standard",
-            nameFa = "نقشه معابر OSM",
             category = "Street",
             urlTemplate = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
             subdomains = listOf("a", "b", "c"),
@@ -235,7 +222,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_google_roadmap",
             name = "Google Roadmap",
-            nameFa = "نقشه راه‌های گوگل",
             category = "Street",
             urlTemplate = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
             subdomains = listOf("0", "1", "2", "3"),
@@ -246,7 +232,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_bing_hybrid",
             name = "Bing Maps Hybrid",
-            nameFa = "ترکیبی بینگ (Bing Hybrid)",
             category = "Satellite",
             urlTemplate = "https://ecn.t{s}.tiles.virtualearth.net/tiles/h{q}.jpeg?g=14571",
             subdomains = listOf("0", "1", "2", "3"),
@@ -259,7 +244,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_sentinel2_cloudless",
             name = "Sentinel-2 Cloudless (EOX)",
-            nameFa = "ماهواره Sentinel-2 بدون ابر",
             category = "Geology",
             urlTemplate = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg",
             maxZoom = 15,
@@ -272,7 +256,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_ov_macrostrat",
             name = "Macrostrat Geology Overlay",
-            nameFa = "لایه زمین‌شناسی (Macrostrat)",
             category = "Geology Overlay",
             urlTemplate = "https://tiles.macrostrat.org/carto/{z}/{x}/{y}.png",
             isOverlay = true,
@@ -283,7 +266,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_ov_esri_hillshade",
             name = "Esri World Hillshade",
-            nameFa = "لایه سایه‌روشن ناهمواری (Hillshade)",
             category = "Terrain Overlay",
             urlTemplate = "https://services.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}",
             isOverlay = true,
@@ -294,7 +276,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_ov_google_labels",
             name = "Google Roads & Labels",
-            nameFa = "لایه برچسب‌ها و جاده‌های گوگل",
             category = "Labels Overlay",
             urlTemplate = "https://mt{s}.google.com/vt/lyrs=h&x={x}&y={y}&z={z}",
             subdomains = listOf("0", "1", "2", "3"),
@@ -306,7 +287,6 @@ object SasPlanetCatalog {
         SasMapSource(
             id = "sas_ov_esri_boundaries",
             name = "Esri Places & Boundaries",
-            nameFa = "لایه مرزها و نام مکان‌ها (Esri)",
             category = "Labels Overlay",
             urlTemplate = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
             isOverlay = true,
@@ -450,12 +430,12 @@ object SasZmpParser {
             }
 
             val rawParams = paramsText ?: return Result.failure(
-                Exception("فایل params.txt در بسته ZMP یافت نشد.")
+                Exception("params.txt was not found inside the ZMP archive.")
             )
 
             val parsed = parseParamsAndScript(rawParams, scriptText, fileName)
             if (parsed.urlTemplate.isBlank()) {
-                return Result.failure(Exception("آدرس سرور (DefURLBase) در فایل ZMP معتبر نیست."))
+                return Result.failure(Exception("Server URL (DefURLBase) in the ZMP file is invalid."))
             }
             Result.success(parsed)
         } catch (e: Exception) {
@@ -474,7 +454,7 @@ object SasZmpParser {
                     connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
                     connection.connect()
                     if (connection.responseCode !in 200..299) {
-                        return Result.failure(Exception("خطای دریافت فایل ZMP (HTTP ${connection.responseCode})"))
+                        return Result.failure(Exception("Failed to fetch ZMP file (HTTP ${connection.responseCode})"))
                     }
                     var paramsText: String? = null
                     var scriptText: String? = null
@@ -494,10 +474,10 @@ object SasZmpParser {
                             entry = zis.nextEntry
                         }
                     }
-                    val rawParams = paramsText ?: return Result.failure(Exception("فایل params.txt در ZMP یافت نشد."))
+                    val rawParams = paramsText ?: return Result.failure(Exception("params.txt was not found in the ZMP archive."))
                     val parsed = parseParamsAndScript(rawParams, scriptText, normalizedUrl.substringAfterLast("/"))
                     if (parsed.urlTemplate.isBlank()) {
-                        return Result.failure(Exception("DefURLBase در فایل ZMP معتبر نیست."))
+                        return Result.failure(Exception("DefURLBase in the ZMP file is invalid."))
                     }
                     Result.success(parsed)
                 } finally {
@@ -511,7 +491,7 @@ object SasZmpParser {
                     connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
                     connection.connect()
                     if (connection.responseCode !in 200..299) {
-                        return Result.failure(Exception("خطای دریافت params.txt (HTTP ${connection.responseCode})"))
+                        return Result.failure(Exception("Failed to fetch params.txt (HTTP ${connection.responseCode})"))
                     }
                     connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 } finally {
@@ -537,7 +517,7 @@ object SasZmpParser {
 
                 val parsed = parseParamsAndScript(paramsText, scriptText, "GitHub ZMP")
                 if (parsed.urlTemplate.isBlank()) {
-                    return Result.failure(Exception("کلید DefURLBase در params.txt یافت نشد."))
+                    return Result.failure(Exception("DefURLBase key was not found in params.txt."))
                 }
                 Result.success(parsed)
             }
@@ -579,7 +559,6 @@ object SasZmpParser {
         val guid = map["guid"]?.replace("{", "")?.replace("}", "")?.takeIf { it.isNotBlank() }
             ?: "zmp_${UUID.randomUUID().toString().take(8)}"
         val name = map["name_en"] ?: map["name"] ?: fallbackName.removeSuffix(".zmp")
-        val nameFa = map["name"] ?: name
         var defUrlBase = (map["defurlbase"] ?: "").trim().trim('"', '\'')
         val sradiusB = map["sradiusb"]?.toDoubleOrNull()
         val rawProjCode = map["projection"]?.toIntOrNull()
@@ -703,7 +682,6 @@ object SasZmpParser {
         return SasMapSource(
             id = guid,
             name = name,
-            nameFa = nameFa,
             category = if (isOverlay) "Custom ZMP Overlay" else "Custom ZMP",
             urlTemplate = urlTemplate,
             subdomains = subdomains,
@@ -1100,7 +1078,7 @@ object SasAreaDownloader {
 
             if (writtenCount == 0) {
                 outputFile.delete()
-                return Result.failure(Exception("هیچ کاشی دانلودشده‌ای برای ذخیره یافت نشد."))
+                return Result.failure(Exception("No downloaded tiles were found to export."))
             }
             Result.success(writtenCount)
         } catch (e: Exception) {

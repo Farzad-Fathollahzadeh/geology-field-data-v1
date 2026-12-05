@@ -204,13 +204,21 @@ object XlsxWriter {
     }
 
     private fun getExcelColumnName(colIndex: Int): String {
-        return ('A'.toInt() + colIndex).toChar().toString()
+        var idx = colIndex
+        val sb = StringBuilder()
+        while (idx >= 0) {
+            sb.append(('A'.code + (idx % 26)).toChar())
+            idx = (idx / 26) - 1
+        }
+        return sb.reverse().toString()
     }
 
     private fun escape(value: Any?): String {
         if (value == null) return ""
-        val str = value.toString()
-        return str.replace("&", "&amp;")
+        val sanitized = value.toString().filter { ch ->
+            ch == '\t' || ch == '\n' || ch == '\r' || ch.code >= 0x20
+        }
+        return sanitized.replace("&", "&amp;")
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("\"", "&quot;")

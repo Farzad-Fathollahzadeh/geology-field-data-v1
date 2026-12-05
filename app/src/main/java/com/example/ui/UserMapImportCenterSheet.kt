@@ -3,6 +3,7 @@ package com.example.ui
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,7 +58,6 @@ fun UserMapImportCenterSheet(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
 
     val calibratedMaps by viewModel.calibratedMaps.collectAsStateWithLifecycle()
     val activeMbtilesMap by viewModel.activeMbtilesMap.collectAsStateWithLifecycle()
@@ -66,10 +67,10 @@ fun UserMapImportCenterSheet(
     val useCustomTile by viewModel.useCustomTile.collectAsStateWithLifecycle()
     val liveLocation by viewModel.liveLocation.collectAsStateWithLifecycle()
 
-    val accentColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
-    val cardBg = if (isOutdoorMode) Color.White else Color(0xFF141A17)
-    val sheetBg = if (isOutdoorMode) Color(0xFFF7F9F7) else Color(0xFF0B100D)
-    val textColor = if (isOutdoorMode) Color.Black else Color.White
+    val accentColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
+    val cardBg = if (isOutdoorMode) Color.White else Color(0xFF1E293B)
+    val sheetBg = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val textColor = if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = MBTiles, 1 = Calibrated Image, 2 = Vector (KML/GPX/GeoJSON), 3 = Custom XYZ URL
     var showCalibrationDialog by remember { mutableStateOf(false) }
@@ -87,18 +88,9 @@ fun UserMapImportCenterSheet(
             viewModel.exportMbtilesFileToUri(context, fileToExport, uri) { res ->
                 res.onSuccess { bytes ->
                     val mb = String.format(Locale.US, "%.2f", bytes / (1024.0 * 1024.0))
-                    val msg = if (isFarsiMode) {
-                        "فایل نقشه (${mb} MB) با موفقیت در حافظه ذخیره شد!"
-                    } else {
-                        "Map exported successfully (${mb} MB)!"
-                    }
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Map exported successfully (${mb} MB)!", Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
-                    Toast.makeText(
-                        context,
-                        if (isFarsiMode) "خطا در خروجی گرفتن نقشه: ${err.message}" else "Export failed: ${err.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(context, "Export failed: ${err.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -110,7 +102,7 @@ fun UserMapImportCenterSheet(
     ) { uri ->
         uri?.let {
             isImportingMbtiles = true
-            importStatusText = if (isFarsiMode) "در حال بارگذاری فایل نقشه آفلاین..." else "Importing MBTiles database..."
+            importStatusText = "Importing MBTiles database..."
             coroutineScope.launch {
                 val res = withContext(Dispatchers.IO) {
                     UserMapManager.importMbtilesFromUri(context, it) { _, status ->
@@ -121,10 +113,9 @@ fun UserMapImportCenterSheet(
                     isImportingMbtiles = false
                     res.onSuccess {
                         viewModel.refreshUserMaps()
-                        val msg = if (isFarsiMode) "نقشه آفلاین با موفقیت بارگذاری و فعال شد!" else "Offline MBTiles map activated!"
-                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Offline MBTiles map activated!", Toast.LENGTH_LONG).show()
                     }.onFailure { err ->
-                        Toast.makeText(context, "خطا در ورود نقشه: ${err.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Map import error: ${err.message}", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -148,11 +139,13 @@ fun UserMapImportCenterSheet(
         }
     }
 
-    // Sheet container
+    BackHandler(enabled = !showCalibrationDialog) { onDismiss() }
+
+    Box(modifier = modifier.fillMaxSize()) {
+    // Dedicated full-height map center container
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(max = 680.dp)
+        modifier = Modifier
+            .fillMaxSize()
             .background(sheetBg)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -165,8 +158,19 @@ fun UserMapImportCenterSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
             ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = textColor
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .size(36.dp)
@@ -183,28 +187,17 @@ fun UserMapImportCenterSheet(
                 }
                 Column {
                     Text(
-                        text = if (isFarsiMode) "مرکز ورود نقشه‌های کاربر" else "User Map Import Center",
+                        text = "User Map Import Center",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = textColor
                     )
                     Text(
-                        text = if (isFarsiMode) "بارگذاری نقشه آفلاین، تصاویر کالیبره‌شده و لایه‌های GIS" else "Load offline MBTiles, calibrated geological scans & vectors",
+                        text = "Load offline MBTiles, calibrated geological scans & vectors",
                         fontSize = 10.sp,
                         color = textColor.copy(alpha = 0.65f)
                     )
                 }
-            }
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = textColor.copy(alpha = 0.7f)
-                )
             }
         }
 
@@ -230,14 +223,14 @@ fun UserMapImportCenterSheet(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (isFarsiMode) "وضعیت لایه‌های کاربر:" else "Active user overlays:",
+                    text = "Active user overlays:",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = textColor
                 )
             }
             Text(
-                text = if (isFarsiMode) "$totalActiveUserLayers لایه فعال" else "$totalActiveUserLayers active layer(s)",
+                text = "$totalActiveUserLayers active layer(s)",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = accentColor
@@ -254,10 +247,10 @@ fun UserMapImportCenterSheet(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val tabs = listOf(
-                Pair(if (isFarsiMode) "MBTiles آفلاین" else "MBTiles", Icons.Default.Map),
-                Pair(if (isFarsiMode) "تصویر کالیبره‌شده" else "Calibrated Map", Icons.Default.Image),
-                Pair(if (isFarsiMode) "برداری (KML/GPX)" else "Vectors", Icons.Default.Polyline),
-                Pair(if (isFarsiMode) "SAS.Planet / XYZ" else "SAS / ZMP", Icons.Default.Language)
+                Pair("MBTiles", Icons.Default.Map),
+                Pair("Calibrated Map", Icons.Default.Image),
+                Pair("Vectors", Icons.Default.Polyline),
+                Pair("SAS / ZMP", Icons.Default.Language)
             )
 
             tabs.forEachIndexed { index, (label, icon) ->
@@ -295,7 +288,7 @@ fun UserMapImportCenterSheet(
             }
         }
 
-        Divider(color = textColor.copy(alpha = 0.08f), thickness = 1.dp)
+        HorizontalDivider(color = textColor.copy(alpha = 0.08f), thickness = 1.dp)
 
         // --- TAB CONTENT ---
         Box(modifier = Modifier.weight(1f)) {
@@ -321,13 +314,12 @@ fun UserMapImportCenterSheet(
                             onZoomToBounds(bounds[1], bounds[0], bounds[3], bounds[2])
                             onDismiss()
                         } else {
-                            Toast.makeText(context, if (isFarsiMode) "مختصات محدوده در متادیتای فایل یافت نشد." else "Bounds not found in metadata", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Bounds not found in metadata", Toast.LENGTH_SHORT).show()
                         }
                     },
                     accentColor = accentColor,
                     textColor = textColor,
-                    cardBg = cardBg,
-                    isFarsiMode = isFarsiMode
+                    cardBg = cardBg
                 )
 
                 1 -> CalibratedMapTabContent(
@@ -342,8 +334,7 @@ fun UserMapImportCenterSheet(
                     },
                     accentColor = accentColor,
                     textColor = textColor,
-                    cardBg = cardBg,
-                    isFarsiMode = isFarsiMode
+                    cardBg = cardBg
                 )
 
                 2 -> VectorLayersTabContent(
@@ -359,8 +350,7 @@ fun UserMapImportCenterSheet(
                     },
                     onClearFeatures = {
                         viewModel.clearImportedFeatures()
-                        val msg = if (isFarsiMode) "لایه‌های برداری پاک‌سازی شدند." else "Vector overlays cleared."
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Vector overlays cleared.", Toast.LENGTH_SHORT).show()
                     },
                     onZoomToFeatures = {
                         val coords = importedFeatures.flatMap { it.coordinates }
@@ -375,8 +365,7 @@ fun UserMapImportCenterSheet(
                     },
                     accentColor = accentColor,
                     textColor = textColor,
-                    cardBg = cardBg,
-                    isFarsiMode = isFarsiMode
+                    cardBg = cardBg
                 )
 
                 3 -> CustomTileServerTabContent(
@@ -384,7 +373,6 @@ fun UserMapImportCenterSheet(
                     accentColor = accentColor,
                     textColor = textColor,
                     cardBg = cardBg,
-                    isFarsiMode = isFarsiMode,
                     mapCenterLat = mapCenterLat,
                     mapCenterLon = mapCenterLon
                 )
@@ -392,9 +380,9 @@ fun UserMapImportCenterSheet(
         }
     }
 
-    // Calibration Dialog when user selects an image
+    // Full-screen Calibration page when user selects an image
     if (showCalibrationDialog && selectedImageUriForCalibration != null) {
-        CalibrateImageDialog(
+        CalibrateImageScreen(
             imageUri = selectedImageUriForCalibration!!,
             currentLat = liveLocation?.latitude ?: 35.69439,
             currentLon = liveLocation?.longitude ?: 51.42151,
@@ -421,17 +409,16 @@ fun UserMapImportCenterSheet(
                         selectedImageUriForCalibration = null
                         res.onSuccess {
                             viewModel.refreshUserMaps()
-                            val msg = if (isFarsiMode) "تصویر زمین‌شناسی با موفقیت کالیبره و به نقشه افزوده شد!" else "Calibrated map image overlay added successfully!"
-                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Calibrated map image overlay added successfully!", Toast.LENGTH_LONG).show()
                         }.onFailure { err ->
-                            Toast.makeText(context, "خطا در ذخیره تصویر: ${err.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "Image save error: ${err.message}", Toast.LENGTH_LONG).show()
                         }
                     }
                 }
             },
-            accentColor = accentColor,
-            isFarsiMode = isFarsiMode
+            accentColor = accentColor
         )
+    }
     }
 }
 
@@ -452,8 +439,7 @@ private fun MbtilesTabContent(
     onZoomToExtent: (File) -> Unit,
     accentColor: Color,
     textColor: Color,
-    cardBg: Color,
-    isFarsiMode: Boolean
+    cardBg: Color
 ) {
     val scrollState = rememberScrollState()
 
@@ -481,13 +467,13 @@ private fun MbtilesTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsiMode) "ورود نقشه آفلاین (MBTiles / SQLiteDB)" else "Import MBTiles / SQLiteDB Offline Map",
+                            text = "Import MBTiles / SQLiteDB Offline Map",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
                         Text(
-                            text = if (isFarsiMode) "پشتیبانی از .mbtiles، .sqlitedb (خروجی SAS.Planet، RMaps، QGIS و MOBAC)" else "Supports .mbtiles & .sqlitedb from SAS.Planet, RMaps, QGIS",
+                            text = "Supports .mbtiles & .sqlitedb from SAS.Planet, RMaps, QGIS",
                             fontSize = 10.sp,
                             color = textColor.copy(alpha = 0.6f)
                         )
@@ -503,7 +489,7 @@ private fun MbtilesTabContent(
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isFarsiMode) "انتخاب فایل" else "Select File",
+                            text = "Select File",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -524,7 +510,7 @@ private fun MbtilesTabContent(
 
         // List of Imported MBTiles files
         Text(
-            text = if (isFarsiMode) "فایل‌های MBTiles بارگذاری‌شده (${importedFiles.size})" else "Loaded MBTiles Files (${importedFiles.size})",
+            text = "Loaded MBTiles Files (${importedFiles.size})",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = textColor
@@ -548,12 +534,12 @@ private fun MbtilesTabContent(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = if (isFarsiMode) "هنوز فایل نقشه‌ای وارد نشده است." else "No MBTiles maps imported yet.",
+                        text = "No MBTiles maps imported yet.",
                         fontSize = 11.sp,
                         color = textColor.copy(alpha = 0.5f)
                     )
                     Text(
-                        text = if (isFarsiMode) "روی دکمه «انتخاب فایل» در بالا بزنید." else "Tap 'Select File' above to import .mbtiles",
+                        text = "Tap 'Select File' above to import .mbtiles",
                         fontSize = 10.sp,
                         color = accentColor
                     )
@@ -606,7 +592,7 @@ private fun MbtilesTabContent(
                                         " • ${tileInfo.tileCount} tiles (Z${tileInfo.minZoom}-${tileInfo.maxZoom})"
                                     } else ""
                                     Text(
-                                        text = String.format(Locale.US, "%.1f MB%s • %s", fileSizeMb, infoSuffix, if (isActive) (if (isFarsiMode) "فعال" else "Active") else (if (isFarsiMode) "غیرفعال" else "Inactive")),
+                                        text = String.format(Locale.US, "%.1f MB%s • %s", fileSizeMb, infoSuffix, if (isActive) "Active" else "Inactive"),
                                         fontSize = 9.5.sp,
                                         color = if (isActive) accentColor else textColor.copy(alpha = 0.5f),
                                         fontFamily = FontFamily.Monospace
@@ -621,7 +607,7 @@ private fun MbtilesTabContent(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.SaveAs,
-                                        contentDescription = if (isFarsiMode) "ذخیره در حافظه" else "Export map file",
+                                        contentDescription = "Export map file",
                                         tint = Color(0xFF0D47A1),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -658,7 +644,7 @@ private fun MbtilesTabContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "شفافیت: ${(opacity * 100).toInt()}%" else "Opacity: ${(opacity * 100).toInt()}%",
+                                    text = "Opacity: ${(opacity * 100).toInt()}%",
                                     fontSize = 10.sp,
                                     color = textColor.copy(alpha = 0.7f),
                                     fontFamily = FontFamily.Monospace,
@@ -692,8 +678,7 @@ private fun CalibratedMapTabContent(
     onZoomToMap: (CalibratedMap) -> Unit,
     accentColor: Color,
     textColor: Color,
-    cardBg: Color,
-    isFarsiMode: Boolean
+    cardBg: Color
 ) {
     val scrollState = rememberScrollState()
 
@@ -721,13 +706,13 @@ private fun CalibratedMapTabContent(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsiMode) "کالیبراسیون تصویر زمین‌شناسی" else "Calibrate Geological Image",
+                            text = "Calibrate Geological Image",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
                         )
                         Text(
-                            text = if (isFarsiMode) "بارگذاری عکس نقشه یا برگه ۱:۱۰۰،۰۰۰ با ورود مختصات چهارگوشه یا UTM" else "Overlay custom scanned geological quadrangle or aerial photo with corner coordinates",
+                            text = "Overlay custom scanned geological quadrangle or aerial photo with corner coordinates",
                             fontSize = 10.sp,
                             color = textColor.copy(alpha = 0.6f)
                         )
@@ -742,7 +727,7 @@ private fun CalibratedMapTabContent(
                         Icon(imageVector = Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isFarsiMode) "انتخاب عکس" else "Pick Image",
+                            text = "Pick Image",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -753,7 +738,7 @@ private fun CalibratedMapTabContent(
 
         // List of Calibrated Maps
         Text(
-            text = if (isFarsiMode) "نقشه‌های کالیبره‌شده (${calibratedMaps.size})" else "Calibrated Map Overlays (${calibratedMaps.size})",
+            text = "Calibrated Map Overlays (${calibratedMaps.size})",
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = textColor
@@ -777,12 +762,12 @@ private fun CalibratedMapTabContent(
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
-                        text = if (isFarsiMode) "هنوز تصویر نقشه‌ای کالیبره نشده است." else "No calibrated map overlays yet.",
+                        text = "No calibrated map overlays yet.",
                         fontSize = 11.sp,
                         color = textColor.copy(alpha = 0.5f)
                     )
                     Text(
-                        text = if (isFarsiMode) "تصویر نقشه زمین‌شناسی یا پلان معدن خود را انتخاب و کالیبره کنید." else "Pick a geological sheet or mine plan image to georeference.",
+                        text = "Pick a geological sheet or mine plan image to georeference.",
                         fontSize = 10.sp,
                         color = accentColor
                     )
@@ -865,7 +850,7 @@ private fun CalibratedMapTabContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "شفافیت: ${(mapItem.opacity * 100).toInt()}%" else "Opacity: ${(mapItem.opacity * 100).toInt()}%",
+                                    text = "Opacity: ${(mapItem.opacity * 100).toInt()}%",
                                     fontSize = 10.sp,
                                     color = textColor.copy(alpha = 0.7f),
                                     fontFamily = FontFamily.Monospace,
@@ -899,8 +884,7 @@ private fun VectorLayersTabContent(
     onZoomToFeatures: () -> Unit,
     accentColor: Color,
     textColor: Color,
-    cardBg: Color,
-    isFarsiMode: Boolean
+    cardBg: Color
 ) {
     val scrollState = rememberScrollState()
 
@@ -922,7 +906,7 @@ private fun VectorLayersTabContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "ورود لایه‌های برداری مکانی" else "Import Spatial Vector Overlays",
+                    text = "Import Spatial Vector Overlays",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -940,7 +924,7 @@ private fun VectorLayersTabContent(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("KML / KMZ", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(if (isFarsiMode) "گوگل ارث" else "Google Earth", fontSize = 8.5.sp)
+                            Text("Google Earth", fontSize = 8.5.sp)
                         }
                     }
 
@@ -952,7 +936,7 @@ private fun VectorLayersTabContent(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("GPX", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(if (isFarsiMode) "جی‌پی‌اس گارمین" else "Garmin GPS", fontSize = 8.5.sp)
+                            Text("Garmin GPS", fontSize = 8.5.sp)
                         }
                     }
 
@@ -964,7 +948,7 @@ private fun VectorLayersTabContent(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("GeoJSON", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(if (isFarsiMode) "سامانه GIS" else "QGIS / Web", fontSize = 8.5.sp)
+                            Text("QGIS / Web", fontSize = 8.5.sp)
                         }
                     }
                 }
@@ -989,7 +973,7 @@ private fun VectorLayersTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "لایه‌های فعال: ${importedFeatures.size} عارضه" else "Active Overlays: ${importedFeatures.size} feature(s)",
+                            text = "Active Overlays: ${importedFeatures.size} feature(s)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = textColor
@@ -1029,9 +1013,9 @@ private fun VectorLayersTabContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("📌 $pointsCount نقاط", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
-                        Text("〰️ $linesCount خطوط/گسل‌ها", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
-                        Text("🔷 $polysCount پلی‌گون/محدوده‌ها", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
+                        Text("$pointsCount points", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
+                        Text("$linesCount lines / faults", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
+                        Text("$polysCount polygons", fontSize = 10.sp, color = textColor.copy(alpha = 0.7f))
                     }
                 }
             }
@@ -1041,7 +1025,7 @@ private fun VectorLayersTabContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isFarsiMode) "هیچ لایه برداری بارگذاری نشده است." else "No vector overlays loaded.",
+                    text = "No vector overlays loaded.",
                     fontSize = 11.sp,
                     color = textColor.copy(alpha = 0.5f)
                 )
@@ -1059,7 +1043,6 @@ private fun CustomTileServerTabContent(
     accentColor: Color,
     textColor: Color,
     cardBg: Color,
-    isFarsiMode: Boolean,
     mapCenterLat: Double? = null,
     mapCenterLon: Double? = null
 ) {
@@ -1128,14 +1111,9 @@ private fun CustomTileServerTabContent(
             viewModel.exportDownloadedAreaToUri(context, it) { result ->
                 isSavingMbtiles = false
                 result.onSuccess { count ->
-                    val msg = if (isFarsiMode) {
-                        "فایل MBTiles با $count کاشی در حافظه گوشی ذخیره شد!"
-                    } else {
-                        "Saved .mbtiles ($count tiles) to device storage!"
-                    }
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Saved .mbtiles ($count tiles) to device storage!", Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
-                    Toast.makeText(context, "خطا در ذخیره فایل: ${err.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "File save error: ${err.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1147,18 +1125,9 @@ private fun CustomTileServerTabContent(
         uri?.let {
             viewModel.importSasZmp(context, it) { result ->
                 result.onSuccess { src ->
-                    val msg = if (isFarsiMode) {
-                        "منبع نقشه SAS.Planet (${src.name}) وارد و فعال شد!"
-                    } else {
-                        "SAS.Planet ZMP (${src.name}) imported & activated!"
-                    }
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "SAS.Planet ZMP (${src.name}) imported & activated!", Toast.LENGTH_LONG).show()
                 }.onFailure { err ->
-                    Toast.makeText(
-                        context,
-                        if (isFarsiMode) "خطا در خواندن ZMP: ${err.message}" else "ZMP Error: ${err.message}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(context, "ZMP Error: ${err.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1196,13 +1165,13 @@ private fun CustomTileServerTabContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) "دانلود آفلاین محدوده (SAS.Planet Cache)" else "SAS.Planet Offline Area Downloader",
+                                text = "SAS.Planet Offline Area Downloader",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
                             )
                             Text(
-                                text = if (isFarsiMode) "منبع فعال: ${activeSrc.nameFa}" else "Active Source: ${activeSrc.name}",
+                                text = "Active Source: ${activeSrc.name}",
                                 fontSize = 10.sp,
                                 color = accentColor,
                                 fontWeight = FontWeight.Medium
@@ -1231,7 +1200,7 @@ private fun CustomTileServerTabContent(
                             FilterChip(
                                 selected = targetSourceMode == "MAP",
                                 onClick = { targetSourceMode = "MAP" },
-                                label = { Text(if (isFarsiMode) "مرکز نقشه" else "Map View", fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                label = { Text("Map View", fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.weight(1f)
                             )
                             if (projectCentroid != null) {
@@ -1243,7 +1212,7 @@ private fun CustomTileServerTabContent(
                                     },
                                     label = {
                                         Text(
-                                            text = if (isFarsiMode) "پروژه (${activeProject?.name?.take(10) ?: "فعال"})" else "Project Extent",
+                                            text = "Project Extent",
                                             fontSize = 9.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1256,7 +1225,7 @@ private fun CustomTileServerTabContent(
                                 FilterChip(
                                     selected = targetSourceMode == "GPS",
                                     onClick = { targetSourceMode = "GPS" },
-                                    label = { Text(if (isFarsiMode) "موقعیت GPS" else "Live GPS", fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    label = { Text("Live GPS", fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -1284,7 +1253,7 @@ private fun CustomTileServerTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "حداکثر زوم:" else "Max Zoom:",
+                            text = "Max Zoom:",
                             fontSize = 10.5.sp,
                             color = textColor.copy(alpha = 0.7f)
                         )
@@ -1314,21 +1283,13 @@ private fun CustomTileServerTabContent(
                     }
                     val estimatedMb = String.format(Locale.US, "%.1f", estimatedTiles * 22.0 / 1024.0)
                     Text(
-                        text = if (isFarsiMode) {
-                            "مرکز: ${String.format(Locale.US, "%.4f", targetLat)}, ${String.format(Locale.US, "%.4f", targetLon)} • تخمین: ~$estimatedTiles کاشی (~$estimatedMb MB)"
-                        } else {
-                            "Center: ${String.format(Locale.US, "%.4f", targetLat)}, ${String.format(Locale.US, "%.4f", targetLon)} • Est: ~$estimatedTiles tiles (~$estimatedMb MB)"
-                        },
+                        text = "Center: ${String.format(Locale.US, "%.4f", targetLat)}, ${String.format(Locale.US, "%.4f", targetLon)} • Est: ~$estimatedTiles tiles (~$estimatedMb MB)",
                         fontSize = 9.5.sp,
                         color = textColor.copy(alpha = 0.6f)
                     )
                     if (estimatedTiles >= 1200) {
                         Text(
-                            text = if (isFarsiMode) {
-                                "⚠ سقف ایمن دانلود ۱۲۰۰ کاشی است؛ برای پوشش کامل زوم بالا، شعاع را کاهش دهید."
-                            } else {
-                                "⚠ Safety limit: 1200 tiles max per batch. Reduce radius for full high-zoom coverage."
-                            },
+                            text = "Safety limit: 1200 tiles max per batch. Reduce radius for full high-zoom coverage.",
                             fontSize = 9.sp,
                             color = Color(0xFFE65100),
                             fontWeight = FontWeight.Medium
@@ -1344,15 +1305,9 @@ private fun CustomTileServerTabContent(
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
                             color = accentColor
                         )
-                        val failSuffix = if (prog.failedTiles > 0) {
-                            if (isFarsiMode) "، خطا: ${prog.failedTiles}" else ", Failed: ${prog.failedTiles}"
-                        } else ""
+                        val failSuffix = if (prog.failedTiles > 0) ", Failed: ${prog.failedTiles}" else ""
                         Text(
-                            text = if (isFarsiMode) {
-                                "${if (prog.isRunning) "در حال دانلود" else "تکمیل شد"}: $done از ${prog.totalTiles} (جدید: ${prog.completedTiles}، کش قبلی: ${prog.skippedCached}$failSuffix)"
-                            } else {
-                                "${if (prog.isRunning) "Downloading" else "Done"}: $done/${prog.totalTiles} (New: ${prog.completedTiles}, Cached: ${prog.skippedCached}$failSuffix)"
-                            },
+                            text = "${if (prog.isRunning) "Downloading" else "Done"}: $done/${prog.totalTiles} (New: ${prog.completedTiles}, Cached: ${prog.skippedCached}$failSuffix)",
                             fontSize = 10.sp,
                             color = if (!prog.isRunning && prog.failedTiles > 0 && (prog.completedTiles + prog.skippedCached) == 0) Color(0xFFE53935) else textColor.copy(alpha = 0.75f)
                         )
@@ -1368,7 +1323,7 @@ private fun CustomTileServerTabContent(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text(if (isFarsiMode) "توقف دانلود" else "Cancel", fontWeight = FontWeight.Bold)
+                                Text("Cancel", fontWeight = FontWeight.Bold)
                             }
                         } else {
                             Button(
@@ -1381,7 +1336,7 @@ private fun CustomTileServerTabContent(
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isFarsiMode) "ذخیره آفلاین محدوده" else "Cache Area Offline", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Cache Area Offline", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         if (sasCacheStats.first > 0) {
@@ -1405,7 +1360,7 @@ private fun CustomTileServerTabContent(
                         OutlinedTextField(
                             value = saveMapName,
                             onValueChange = { saveMapName = it },
-                            label = { Text(if (isFarsiMode) "نام نقشه برای ذخیره (اختیاری)" else "Map Name to Save (Optional)", fontSize = 10.sp) },
+                            label = { Text("Map Name to Save (Optional)", fontSize = 10.sp) },
                             placeholder = { Text(suggestedName, fontSize = 10.sp) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -1421,14 +1376,9 @@ private fun CustomTileServerTabContent(
                                     viewModel.saveDownloadedAreaToMbtiles(saveMapName.trim().ifEmpty { null }) { res ->
                                         isSavingMbtiles = false
                                         res.onSuccess { (file, count) ->
-                                            val msg = if (isFarsiMode) {
-                                                "نقشه ${file.name} ($count کاشی) در بخش MBTiles آفلاین ذخیره و فعال شد!"
-                                            } else {
-                                                "Saved ${file.name} ($count tiles) to Offline MBTiles!"
-                                            }
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Saved ${file.name} ($count tiles) to Offline MBTiles!", Toast.LENGTH_LONG).show()
                                         }.onFailure { err ->
-                                            Toast.makeText(context, "خطا در ذخیره: ${err.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Save error: ${err.message}", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
@@ -1439,7 +1389,7 @@ private fun CustomTileServerTabContent(
                                 Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = if (isFarsiMode) "ذخیره در نقشه‌های آفلاین" else "Save to Offline Maps",
+                                    text = "Save to Offline Maps",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -1458,7 +1408,7 @@ private fun CustomTileServerTabContent(
                                 Icon(Icons.Default.SaveAs, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = if (isFarsiMode) "خروجی در حافظه گوشی" else "Save File (.mbtiles)",
+                                    text = "Save File (.mbtiles)",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1
@@ -1489,13 +1439,13 @@ private fun CustomTileServerTabContent(
                         Icon(Icons.Default.Public, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) "پشتیبانی از منابع SAS.Planet (فایل ZMP / params.txt)" else "SAS.Planet ZMP Importer (sasgis/sas.planet.src)",
+                                text = "SAS.Planet ZMP Importer",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
                             )
                             Text(
-                                text = if (isFarsiMode) "واردسازی مستقیم بسته‌های .zmp یا params.txt (با پشتیبانی از QuadKey، EPSG:3395 و کش آفلاین)" else "Import .zmp packages or params.txt with QuadKey, EPSG:3395 & offline SQLite caching",
+                                text = "Import .zmp packages or params.txt with QuadKey, EPSG:3395 & offline SQLite caching",
                                 fontSize = 10.sp,
                                 color = textColor.copy(alpha = 0.65f)
                             )
@@ -1511,7 +1461,7 @@ private fun CustomTileServerTabContent(
                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (isFarsiMode) "انتخاب فایل ZMP یا params.txt از حافظه" else "Import SAS.Planet .ZMP / params.txt",
+                            text = "Import SAS.Planet .ZMP / params.txt",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1529,7 +1479,7 @@ private fun CustomTileServerTabContent(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = if (isFarsiMode) "واردسازی از لینک GitHub / URL یا متن params.txt" else "Import from GitHub / URL or Paste params.txt",
+                            text = "Import from GitHub / URL or Paste params.txt",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1543,7 +1493,7 @@ private fun CustomTileServerTabContent(
                             OutlinedTextField(
                                 value = zmpImportUrlInput,
                                 onValueChange = { zmpImportUrlInput = it },
-                                label = { Text(if (isFarsiMode) "لینک مستقیم .zmp یا params.txt (پشتیبانی از GitHub)" else "GitHub / Direct URL (.zmp or params.txt)", fontSize = 10.sp) },
+                                label = { Text("GitHub / Direct URL (.zmp or params.txt)", fontSize = 10.sp) },
                                 placeholder = { Text("https://github.com/sasgis/.../params.txt", fontSize = 10.sp) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -1556,10 +1506,9 @@ private fun CustomTileServerTabContent(
                                         isImportingZmpRemote = false
                                         res.onSuccess { src ->
                                             zmpImportUrlInput = ""
-                                            val msg = if (isFarsiMode) "منبع ${src.name} از لینک وارد و فعال شد!" else "Imported ${src.name} from URL!"
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Imported ${src.name} from URL!", Toast.LENGTH_LONG).show()
                                         }.onFailure { err ->
-                                            Toast.makeText(context, "خطا: ${err.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Error: ${err.message}", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
@@ -1568,7 +1517,7 @@ private fun CustomTileServerTabContent(
                                 modifier = Modifier.fillMaxWidth().testTag("import_zmp_url_submit_button")
                             ) {
                                 Text(
-                                    text = if (isImportingZmpRemote) (if (isFarsiMode) "در حال دریافت..." else "Fetching...") else (if (isFarsiMode) "دریافت و افزودن از لینک" else "Fetch & Import URL"),
+                                    text = if (isImportingZmpRemote) "Fetching..." else "Fetch & Import URL",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1579,7 +1528,7 @@ private fun CustomTileServerTabContent(
                             OutlinedTextField(
                                 value = zmpParamsTextInput,
                                 onValueChange = { zmpParamsTextInput = it },
-                                label = { Text(if (isFarsiMode) "متن params.txt" else "Paste params.txt content", fontSize = 10.sp) },
+                                label = { Text("Paste params.txt content", fontSize = 10.sp) },
                                 placeholder = { Text("[PARAMS]\nName=...\nDefURLBase=...", fontSize = 10.sp) },
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth()
@@ -1587,7 +1536,7 @@ private fun CustomTileServerTabContent(
                             OutlinedTextField(
                                 value = zmpScriptTextInput,
                                 onValueChange = { zmpScriptTextInput = it },
-                                label = { Text(if (isFarsiMode) "متن GetUrlScript.txt (اختیاری)" else "Paste GetUrlScript.txt (Optional)", fontSize = 10.sp) },
+                                label = { Text("Paste GetUrlScript.txt (Optional)", fontSize = 10.sp) },
                                 maxLines = 3,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -1601,10 +1550,9 @@ private fun CustomTileServerTabContent(
                                         res.onSuccess { src ->
                                             zmpParamsTextInput = ""
                                             zmpScriptTextInput = ""
-                                            val msg = if (isFarsiMode) "منبع ${src.name} ثبت و فعال شد!" else "Imported ${src.name}!"
-                                            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Imported ${src.name}!", Toast.LENGTH_LONG).show()
                                         }.onFailure { err ->
-                                            Toast.makeText(context, "خطا: ${err.message}", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "Error: ${err.message}", Toast.LENGTH_LONG).show()
                                         }
                                     }
                                 },
@@ -1612,7 +1560,7 @@ private fun CustomTileServerTabContent(
                                 modifier = Modifier.fillMaxWidth().testTag("import_zmp_text_submit_button")
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "تفسیر و افزودن متن params.txt" else "Parse & Add params.txt",
+                                    text = "Parse & Add params.txt",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1627,7 +1575,7 @@ private fun CustomTileServerTabContent(
         if (sasCustomSources.isNotEmpty()) {
             item {
                 Text(
-                    text = if (isFarsiMode) "منابع ZMP واردشده توسط کاربر (${sasCustomSources.size})" else "Imported SAS.Planet ZMP Sources (${sasCustomSources.size})",
+                    text = "Imported SAS.Planet ZMP Sources (${sasCustomSources.size})",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor
@@ -1663,7 +1611,7 @@ private fun CustomTileServerTabContent(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) source.nameFa else source.name,
+                                text = source.name,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
@@ -1695,7 +1643,7 @@ private fun CustomTileServerTabContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (isFarsiMode) "لایه‌های ترکیبی SAS.Planet (روی نقشه پایه)" else "SAS.Planet Transparent Overlays",
+                        text = "SAS.Planet Transparent Overlays",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = textColor
@@ -1713,7 +1661,7 @@ private fun CustomTileServerTabContent(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFarsiMode) ov.nameFa else ov.name,
+                                    text = ov.name,
                                     fontSize = 11.5.sp,
                                     fontWeight = if (checked) FontWeight.Bold else FontWeight.Normal,
                                     color = textColor
@@ -1732,7 +1680,7 @@ private fun CustomTileServerTabContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode) "شفافیت لایه‌ها: ${(sasOverlayOpacity * 100).toInt()}%" else "Overlay Opacity: ${(sasOverlayOpacity * 100).toInt()}%",
+                            text = "Overlay Opacity: ${(sasOverlayOpacity * 100).toInt()}%",
                             fontSize = 10.sp,
                             color = textColor.copy(alpha = 0.7f)
                         )
@@ -1760,13 +1708,13 @@ private fun CustomTileServerTabContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (isFarsiMode) "آدرس سرور کاشی اختصاصی (XYZ / TMS / WMS / QuadKey)" else "Custom Tile Server (XYZ / TMS / WMS / QuadKey)",
+                        text = "Custom Tile Server (XYZ / TMS / WMS / QuadKey)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = textColor
                     )
                     Text(
-                        text = if (isFarsiMode) "امکان اتصال به سرورهای محلی یا Geoserver با توکن‌های {z}/{x}/{y}، {-y}، {q}، {bbox} و {bbox4326} همراه با کش آفلاین" else "Supports {z}/{x}/{y}, {-y}, {q}, {bbox}, {bbox4326} with automatic SQLite offline cache",
+                        text = "Supports {z}/{x}/{y}, {-y}, {q}, {bbox}, {bbox4326} with automatic SQLite offline cache",
                         fontSize = 10.sp,
                         color = textColor.copy(alpha = 0.6f)
                     )
@@ -1774,7 +1722,7 @@ private fun CustomTileServerTabContent(
                     OutlinedTextField(
                         value = labelInput,
                         onValueChange = { labelInput = it },
-                        label = { Text(if (isFarsiMode) "نام سرور" else "Server Label") },
+                        label = { Text("Server Label") },
                         placeholder = { Text("Local Geoserver / Offline Tile Server") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1783,7 +1731,7 @@ private fun CustomTileServerTabContent(
                     OutlinedTextField(
                         value = urlInput,
                         onValueChange = { urlInput = it },
-                        label = { Text(if (isFarsiMode) "آدرس الگو (URL Template)" else "URL Template") },
+                        label = { Text("URL Template") },
                         placeholder = { Text("http://192.168.1.10:8080/tiles/{z}/{x}/{y}.png") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1795,7 +1743,7 @@ private fun CustomTileServerTabContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "فعال‌سازی این سرور روی نقشه" else "Enable on Map",
+                            text = "Enable on Map",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = textColor
@@ -1810,13 +1758,13 @@ private fun CustomTileServerTabContent(
                     Button(
                         onClick = {
                             viewModel.saveCustomTileServer(labelInput, urlInput, enabled)
-                            Toast.makeText(context, if (isFarsiMode) "تنظیمات سرور نقشه ذخیره و با موتور کش همگام شد!" else "Custom tile server saved & synced!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Custom tile server saved & synced!", Toast.LENGTH_SHORT).show()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = accentColor),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth().testTag("save_custom_tile_server_button")
                     ) {
-                        Text(if (isFarsiMode) "ذخیره تنظیمات سرور" else "Save Server Settings", fontWeight = FontWeight.Bold)
+                        Text("Save Server Settings", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1825,22 +1773,23 @@ private fun CustomTileServerTabContent(
 }
 
 // -------------------------------------------------------------
-// CALIBRATION DIALOG: GEOREFERENCING IMAGE OVERLAY
+// CALIBRATION FULL SCREEN: GEOREFERENCING IMAGE OVERLAY
 // -------------------------------------------------------------
 @Composable
-fun CalibrateImageDialog(
+fun CalibrateImageScreen(
     imageUri: Uri,
     currentLat: Double,
     currentLon: Double,
     onDismiss: () -> Unit,
     onSave: (name: String, north: Double, south: Double, east: Double, west: Double, opacity: Float) -> Unit,
-    accentColor: Color,
-    isFarsiMode: Boolean
+    accentColor: Color
 ) {
+    BackHandler { onDismiss() }
+
     var mapName by remember { mutableStateOf("Geological Map") }
     var calibrationMode by remember { mutableIntStateOf(0) } // 0 = UTM, 1 = Lat/Lon, 2 = GPS Radius
 
-    // UTM inputs (default to Iran zone 39N)
+    // UTM inputs (default zone 39N)
     var utmZone by remember { mutableStateOf("39N") }
     var northingMaxInput by remember { mutableStateOf("3950000") } // North
     var northingMinInput by remember { mutableStateOf("3920000") } // South
@@ -1857,27 +1806,50 @@ fun CalibrateImageDialog(
     var radiusKmInput by remember { mutableStateOf("5.0") }
     var opacityVal by remember { mutableFloatStateOf(0.85f) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (isFarsiMode) "کالیبراسیون و زمین‌مرجع کردن تصویر نقشه" else "Georeference Map Image",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Georeference Map Image",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = mapName,
                     onValueChange = { mapName = it },
-                    label = { Text(if (isFarsiMode) "عنوان نقشه" else "Map Title") },
-                    placeholder = { Text("نقشه زمین‌شناسی ۱:۱۰۰،۰۰۰") },
+                    label = { Text("Map Title") },
+                    placeholder = { Text("Geological Quadrangle 1:100,000") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1887,30 +1859,27 @@ fun CalibrateImageDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Gray.copy(alpha = 0.1f))
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(
-                        if (isFarsiMode) "مختصات UTM" else "UTM Grid",
-                        if (isFarsiMode) "درجه اعشاری" else "Lat / Lon",
-                        if (isFarsiMode) "مرکز GPS فعلی" else "Current GPS"
-                    ).forEachIndexed { idx, title ->
+                    listOf("UTM Grid", "Lat / Lon", "Current GPS").forEachIndexed { idx, title ->
                         val sel = calibrationMode == idx
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(if (sel) accentColor else Color.Transparent)
                                 .clickable { calibrationMode = idx }
-                                .padding(vertical = 6.dp),
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = title,
-                                fontSize = 9.sp,
+                                fontSize = 11.sp,
                                 fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                color = if (sel) Color.White else Color.Gray
+                                color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1918,20 +1887,19 @@ fun CalibrateImageDialog(
 
                 when (calibrationMode) {
                     0 -> {
-                        // UTM mode
                         Text(
-                            text = if (isFarsiMode) "مختصات چهارگوشه برگه نقشه را بر اساس UTM وارد کنید:" else "Enter the 4 corner UTM coordinates of your sheet:",
-                            fontSize = 10.sp,
-                            color = Color.Gray
+                            text = "Enter the 4 corner UTM coordinates of your sheet:",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = utmZone,
                             onValueChange = { utmZone = it },
-                            label = { Text("UTM Zone (مثلا 39N)") },
+                            label = { Text("UTM Zone (e.g. 39N)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = northingMaxInput,
                                 onValueChange = { northingMaxInput = it },
@@ -1949,7 +1917,7 @@ fun CalibrateImageDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = eastingMinInput,
                                 onValueChange = { eastingMinInput = it },
@@ -1970,13 +1938,12 @@ fun CalibrateImageDialog(
                     }
 
                     1 -> {
-                        // Lat / Lon mode
                         Text(
-                            text = if (isFarsiMode) "مختصات چهارگوشه برگه نقشه (درجه اعشاری WGS84):" else "Bounding coordinates (Decimal Degrees):",
-                            fontSize = 10.sp,
-                            color = Color.Gray
+                            text = "Bounding coordinates (Decimal Degrees):",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = northLatInput,
                                 onValueChange = { northLatInput = it },
@@ -1994,7 +1961,7 @@ fun CalibrateImageDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = westLonInput,
                                 onValueChange = { westLonInput = it },
@@ -2015,16 +1982,15 @@ fun CalibrateImageDialog(
                     }
 
                     2 -> {
-                        // GPS Radius mode
                         Text(
-                            text = if (isFarsiMode) "تصویر نقشه به مرکز موقعیت فعلی GPS با شعاع دلخواه گسترانده می‌شود:" else "Project image centered around current GPS fix with radius:",
-                            fontSize = 10.sp,
-                            color = Color.Gray
+                            text = "Project image centered around current GPS fix with radius:",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedTextField(
                             value = radiusKmInput,
                             onValueChange = { radiusKmInput = it },
-                            label = { Text(if (isFarsiMode) "شعاع پوشش (کیلومتر)" else "Coverage Radius (km)") },
+                            label = { Text("Coverage Radius (km)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -2033,84 +1999,93 @@ fun CalibrateImageDialog(
                 }
 
                 // Opacity slider
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "شفافیت اولیه" else "Initial Opacity", fontSize = 10.sp)
-                        Text("${(opacityVal * 100).toInt()}%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                        Text("Initial Opacity", fontSize = 11.sp)
+                        Text("${(opacityVal * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                     }
                     Slider(
                         value = opacityVal,
                         onValueChange = { opacityVal = it },
-                        colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor),
-                        modifier = Modifier.height(20.dp)
+                        colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor)
                     )
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    var finalNorth = 0.0
-                    var finalSouth = 0.0
-                    var finalEast = 0.0
-                    var finalWest = 0.0
 
-                    when (calibrationMode) {
-                        0 -> {
-                            // UTM
-                            val nMax = northingMaxInput.toDoubleOrNull() ?: 3950000.0
-                            val nMin = northingMinInput.toDoubleOrNull() ?: 3920000.0
-                            val eMin = eastingMinInput.toDoubleOrNull() ?: 530000.0
-                            val eMax = eastingMaxInput.toDoubleOrNull() ?: 560000.0
-
-                            val zoneNum = utmZone.filter { it.isDigit() }.toIntOrNull() ?: 39
-                            val zoneLetter = utmZone.firstOrNull { it.isLetter() } ?: 'N'
-                            val nw = UtmConverter.convertUtmToLatLng(eMin, nMax, zoneNum, zoneLetter)
-                            val se = UtmConverter.convertUtmToLatLng(eMax, nMin, zoneNum, zoneLetter)
-                            finalNorth = nw.latitude
-                            finalSouth = se.latitude
-                            finalWest = nw.longitude
-                            finalEast = se.longitude
-                        }
-                        1 -> {
-                            // Lat/Lon
-                            finalNorth = northLatInput.toDoubleOrNull() ?: (currentLat + 0.05)
-                            finalSouth = southLatInput.toDoubleOrNull() ?: (currentLat - 0.05)
-                            finalEast = eastLonInput.toDoubleOrNull() ?: (currentLon + 0.05)
-                            finalWest = westLonInput.toDoubleOrNull() ?: (currentLon - 0.05)
-                        }
-                        2 -> {
-                            // GPS Radius
-                            val rKm = radiusKmInput.toDoubleOrNull() ?: 5.0
-                            val deg = (rKm / 111.0)
-                            finalNorth = currentLat + deg
-                            finalSouth = currentLat - deg
-                            finalEast = currentLon + deg
-                            finalWest = currentLon - deg
-                        }
-                    }
-
-                    onSave(
-                        mapName.ifBlank { "Calibrated Map" },
-                        maxOf(finalNorth, finalSouth),
-                        minOf(finalNorth, finalSouth),
-                        maxOf(finalEast, finalWest),
-                        minOf(finalEast, finalWest),
-                        opacityVal
-                    )
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = accentColor)
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp
             ) {
-                Text(if (isFarsiMode) "ذخیره و نمایش روی نقشه" else "Save & Overlay", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(if (isFarsiMode) "انصراف" else "Cancel")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Button(
+                        onClick = {
+                            var finalNorth = 0.0
+                            var finalSouth = 0.0
+                            var finalEast = 0.0
+                            var finalWest = 0.0
+
+                            when (calibrationMode) {
+                                0 -> {
+                                    val nMax = northingMaxInput.toDoubleOrNull() ?: 3950000.0
+                                    val nMin = northingMinInput.toDoubleOrNull() ?: 3920000.0
+                                    val eMin = eastingMinInput.toDoubleOrNull() ?: 530000.0
+                                    val eMax = eastingMaxInput.toDoubleOrNull() ?: 560000.0
+
+                                    val zoneNum = utmZone.filter { it.isDigit() }.toIntOrNull() ?: 39
+                                    val zoneLetter = utmZone.firstOrNull { it.isLetter() } ?: 'N'
+                                    val nw = UtmConverter.convertUtmToLatLng(eMin, nMax, zoneNum, zoneLetter)
+                                    val se = UtmConverter.convertUtmToLatLng(eMax, nMin, zoneNum, zoneLetter)
+                                    finalNorth = nw.latitude
+                                    finalSouth = se.latitude
+                                    finalWest = nw.longitude
+                                    finalEast = se.longitude
+                                }
+                                1 -> {
+                                    finalNorth = northLatInput.toDoubleOrNull() ?: (currentLat + 0.05)
+                                    finalSouth = southLatInput.toDoubleOrNull() ?: (currentLat - 0.05)
+                                    finalEast = eastLonInput.toDoubleOrNull() ?: (currentLon + 0.05)
+                                    finalWest = westLonInput.toDoubleOrNull() ?: (currentLon - 0.05)
+                                }
+                                2 -> {
+                                    val rKm = radiusKmInput.toDoubleOrNull() ?: 5.0
+                                    val deg = (rKm / 111.0)
+                                    finalNorth = currentLat + deg
+                                    finalSouth = currentLat - deg
+                                    finalEast = currentLon + deg
+                                    finalWest = currentLon - deg
+                                }
+                            }
+
+                            onSave(
+                                mapName.ifBlank { "Calibrated Map" },
+                                maxOf(finalNorth, finalSouth),
+                                minOf(finalNorth, finalSouth),
+                                maxOf(finalEast, finalWest),
+                                minOf(finalEast, finalWest),
+                                opacityVal
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = accentColor),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    ) {
+                        Text("Save & Overlay", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
-    )
+    }
 }

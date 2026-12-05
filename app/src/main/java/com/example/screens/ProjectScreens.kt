@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,7 +110,11 @@ fun ProjectListScreen(
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("پروژه نمونه و راهنمای کامل امکانات", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Sample Project & Full Feature Tour",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
@@ -150,7 +155,11 @@ fun ProjectListScreen(
                         ) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("راهنمای پروژه نمونه", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Sample Tour",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     } else {
                         Text(
@@ -297,7 +306,7 @@ fun ProjectListScreen(
                                         }
                                         if (!project.description.isNullOrBlank()) {
                                             Spacer(modifier = Modifier.height(6.dp))
-                                            Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                                             Spacer(modifier = Modifier.height(6.dp))
                                             Text(
                                                 text = project.description,
@@ -482,13 +491,13 @@ fun ProjectDashboardScreen(
     if (project == null) return
 
     var showEditProjDialog by remember { mutableStateOf(false) }
-    var showPicklistDialog by remember { mutableStateOf(false) }
     var editProjName by remember { mutableStateOf(project.name) }
     var editProjDesc by remember { mutableStateOf(project.description ?: "") }
     val coordSystemSetting by viewModel.coordSystemSetting.collectAsStateWithLifecycle()
     val customEpsgCode by viewModel.customEpsgCode.collectAsStateWithLifecycle()
     val projectPicklists by viewModel.activeProjectPicklists.collectAsStateWithLifecycle()
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -563,7 +572,7 @@ fun ProjectDashboardScreen(
                 }
                 if (!project.description.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = project.description,
@@ -577,7 +586,6 @@ fun ProjectDashboardScreen(
 
         // Integration Panel: Quick Actions/Nav to connected geotechnical suites
         if (onNavigateToTab != null) {
-            val isFarsi = viewModel.isFarsiModeSetting.value
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -590,17 +598,14 @@ fun ProjectDashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = if (isFarsi) "یکپارچگی و ابزارهای تحلیلی پروژه" else "Project Analytics & Suite Integration",
+                        text = "Project Analytics & Suite Integration",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = if (isFarsi) 
-                            "داده‌های برداشت‌شده زمین‌شناسی ساختاری و مغزه‌های حفاری را مستقیماً در پنل‌های تحلیلی زیر ارزیابی کنید:"
-                        else
-                            "Map data and core run measurements are fully synced. Access geotechnical analysis modules below:",
+                        text = "Map data and core run measurements are fully synced. Access geotechnical analysis modules below:",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -624,7 +629,7 @@ fun ProjectDashboardScreen(
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isFarsi) "استریونت ۲بعدی" else "2D Stereonet",
+                                text = "2D Stereonet",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -644,7 +649,7 @@ fun ProjectDashboardScreen(
                             Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isFarsi) "مکانیک سنگ (RMR)" else "Rock Mass (RMR)",
+                                text = "Rock Mass (RMR)",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -664,7 +669,7 @@ fun ProjectDashboardScreen(
                             Icon(Icons.Default.Build, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isFarsi) "مغزه‌های حفاری" else "Borehole Cores",
+                                text = "Borehole Cores",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -681,38 +686,50 @@ fun ProjectDashboardScreen(
                             Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isFarsi) "مشاهده ایستگاه‌ها و مرزهای پروژه روی نقشه (SAS.Planet / آفلاین)" else "Open Project Extent & Stations on Map",
+                                text = "Open Project Extent & Stations on Map",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { showPicklistDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("project_picklists_btn"),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Checklist, contentDescription = "Controlled Picklists", modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isFarsi) "فرهنگ لغت کنترل‌شده پروژه (${projectPicklists.size})" else "Controlled Project Picklists (${projectPicklists.size})",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        OutlinedButton(
+                            onClick = { viewModel.navigateTo(Screen.ProjectPicklists(project.id)) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("project_picklists_btn"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Checklist, contentDescription = "Controlled Picklists", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Picklists (${projectPicklists.size})",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.navigateTo(Screen.ExportProject(project.id)) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("project_export_gis_zip_btn"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Archive, contentDescription = "Export Project Datasets", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Export / GIS",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
-        }
-        if (showPicklistDialog) {
-            com.example.ui.ProjectPicklistDialog(
-                projectId = project.id,
-                projectName = project.name,
-                viewModel = viewModel,
-                isFarsiMode = viewModel.isFarsiModeSetting.value,
-                onDismiss = { showPicklistDialog = false }
-            )
         }
 
         Row(
@@ -767,7 +784,7 @@ fun ProjectDashboardScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(stations) { station ->
+                items(stations, key = { it.id }) { station ->
                     val isDark = com.example.ui.theme.isAppDarkTheme()
                     Card(
                         modifier = Modifier
@@ -871,101 +888,146 @@ fun ProjectDashboardScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text("ADD NEW STATION", fontSize = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
         }
+    }
 
-        if (showEditProjDialog) {
-            AlertDialog(
-                onDismissRequest = { showEditProjDialog = false },
-                title = { Text("Project Settings") },
-                text = {
-                    Column(
+    // Full-Screen Project Settings Editor
+    if (showEditProjDialog) {
+        BackHandler { showEditProjDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 2.dp
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
-                            value = editProjName,
-                            onValueChange = { editProjName = it },
-                            label = { Text("Project Name") },
-                            modifier = Modifier.fillMaxWidth().testTag("edit_project_name_input")
-                        )
-                        OutlinedTextField(
-                            value = editProjDesc,
-                            onValueChange = { editProjDesc = it },
-                            label = { Text("Description") },
-                            modifier = Modifier.fillMaxWidth().testTag("edit_project_desc_input")
-                        )
-
-                        Divider(modifier = Modifier.padding(vertical = 8.dp))
-
+                        IconButton(
+                            onClick = { showEditProjDialog = false },
+                            modifier = Modifier.minimumInteractiveComponentSize()
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Coordinate Display System",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "Project Settings",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                        val coordOptions = listOf(
-                            "WGS84_DECIMAL" to "WGS84",
-                            "UTM" to "UTM",
-                            "MGRS" to "MGRS",
-                            "WEB_MERCATOR" to "Web Mercator",
-                            "CUSTOM_EPSG" to "Custom EPSG"
-                        )
-                        coordOptions.forEach { (coordId, label) ->
-                            val isSelected = coordSystemSetting == coordId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.setCoordSystemSetting(coordId) }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = { viewModel.setCoordSystemSetting(coordId) },
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(text = label, fontSize = 13.sp)
-                            }
-                        }
-                        if (coordSystemSetting == "CUSTOM_EPSG") {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            OutlinedTextField(
-                                value = customEpsgCode,
-                                onValueChange = { viewModel.setCustomEpsgCode(it) },
-                                label = { Text("Custom EPSG Code") },
-                                placeholder = { Text("e.g. 32639") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            if (editProjName.isNotBlank()) {
-                                viewModel.updateProject(
-                                    project.copy(
-                                        name = editProjName,
-                                        description = editProjDesc.ifBlank { null }
-                                    )
-                                )
-                                showEditProjDialog = false
-                            }
-                        }
-                    ) {
-                        Text("Save")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showEditProjDialog = false }) {
-                        Text("Cancel")
                     }
                 }
-            )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editProjName,
+                        onValueChange = { editProjName = it },
+                        label = { Text("Project Name") },
+                        modifier = Modifier.fillMaxWidth().testTag("edit_project_name_input")
+                    )
+                    OutlinedTextField(
+                        value = editProjDesc,
+                        onValueChange = { editProjDesc = it },
+                        label = { Text("Description") },
+                        modifier = Modifier.fillMaxWidth().testTag("edit_project_desc_input")
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
+                        text = "Coordinate Display System",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    val coordOptions = listOf(
+                        "WGS84_DECIMAL" to "WGS84",
+                        "UTM" to "UTM",
+                        "MGRS" to "MGRS",
+                        "WEB_MERCATOR" to "Web Mercator",
+                        "CUSTOM_EPSG" to "Custom EPSG"
+                    )
+                    coordOptions.forEach { (coordId, label) ->
+                        val isSelected = coordSystemSetting == coordId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { viewModel.setCoordSystemSetting(coordId) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { viewModel.setCoordSystemSetting(coordId) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(text = label, fontSize = 14.sp)
+                        }
+                    }
+                    if (coordSystemSetting == "CUSTOM_EPSG") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = customEpsgCode,
+                            onValueChange = { viewModel.setCustomEpsgCode(it) },
+                            label = { Text("Custom EPSG Code") },
+                            placeholder = { Text("e.g. 32639") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditProjDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                if (editProjName.isNotBlank()) {
+                                    viewModel.updateProject(
+                                        project.copy(
+                                            name = editProjName,
+                                            description = editProjDesc.ifBlank { null }
+                                        )
+                                    )
+                                    showEditProjDialog = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Save", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
+    }
     }
 }

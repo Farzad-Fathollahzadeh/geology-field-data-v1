@@ -257,12 +257,12 @@ object UserMapManager {
 
     fun exportMbtilesToUri(context: Context, file: File, destUri: Uri): Result<Long> {
         return try {
-            if (!file.exists()) return Result.failure(Exception("فایل نقشه یافت نشد."))
+            if (!file.exists()) return Result.failure(Exception("Map file not found."))
             context.contentResolver.openOutputStream(destUri)?.use { output ->
                 file.inputStream().use { input ->
                     input.copyTo(output)
                 }
-            } ?: return Result.failure(Exception("امکان نوشتن در مسیر انتخابی وجود ندارد."))
+            } ?: return Result.failure(Exception("Cannot write to the selected destination."))
             Result.success(file.length())
         } catch (e: Exception) {
             Result.failure(e)
@@ -275,7 +275,7 @@ object UserMapManager {
         onProgress: (Float, String) -> Unit
     ): Result<File> {
         return try {
-            onProgress(0.1f, "در حال آماده‌سازی فایل نقشه...")
+            onProgress(0.1f, "Preparing offline map file...")
             val rawName = queryFileName(context, uri) ?: "imported_map_${System.currentTimeMillis()}.mbtiles"
             val sanitized = rawName.replace(Regex("[^a-zA-Z0-9_\\-\\.]"), "_")
             val finalName = if (sanitized.endsWith(".mbtiles", true) ||
@@ -289,7 +289,7 @@ object UserMapManager {
 
             val destFile = File(getMbtilesDir(context), finalName)
             MbtilesDatabaseCache.closeDatabase(destFile)
-            onProgress(0.3f, "در حال کپی پایگاه داده کاشی‌های نقشه...")
+            onProgress(0.3f, "Copying map tile database...")
 
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
@@ -301,7 +301,7 @@ object UserMapManager {
                 }
             } ?: return Result.failure(Exception("Cannot open MBTiles stream"))
 
-            onProgress(0.85f, "در حال اعتبارسنجی یکپارچگی نقشه...")
+            onProgress(0.85f, "Validating map database integrity...")
             val db = MbtilesDatabaseCache.getDatabase(destFile)
             val hasTilesTable = try {
                 db?.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='tiles'", null)?.use { c ->
@@ -313,12 +313,12 @@ object UserMapManager {
             if (db == null || !hasTilesTable) {
                 MbtilesDatabaseCache.closeDatabase(destFile)
                 destFile.delete()
-                return Result.failure(Exception("فایل MBTiles / SQLite معتبر نیست یا جدول tiles ندارد."))
+                return Result.failure(Exception("Invalid MBTiles / SQLite file or missing 'tiles' table."))
             }
 
             // Set active by default
             toggleMbtilesActive(context, finalName, true)
-            onProgress(1.0f, "نقشه با موفقیت بارگذاری و فعال شد!")
+            onProgress(1.0f, "Offline map loaded and activated!")
             Result.success(destFile)
         } catch (e: Exception) {
             Result.failure(e)

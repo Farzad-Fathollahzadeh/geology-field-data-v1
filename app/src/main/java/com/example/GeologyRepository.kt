@@ -72,6 +72,13 @@ class GeologyRepository(
         }
         .flowOn(ioDispatcher)
 
+    val compassLogs: Flow<List<CompassLogEntity>> = dao.getCompassLogs()
+        .catch { e ->
+            Log.e(TAG, "Error fetching compass logs flow", e)
+            emit(emptyList())
+        }
+        .flowOn(ioDispatcher)
+
     fun getProjectById(id: Int): Flow<Project?> = dao.getProjectById(id)
         .catch { e ->
             Log.e(TAG, "Error fetching project $id", e)
@@ -371,6 +378,15 @@ class GeologyRepository(
         }
     }
 
+    suspend fun insertPicklistItems(items: List<ProjectPicklistEntity>) = withContext(ioDispatcher) {
+        if (items.isEmpty()) return@withContext
+        try {
+            dao.insertPicklistItems(items)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting picklist items batch", e)
+        }
+    }
+
     suspend fun deletePicklistItemById(id: Int) = withContext(ioDispatcher) {
         try {
             dao.deletePicklistItemById(id)
@@ -384,6 +400,31 @@ class GeologyRepository(
             dao.updateObservationPhotoPath(obsId, photoPath)
         } catch (e: Exception) {
             Log.e(TAG, "Error updating observation photo path", e)
+        }
+    }
+
+    suspend fun insertCompassLog(log: CompassLogEntity): Long = withContext(ioDispatcher) {
+        try {
+            dao.insertCompassLog(log)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting compass log", e)
+            -1L
+        }
+    }
+
+    suspend fun deleteCompassLogById(id: Int) = withContext(ioDispatcher) {
+        try {
+            dao.deleteCompassLogById(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting compass log $id", e)
+        }
+    }
+
+    suspend fun clearCompassLogs() = withContext(ioDispatcher) {
+        try {
+            dao.clearCompassLogs()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error clearing compass logs", e)
         }
     }
 

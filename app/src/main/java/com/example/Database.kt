@@ -228,41 +228,64 @@ data class TrackPoint(
 )
 
 fun parsePointsJson(json: String): List<TrackPoint> {
-    if (json.isBlank() || json == "[]") return emptyList()
-    try {
-        val clean = json.replace("[[", "").replace("]]", "").split("],[")
-        return clean.mapNotNull { item ->
-            val parts = item.split(",")
-            if (parts.size >= 5) {
-                val hasAccuracyElement = parts.size >= 6
-                TrackPoint(
-                    lat = parts[0].toDoubleOrNull() ?: 0.0,
-                    lon = parts[1].toDoubleOrNull() ?: 0.0,
-                    ele = parts.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                    time = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-                    accuracy = if (hasAccuracyElement) (parts.getOrNull(4)?.toDoubleOrNull() ?: 1.0) else 1.0,
-                    heading = if (hasAccuracyElement) (parts.getOrNull(5)?.toDoubleOrNull() ?: 0.0) else (parts.getOrNull(4)?.toDoubleOrNull() ?: 0.0)
-                )
-            } else if (parts.size >= 2) {
-                TrackPoint(
-                    lat = parts[0].toDoubleOrNull() ?: 0.0,
-                    lon = parts[1].toDoubleOrNull() ?: 0.0,
-                    ele = parts.getOrNull(2)?.toDoubleOrNull() ?: 0.0,
-                    time = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-                    accuracy = 5.0,
-                    heading = 0.0
-                )
-            } else null
+    if (json.length <= 2) return emptyList()
+    return try {
+        val len = json.length
+        val result = ArrayList<TrackPoint>(maxOf(16, len / 42))
+        var i = 0
+        while (i < len) {
+            val start = json.indexOf('[', i)
+            if (start < 0) break
+            // Skip outer '[' if immediately followed by '['
+            if (start + 1 < len && json[start + 1] == '[') {
+                i = start + 1
+                continue
+            }
+            val end = json.indexOf(']', start + 1)
+            if (end < 0) break
+            if (end > start + 1) {
+                val segment = json.substring(start + 1, end)
+                val parts = segment.split(',')
+                if (parts.size >= 2) {
+                    val lat = parts[0].trim().toDoubleOrNull() ?: 0.0
+                    val lon = parts[1].trim().toDoubleOrNull() ?: 0.0
+                    val ele = parts.getOrNull(2)?.trim()?.toDoubleOrNull() ?: 0.0
+                    val time = parts.getOrNull(3)?.trim()?.toLongOrNull() ?: 0L
+                    val hasAccuracy = parts.size >= 6
+                    val accuracy = if (hasAccuracy) (parts.getOrNull(4)?.trim()?.toDoubleOrNull() ?: 1.0) else 5.0
+                    val heading = if (hasAccuracy) {
+                        parts.getOrNull(5)?.trim()?.toDoubleOrNull() ?: 0.0
+                    } else {
+                        parts.getOrNull(4)?.trim()?.toDoubleOrNull() ?: 0.0
+                    }
+                    result.add(TrackPoint(lat, lon, ele, time, accuracy, heading))
+                }
+            }
+            i = end + 1
         }
-    } catch (e: Exception) {
-        return emptyList()
+        result
+    } catch (_: Exception) {
+        emptyList()
     }
 }
 
 fun serializeTrackPoints(points: List<TrackPoint>): String {
-    return points.joinToString(prefix = "[", postfix = "]") { p ->
-        "[${p.lat},${p.lon},${p.ele},${p.time},${p.heading}]"
+    if (points.isEmpty()) return "[]"
+    val sb = StringBuilder(points.size * 52 + 2)
+    sb.append('[')
+    for (idx in points.indices) {
+        if (idx > 0) sb.append(',')
+        val p = points[idx]
+        sb.append('[')
+            .append(p.lat).append(',')
+            .append(p.lon).append(',')
+            .append(p.ele).append(',')
+            .append(p.time).append(',')
+            .append(p.accuracy).append(',')
+            .append(p.heading).append(']')
     }
+    sb.append(']')
+    return sb.toString()
 }
 
 @Entity(
@@ -438,8 +461,25 @@ data class ProjectPicklistEntity(
     val category: String, // "LITHOLOGY", "FORMATION", "ALTERATION", "MINERALIZATION"
     val label: String,
     val code: String = "",
-    val colorHex: String = "#4CAF50",
+    val colorHex: String = "#0D47A1",
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "compass_logs")
+data class CompassLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val projectId: Int? = null,
+    val stationId: Int? = null,
+    val stationCode: String? = null,
+    val azimuth: Float,
+    val dipAngle: Float,
+    val dipDirection: Float,
+    val strikeRHR: Float,
+    val structureType: String,
+    val formation: String,
+    val declination: Float = 0f,
+    val notes: String = "",
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 
@@ -657,8 +697,30 @@ interface GeologyDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPicklistItem(item: ProjectPicklistEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPicklistItems(items: List<ProjectPicklistEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertObservations(items: List<Observation>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCoreRuns(items: List<BoreholeCoreRun>)
+
     @Query("DELETE FROM project_picklists WHERE id = :id")
     suspend fun deletePicklistItemById(id: Int)
+
+    // Field Compass Structural Logs
+    @Query("SELECT * FROM compass_logs ORDER BY timestamp DESC")
+    fun getCompassLogs(): Flow<List<CompassLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCompassLog(log: CompassLogEntity): Long
+
+    @Query("DELETE FROM compass_logs WHERE id = :id")
+    suspend fun deleteCompassLogById(id: Int)
+
+    @Query("DELETE FROM compass_logs")
+    suspend fun clearCompassLogs()
 }
 
 
@@ -677,9 +739,10 @@ interface GeologyDao {
         RockMechanicsEvaluation::class,
         FieldSite::class,
         GeologicalContactEntity::class,
-        ProjectPicklistEntity::class
+        ProjectPicklistEntity::class,
+        CompassLogEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class GeologyDatabase : RoomDatabase() {
@@ -726,6 +789,28 @@ abstract class GeologyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : androidx.room.migration.Migration(12, 13) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `compass_logs` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`projectId` INTEGER, " +
+                        "`stationId` INTEGER, " +
+                        "`stationCode` TEXT, " +
+                        "`azimuth` REAL NOT NULL, " +
+                        "`dipAngle` REAL NOT NULL, " +
+                        "`dipDirection` REAL NOT NULL, " +
+                        "`strikeRHR` REAL NOT NULL, " +
+                        "`structureType` TEXT NOT NULL, " +
+                        "`formation` TEXT NOT NULL, " +
+                        "`declination` REAL NOT NULL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`timestamp` INTEGER NOT NULL" +
+                    ")"
+                )
+            }
+        }
+
         fun getInstance(context: android.content.Context): GeologyDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
@@ -734,7 +819,17 @@ abstract class GeologyDatabase : RoomDatabase() {
                     "geology_db"
                 )
                 .setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
-                .addMigrations(MIGRATION_10_11, MIGRATION_11_12)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        super.onOpen(db)
+                        try {
+                            db.execSQL("PRAGMA synchronous = NORMAL")
+                            db.execSQL("PRAGMA temp_store = MEMORY")
+                            db.execSQL("PRAGMA cache_size = -8000")
+                        } catch (_: Exception) {}
+                    }
+                })
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

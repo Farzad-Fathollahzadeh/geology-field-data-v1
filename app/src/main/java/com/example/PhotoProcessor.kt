@@ -2,8 +2,10 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.media.ExifInterface
@@ -93,6 +95,55 @@ object PhotoProcessor {
         return ImageMetadata()
     }
 
+    fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 2048): Bitmap? {
+        return try {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+
+            var sampleSize = 1
+            while ((boundsOpts.outWidth / sampleSize) > maxDimension ||
+                (boundsOpts.outHeight / sampleSize) > maxDimension
+            ) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
+
+            val orientation = try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            } catch (_: Exception) {
+                ExifInterface.ORIENTATION_NORMAL
+            }
+
+            val rotationDeg = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rotationDeg == 0f) return decoded
+
+            val matrix = Matrix().apply { postRotate(rotationDeg) }
+            val rotated = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            if (rotated != decoded) decoded.recycle()
+            rotated
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
     fun saveAnnotatedImage(
         context: Context,
         baseBitmap: Bitmap,
@@ -154,6 +205,8 @@ object PhotoProcessor {
                 val plateW = maxWidth + padding * 2
                 val plateH = totalHeight + padding * 2
 
+                val maxLeft = (width - plateW - padding).coerceAtLeast(padding)
+                val maxTop = (height - plateH - padding).coerceAtLeast(padding)
                 val plateLeft: Float
                 val plateTop: Float
 
@@ -163,16 +216,16 @@ object PhotoProcessor {
                         plateTop = padding
                     }
                     "TOP_RIGHT" -> {
-                        plateLeft = width - plateW - padding
+                        plateLeft = maxLeft
                         plateTop = padding
                     }
                     "BOTTOM_RIGHT" -> {
-                        plateLeft = width - plateW - padding
-                        plateTop = height - plateH - padding
+                        plateLeft = maxLeft
+                        plateTop = maxTop
                     }
                     else -> { // "BOTTOM_LEFT" as generic industry standard
                         plateLeft = padding
-                        plateTop = height - plateH - padding
+                        plateTop = maxTop
                     }
                 }
 

@@ -3,6 +3,7 @@ package com.example
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -52,8 +53,7 @@ fun AddObservationScreen(
     coordSystemSetting: String = "UTM",
     customEpsg: String = "32639",
     picklists: List<ProjectPicklistEntity> = emptyList(),
-    isPicklistEnforced: Boolean = false,
-    isFarsiMode: Boolean = false
+    isPicklistEnforced: Boolean = false
 ) {
     val stationCode = station?.stationCode ?: "SMP-001"
     var obsType by remember { mutableStateOf("Lithology") }
@@ -139,26 +139,25 @@ fun AddObservationScreen(
             } else {
                 // GPS EXIF present, use it!
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val bitmap = BitmapFactory.decodeStream(stream)
-                        if (bitmap != null) {
-                            val path = PhotoProcessor.saveAnnotatedImage(
-                                context = context,
-                                baseBitmap = bitmap,
-                                stationCode = stationCode,
-                                lat = meta.latitude,
-                                lon = meta.longitude,
-                                elevation = meta.elevation ?: station?.elevation ?: 350.0,
-                                utmZone = station?.utmZone ?: "39N",
-                                utmEasting = station?.utmEasting ?: 500000.0,
-                                utmNorthing = station?.utmNorthing ?: 10000000.0,
-                                azimuth = sightAzimuth,
-                                timestamp = meta.timestamp ?: System.currentTimeMillis(),
-                                settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
-                            )
-                            if (path != null) {
-                                attachedPhotoPathsList = attachedPhotoPathsList + path
-                            }
+                    val bitmap = PhotoProcessor.decodeSampledBitmap(context, uri, maxDimension = 2048)
+                    if (bitmap != null) {
+                        val path = PhotoProcessor.saveAnnotatedImage(
+                            context = context,
+                            baseBitmap = bitmap,
+                            stationCode = stationCode,
+                            lat = meta.latitude,
+                            lon = meta.longitude,
+                            elevation = meta.elevation ?: station?.elevation ?: 350.0,
+                            utmZone = station?.utmZone ?: "39N",
+                            utmEasting = station?.utmEasting ?: 500000.0,
+                            utmNorthing = station?.utmNorthing ?: 10000000.0,
+                            azimuth = sightAzimuth,
+                            timestamp = meta.timestamp ?: System.currentTimeMillis(),
+                            settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
+                        )
+                        bitmap.recycle()
+                        if (path != null) {
+                            attachedPhotoPathsList = attachedPhotoPathsList + path
                         }
                     }
                 } catch (e: Exception) {
@@ -181,26 +180,25 @@ fun AddObservationScreen(
                     onClick = {
                         showGpsWarningDialog = false
                         try {
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val bitmap = BitmapFactory.decodeStream(stream)
-                                if (bitmap != null) {
-                                    val path = PhotoProcessor.saveAnnotatedImage(
-                                        context = context,
-                                        baseBitmap = bitmap,
-                                        stationCode = stationCode,
-                                        lat = station?.latitude ?: 0.0,
-                                        lon = station?.longitude ?: 0.0,
-                                        elevation = station?.elevation ?: 0.0,
-                                        utmZone = station?.utmZone ?: "39N",
-                                        utmEasting = station?.utmEasting ?: 0.0,
-                                        utmNorthing = station?.utmNorthing ?: 0.0,
-                                        azimuth = sightAzimuth,
-                                        timestamp = meta?.timestamp ?: System.currentTimeMillis(),
-                                        settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
-                                    )
-                                    if (path != null) {
-                                        attachedPhotoPathsList = attachedPhotoPathsList + path
-                                    }
+                            val bitmap = PhotoProcessor.decodeSampledBitmap(context, uri, maxDimension = 2048)
+                            if (bitmap != null) {
+                                val path = PhotoProcessor.saveAnnotatedImage(
+                                    context = context,
+                                    baseBitmap = bitmap,
+                                    stationCode = stationCode,
+                                    lat = station?.latitude ?: 0.0,
+                                    lon = station?.longitude ?: 0.0,
+                                    elevation = station?.elevation ?: 0.0,
+                                    utmZone = station?.utmZone ?: "39N",
+                                    utmEasting = station?.utmEasting ?: 0.0,
+                                    utmNorthing = station?.utmNorthing ?: 0.0,
+                                    azimuth = sightAzimuth,
+                                    timestamp = meta?.timestamp ?: System.currentTimeMillis(),
+                                    settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
+                                )
+                                bitmap.recycle()
+                                if (path != null) {
+                                    attachedPhotoPathsList = attachedPhotoPathsList + path
                                 }
                             }
                         } catch (e: Exception) {
@@ -231,6 +229,9 @@ fun AddObservationScreen(
 
     val obsTypes = listOf("Lithology", "Alteration", "Fault", "Joint", "Vein", "Structure", "Mineralization")
 
+    val openPhotoAnnotator = com.example.ui.LocalOpenPhotoAnnotator.current
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -306,7 +307,7 @@ fun AddObservationScreen(
             }
         }
 
-        Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
         // --- DYNAMIC FIELDS ---
         when (obsType) {
@@ -1054,7 +1055,7 @@ fun AddObservationScreen(
             shape = RoundedCornerShape(12.dp)
         )
 
-        Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
         // ==========================================
         // SAMPLE LOGGING NESTED SYSTEM
@@ -1330,7 +1331,7 @@ fun AddObservationScreen(
                             if (allowed.isNotEmpty() && allowed.none { it.label.equals(checkPair.second.trim(), ignoreCase = true) }) {
                                 Toast.makeText(
                                     context,
-                                    if (isFarsiMode) "مقدار واردشده باید از فهرست کنترل‌شده پروژه انتخاب شود!" else "Value must match Controlled Project Picklist!",
+                                    "Value must match Controlled Project Picklist!",
                                     Toast.LENGTH_LONG
                                 ).show()
                                 return@Button
@@ -1422,12 +1423,10 @@ fun AddObservationScreen(
         }
     }
 
-    // Geotagged Fullscreen Photo Viewer Dialog with Metadata bottom panel
+    // Geotagged Fullscreen Photo Viewer (dedicated overlay screen with BackHandler)
     if (activeViewerPhotoPath != null) {
-        Dialog(
-            onDismissRequest = { activeViewerPhotoPath = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        BackHandler { activeViewerPhotoPath = null }
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1470,7 +1469,7 @@ fun AddObservationScreen(
                         ) {
                             Icon(Icons.Default.Brush, contentDescription = "Sketch outcrop", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (isFarsiMode) "اسکچ" else "Sketch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Sketch", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         IconButton(
                             onClick = { activeViewerPhotoPath = null },
@@ -1591,17 +1590,23 @@ fun AddObservationScreen(
         }
     }
 
-    if (annotatingPhotoPath != null) {
-        val targetPath = annotatingPhotoPath!!
-        com.example.ui.OutcropPhotoAnnotatorDialog(
-            photoPath = targetPath,
-            initialAzimuthDeg = sightAzimuth,
-            isFarsiMode = isFarsiMode,
-            onDismiss = { annotatingPhotoPath = null },
-            onAnnotatedSaved = { savedPath ->
-                attachedPhotoPathsList = attachedPhotoPathsList.map { if (it == targetPath) savedPath else it }
-                annotatingPhotoPath = null
-            }
-        )
+    LaunchedEffect(annotatingPhotoPath) {
+        val targetPath = annotatingPhotoPath ?: return@LaunchedEffect
+        val opener = openPhotoAnnotator
+        if (opener != null) {
+            opener(
+                com.example.ui.PhotoAnnotationSession(
+                    photoPath = targetPath,
+                    initialAzimuthDeg = sightAzimuth,
+                    onDismiss = { annotatingPhotoPath = null },
+                    onAnnotatedSaved = { savedPath ->
+                        attachedPhotoPathsList = attachedPhotoPathsList.map { if (it == targetPath) savedPath else it }
+                        annotatingPhotoPath = null
+                    }
+                )
+            )
+            annotatingPhotoPath = null
+        }
     }
+    } // End Root Box
 }

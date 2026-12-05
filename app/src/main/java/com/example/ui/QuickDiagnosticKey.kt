@@ -19,11 +19,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private fun formatLuster(luster: String, isFarsi: Boolean): String {
+private fun formatLuster(luster: String): String {
     return when (luster.lowercase()) {
-        "metallic" -> if (isFarsi) "فلزی (Metallic)" else "Metallic"
-        "submetallic" -> if (isFarsi) "نیمه‌فلزی (Submetallic)" else "Submetallic"
-        "non_metallic" -> if (isFarsi) "غیرفلزی (Non-metallic)" else "Non-metallic"
+        "metallic" -> "Metallic"
+        "submetallic" -> "Submetallic"
+        "non_metallic" -> "Non-metallic"
         else -> luster
     }
 }
@@ -31,7 +31,6 @@ private fun formatLuster(luster: String, isFarsi: Boolean): String {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun QuickDiagnosticKey(
-    isFarsiMode: Boolean,
     minerals: List<GeotechMineral>,
     quickFilteredList: List<GeotechMineral>,
     quickHardness: String,
@@ -68,25 +67,25 @@ fun QuickDiagnosticKey(
                  Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
                  Column {
                      Text(
-                         text = if (isFarsiMode) "کلید تشخیص گام‌به‌گام کانی‌ها" else "Dichotomous Mineral Key Assistant",
+                         text = "Dichotomous Mineral Key Assistant",
                          fontSize = 13.sp,
                          fontWeight = FontWeight.Bold,
                          color = MaterialTheme.colorScheme.primary
                      )
                      Text(
-                         text = if (isFarsiMode) "با ویژگی‌های ساده (سختی، جلا، بارهای مغناطیسی) کانی‌ها را شناسایی کنید." else "Sift through basic properties to isolate the exact mineral.",
+                         text = "Sift through basic properties to isolate the exact mineral.",
                          fontSize = 10.sp,
                          color = MaterialTheme.colorScheme.onSurfaceVariant
                      )
                  }
              }
 
-             Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
 
-             // 1. HARDNESS QUESTION (خراش‌پذیری)
+             // 1. HARDNESS QUESTION
              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                  Text(
-                     text = if (isFarsiMode) "💅 گام اول: کانی با چه وسیله‌ای خراش برمی‌دارد؟ (سختی)" else "💅 Step 1: What scratches the mineral? (Hardness)",
+                     text = "Step 1: What scratches the mineral? (Hardness)",
                      fontSize = 11.sp,
                      fontWeight = FontWeight.Bold,
                      color = MaterialTheme.colorScheme.secondary
@@ -94,11 +93,11 @@ fun QuickDiagnosticKey(
 
                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                      listOf(
-                         "any" to (if (isFarsiMode) "معمولی / بدون انتخاب" else "Any / Not checked"),
-                         "nail" to (if (isFarsiMode) "با ناخن آسیب می‌بیند (بسیار نرم: موهس کمتر از ۲.۵)" else "Scratched by Fingernail (Mohs <= 2.5)"),
-                         "coin" to (if (isFarsiMode) "با ناخن خط نمی‌افتد ولی با سکه مسی خط برمی‌دارد (موهس ۲.۵ تا ۳.۵)" else "Scratched by Copper Coin (Mohs 2.5 - 3.5)"),
-                         "knife" to (if (isFarsiMode) "با سکه خط نمی‌افتد ولی با چاقوی فولادی یا میخ خط می‌افتد (موهس ۳.۵ تا ۵.۵)" else "Scratched by Steel Knife (Mohs 3.5 - 5.5)"),
-                         "glass" to (if (isFarsiMode) "بسیار سخت است، روی شیشه خط می‌اندازد (موهس بالای ۵.۵)" else "Scratches Glass Plates (Mohs > 5.5)")
+                         "any" to "Any / Not checked",
+                         "nail" to "Scratched by Fingernail (Mohs <= 2.5)",
+                         "coin" to "Scratched by Copper Coin (Mohs 2.5 - 3.5)",
+                         "knife" to "Scratched by Steel Knife (Mohs 3.5 - 5.5)",
+                         "glass" to "Scratches Glass Plates (Mohs > 5.5)"
                      ).forEach { (value, label) ->
                          val isSelected = quickHardness == value
                          Row(
@@ -134,10 +133,10 @@ fun QuickDiagnosticKey(
                  }
              }
 
-             // 2. LUSTER QUESTION (جلای انعکاسی)
+             // 2. LUSTER QUESTION
              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                  Text(
-                     text = if (isFarsiMode) "⚡ گام دوم: آیا کانی جلای فلزی دارد؟ (یا براق تیره مانند برنز/طلا/سرب است؟)" else "⚡ Step 2: Does it have a Metallic Luster?",
+                     text = "Step 2: Does it have a Metallic Luster?",
                      fontSize = 11.sp,
                      fontWeight = FontWeight.Bold,
                      color = MaterialTheme.colorScheme.secondary
@@ -148,9 +147,9 @@ fun QuickDiagnosticKey(
                      horizontalArrangement = Arrangement.spacedBy(8.dp)
                  ) {
                      listOf(
-                         "any" to (if (isFarsiMode) "فرقی ندارد" else "Any"),
-                         "metallic" to (if (isFarsiMode) "بله، جلای فلزی دارد" else "Yes, Metallic"),
-                         "non_metallic" to (if (isFarsiMode) "خیر، جلای غیرفلزی دارد" else "No, Non-Metallic")
+                         "any" to "Any",
+                         "metallic" to "Yes, Metallic",
+                         "non_metallic" to "No, Non-Metallic"
                      ).forEach { (value, label) ->
                          val isSelected = quickLuster == value
                          Box(
@@ -181,10 +180,10 @@ fun QuickDiagnosticKey(
                  }
              }
 
-             // 3. MAGNETISM QUESTION (مغناطیس)
+             // 3. MAGNETISM QUESTION
              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                  Text(
-                     text = if (isFarsiMode) "🧲 گام سوم: آیا توسط آهنربا جذب می‌شود؟ (مغناطيس)" else "🧲 Step 3: Is it attracted by a Magnet? (Magnetism)",
+                     text = "Step 3: Is it attracted by a Magnet? (Magnetism)",
                      fontSize = 11.sp,
                      fontWeight = FontWeight.Bold,
                      color = MaterialTheme.colorScheme.secondary
@@ -195,9 +194,9 @@ fun QuickDiagnosticKey(
                      horizontalArrangement = Arrangement.spacedBy(8.dp)
                  ) {
                      listOf(
-                         "any" to (if (isFarsiMode) "فرقی ندارد" else "Any"),
-                         "yes" to (if (isFarsiMode) "بله، مغناطیسی" else "Yes"),
-                         "no" to (if (isFarsiMode) "خیر، غیرمغناطیسی" else "No")
+                         "any" to "Any",
+                         "yes" to "Yes",
+                         "no" to "No"
                      ).forEach { (value, label) ->
                          val isSelected = quickMagnet == value
                          Box(
@@ -237,7 +236,7 @@ fun QuickDiagnosticKey(
              ) {
                  Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                  Spacer(modifier = Modifier.width(4.dp))
-                 Text(if (isFarsiMode) "شروع مجدد فیلترها" else "Reset Filters")
+                 Text("Reset Filters")
              }
          }
     }
@@ -257,28 +256,27 @@ fun QuickDiagnosticKey(
                  verticalAlignment = Alignment.CenterVertically
              ) {
                  Text(
-                     text = if (isFarsiMode) "کانی‌های کاندیدا منطبق: ${quickFilteredList.size}" else "Matching Candidates: ${quickFilteredList.size}",
+                     text = "Matching Candidates: ${quickFilteredList.size}",
                      fontWeight = FontWeight.Bold,
                      fontSize = 13.sp,
                      color = MaterialTheme.colorScheme.primary
                  )
                  Text(
-                     text = if (isFarsiMode) "از کل ۵۰ کانی اصلی" else "Out of 50 core DB",
+                     text = "Out of ${minerals.size} core DB",
                      fontSize = 11.sp,
                      color = Color.Gray
                  )
              }
 
              if (quickFilteredList.size > 1) {
-                 Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
+                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
                  Text(
-                     text = if (isFarsiMode) "🔍 گام چهارم: فیلترهای ممیزی کمکی (برای محدودتر شدن نام کانی):" else "🔍 Step 4: Diagnostic Refinements (Check to narrow search further):",
+                     text = "Step 4: Diagnostic Refinements (Check to narrow search further):",
                      fontSize = 10.sp,
                      fontWeight = FontWeight.Bold,
                      color = MaterialTheme.colorScheme.secondary
                  )
 
-                 // Render beautiful refinement toggles based on remaining candidates
                  FlowRow(
                      modifier = Modifier.fillMaxWidth(),
                      horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -287,25 +285,25 @@ fun QuickDiagnosticKey(
                      FilterChip(
                          selected = quickAcid,
                          onClick = { onAcidChange(!quickAcid) },
-                         label = { Text(if (isFarsiMode) "🧪 جوشش با اسید" else "🧪 Acid Reaction", fontSize = 10.sp) },
+                         label = { Text("Acid Reaction", fontSize = 10.sp) },
                          leadingIcon = if (quickAcid) { { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp)) } } else null
                      )
                      FilterChip(
                          selected = quickSalty,
                          onClick = { onSaltyChange(!quickSalty) },
-                         label = { Text(if (isFarsiMode) "👅 طعم شور" else "👅 Salty Taste", fontSize = 10.sp) },
+                         label = { Text("Salty Taste", fontSize = 10.sp) },
                          leadingIcon = if (quickSalty) { { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp)) } } else null
                      )
                      FilterChip(
                          selected = quickSoapy,
                          onClick = { onSoapyChange(!quickSoapy) },
-                         label = { Text(if (isFarsiMode) "🧈 احساس چربی/صابون" else "🧈 Soapy Feel", fontSize = 10.sp) },
+                         label = { Text("Soapy Feel", fontSize = 10.sp) },
                          leadingIcon = if (quickSoapy) { { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp)) } } else null
                      )
                      FilterChip(
                          selected = quickSheets,
                          onClick = { onSheetsChange(!quickSheets) },
-                         label = { Text(if (isFarsiMode) "📄 ساختار ورقه‌ای" else "📄 Basal Sheets", fontSize = 10.sp) },
+                         label = { Text("Basal Sheets", fontSize = 10.sp) },
                          leadingIcon = if (quickSheets) { { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp)) } } else null
                      )
                  }
@@ -324,7 +322,7 @@ fun QuickDiagnosticKey(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(36.dp))
                 Text(
-                    text = if (isFarsiMode) "هیچ کانی کاملاً منطبقی یافت نشد. دکمه شروع مجدد فیلترها را لمس کنید." else "No exact mineral matches these properties. Please adjust/reset filters.",
+                    text = "No exact mineral matches these properties. Please adjust or reset filters.",
                     fontSize = 11.sp,
                     color = Color.Gray,
                     textAlign = TextAlign.Center
@@ -332,7 +330,6 @@ fun QuickDiagnosticKey(
             }
         }
     } else {
-        // List of match cards. If only 1, we show a premium gold star and success checkmark!
         val singleExactFound = quickFilteredList.size == 1
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -342,17 +339,17 @@ fun QuickDiagnosticKey(
                  Box(
                      modifier = Modifier
                          .fillMaxWidth()
-                         .background(Color(0xFFE8F5E9), RoundedCornerShape(12.dp))
-                         .border(1.2.dp, Color(0xFF2E7D32), RoundedCornerShape(12.dp))
+                         .background(Color(0xFFDCFCE7), RoundedCornerShape(12.dp))
+                         .border(1.2.dp, Color(0xFF15803D), RoundedCornerShape(12.dp))
                          .padding(12.dp)
                  ) {
                      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF2E7D32), modifier = Modifier.size(24.dp))
+                         Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF15803D), modifier = Modifier.size(24.dp))
                          Text(
-                             text = if (isFarsiMode) "تبریک! هویت کانی شما با دقت ۱۰۰٪ تشخیصی آشکار شد:" else "Success! Your specimen has been fully identified:",
+                             text = "Success! Your specimen has been fully identified:",
                              fontSize = 11.sp,
                              fontWeight = FontWeight.Bold,
-                             color = Color(0xFF2E7D32)
+                             color = Color(0xFF15803D)
                          )
                      }
                  }
@@ -362,7 +359,7 @@ fun QuickDiagnosticKey(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = if (singleExactFound) BorderStroke(1.5.dp, Color(0xFFFFB300)) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    border = if (singleExactFound) BorderStroke(1.5.dp, Color(0xFFD97706)) else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
@@ -377,17 +374,17 @@ fun QuickDiagnosticKey(
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = mineral.nameFa,
+                                        text = mineral.nameEn,
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (singleExactFound) Color(0xFFD84315) else MaterialTheme.colorScheme.primary
+                                        color = if (singleExactFound) Color(0xFFC62828) else MaterialTheme.colorScheme.primary
                                     )
                                     if (singleExactFound) {
-                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFFFB300), modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Star, contentDescription = null, tint = Color(0xFFD97706), modifier = Modifier.size(16.dp))
                                     }
                                 }
                                 Text(
-                                    text = mineral.nameEn,
+                                    text = "${mineral.streak} streak • ${mineral.cleavage} cleavage",
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = Color.Gray
@@ -408,21 +405,21 @@ fun QuickDiagnosticKey(
                             }
                         }
 
-                        Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.08f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.08f))
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(modifier = Modifier.weight(1.0f)) {
-                                Text(if (isFarsiMode) "رنگ بدنه: ${mineral.color}" else "Body Color: ${mineral.color}", fontSize = 11.sp)
-                                Text(if (isFarsiMode) "رنگ خاکه: ${mineral.streak}" else "Streak Powder: ${mineral.streak}", fontSize = 11.sp)
+                                Text("Body Color: ${mineral.color}", fontSize = 11.sp)
+                                Text("Streak Powder: ${mineral.streak}", fontSize = 11.sp)
                             }
                             Column(modifier = Modifier.weight(1.0f)) {
-                                Text(if (isFarsiMode) "جلا: ${formatLuster(mineral.luster, isFarsiMode)}" else "Luster: ${formatLuster(mineral.luster, isFarsiMode)}", fontSize = 11.sp)
-                                Text(if (isFarsiMode) "چگالی: ${mineral.density} g/cm³" else "Density: ${mineral.density} g/cm³", fontSize = 11.sp)
+                                Text("Luster: ${formatLuster(mineral.luster)}", fontSize = 11.sp)
+                                Text("Density: ${mineral.density} g/cm³", fontSize = 11.sp)
                             }
                         }
 
                         Text(
-                            text = if (isFarsiMode) "رخ کانی: ${mineral.cleavage}" else "Cleavage type: ${mineral.cleavage}",
+                            text = "Cleavage type: ${mineral.cleavage}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -436,7 +433,7 @@ fun QuickDiagnosticKey(
                         ) {
                             Column {
                                 Text(
-                                    text = if (isFarsiMode) "💡 تشخیص صحرایی: ${mineral.specialFeat}" else "💡 Field Guide: ${mineral.enFeat}",
+                                    text = "Field Guide: ${mineral.enFeat}",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     fontWeight = FontWeight.Bold,

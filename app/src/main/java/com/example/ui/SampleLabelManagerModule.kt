@@ -45,30 +45,30 @@ import java.util.*
 // Sample Bag Data Types
 // -------------------------------------------------------------
 
-enum class SampleBagType(val faName: String, val enName: String, val prefix: String) {
-    ROCK_CHIP("خرده‌سنگی (Rock Chip)", "Rock Chip", "RC"),
-    CHANNEL("شیاری (Channel)", "Channel", "CH"),
-    DRILL_CORE("مغزه حفاری (Core)", "Drill Core", "DC"),
-    GRAB("توده‌ای دستی (Grab)", "Grab", "GB"),
-    STREAM_SEDIMENT("رسوب آبراهه‌ای", "Stream Sediment", "SS"),
-    SOIL_GEOCHEM("خاک‌شناسی (Soil)", "Soil Geochem", "SL"),
-    HEAVY_MINERAL("کانی سنگین (Pan)", "Heavy Mineral", "HM")
+enum class SampleBagType(val enName: String, val prefix: String) {
+    ROCK_CHIP("Rock Chip", "RC"),
+    CHANNEL("Channel", "CH"),
+    DRILL_CORE("Drill Core", "DC"),
+    GRAB("Grab", "GB"),
+    STREAM_SEDIMENT("Stream Sediment", "SS"),
+    SOIL_GEOCHEM("Soil Geochem", "SL"),
+    HEAVY_MINERAL("Heavy Mineral", "HM")
 }
 
 enum class SampleLabAnalysis(val label: String, val code: String) {
     ICP_MS_4ACID("ICP-MS (4-Acid Digest / 48 Elements)", "ICP48"),
     FIRE_ASSAY_AU("Fire Assay Gold (Au-AA26 / 50g)", "FA-Au"),
     XRF_MAJORS("XRF Major Oxides + Trace", "XRF-01"),
-    THIN_SECTION("مقطع نازک پتروگرافی (Thin Section)", "TS-PET"),
-    POLISHED_SECTION("مقطع صیقلی کانه‌نگاری (Polished)", "PS-MIN"),
-    XRD_MINERAL("آنالیز پراش پرتو ایکس (XRD)", "XRD-01")
+    THIN_SECTION("Petrographic Thin Section", "TS-PET"),
+    POLISHED_SECTION("Mineragraphic Polished Section", "PS-MIN"),
+    XRD_MINERAL("X-Ray Diffraction (XRD)", "XRD-01")
 }
 
-enum class SampleQcType(val faName: String, val enName: String, val badgeColor: Color) {
-    ROUTINE("نمونه روتین (Routine)", "Routine", Color(0xFF4CAF50)),
-    FIELD_DUPLICATE("دوبلیکیت تکرار (Field Duplicate)", "Field Duplicate", Color(0xFFFF9800)),
-    CRM_STANDARD("استاندارد مرجع (CRM Standard)", "CRM Standard", Color(0xFF2196F3)),
-    BLANK_QC("بلانک شاهد (Blank QC)", "Blank QC", Color(0xFF9C27B0))
+enum class SampleQcType(val enName: String, val badgeColor: Color) {
+    ROUTINE("Routine", Color(0xFF15803D)),
+    FIELD_DUPLICATE("Field Duplicate", Color(0xFFD97706)),
+    CRM_STANDARD("CRM Standard", Color(0xFF0D47A1)),
+    BLANK_QC("Blank QC", Color(0xFF7E22CE))
 }
 
 // -------------------------------------------------------------
@@ -77,8 +77,7 @@ enum class SampleQcType(val faName: String, val enName: String, val badgeColor: 
 
 @Composable
 fun SampleLabelManagerModule(
-    viewModel: GeologyViewModel,
-    isFarsiMode: Boolean = true
+    viewModel: GeologyViewModel
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -135,16 +134,13 @@ fun SampleLabelManagerModule(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isFarsiMode) "شناسنامه و بارکد کیسه نمونه‌های صحرایی" else "Sample Bag Tag & Barcode Master",
+                        text = "Sample Bag Tag & Barcode Master",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.secondary
                     )
                     Text(
-                        text = if (isFarsiMode)
-                            "تولید برچسب استاندارد ضدآب، بارکد ماتریسی و شناسنامه نمونه‌های اکتشافی با کنترل کیفیت QA/QC"
-                        else
-                            "Generate professional sample passport tags, matrix barcodes & QA/QC dispatch records",
+                        text = "Generate professional sample passport tags, matrix barcodes & QA/QC dispatch records",
                         fontSize = 10.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -187,7 +183,7 @@ fun SampleLabelManagerModule(
                                 .background(selectedQc.badgeColor, CircleShape)
                         )
                         Text(
-                            text = if (isFarsiMode) "پیش‌نمایش برچسب شناسنامه کیسه نمونه" else "Field Sample Passport Tag Preview",
+                            text = "Field Sample Passport Tag Preview",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = passportTitleColor
@@ -200,7 +196,7 @@ fun SampleLabelManagerModule(
                         border = BorderStroke(1.dp, selectedQc.badgeColor.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = if (isFarsiMode) selectedQc.faName else selectedQc.enName,
+                            text = selectedQc.enName,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = selectedQc.badgeColor,
@@ -281,35 +277,35 @@ fun SampleLabelManagerModule(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "پروژه / ایستگاه:" else "Project / Station:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("Project / Station:", fontSize = 10.sp, color = passportLabelColor)
                         Text("$projectCode / $stationCode", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = passportTitleColor)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "موقعیت مکانی UTM:" else "UTM Coordinates:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("UTM Coordinates:", fontSize = 10.sp, color = passportLabelColor)
                         Text(utmCoordsStr, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "آنالیز درخواستی آزمایشگاه:" else "Lab Package:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("Lab Package:", fontSize = 10.sp, color = passportLabelColor)
                         Text(selectedAnalysis.label, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "توصیف صحرایی نمونه:" else "Field Lithology:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("Field Lithology:", fontSize = 10.sp, color = passportLabelColor)
                         Text(lithologyNotes, fontSize = 9.5.sp, color = passportTitleColor)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(if (isFarsiMode) "نمونه‌بردار:" else "Sampler:", fontSize = 10.sp, color = passportLabelColor)
+                        Text("Sampler:", fontSize = 10.sp, color = passportLabelColor)
                         Text(samplerName, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = passportTitleColor)
                     }
                 }
@@ -328,7 +324,7 @@ fun SampleLabelManagerModule(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = if (isFarsiMode) "مشخصات و متادیتای نمونه" else "Sample Metadata Entry",
+                    text = "Sample Metadata Entry",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -341,7 +337,7 @@ fun SampleLabelManagerModule(
                     OutlinedTextField(
                         value = projectCode,
                         onValueChange = { projectCode = it },
-                        label = { Text(if (isFarsiMode) "کد پروژه" else "Project Code", fontSize = 10.sp) },
+                        label = { Text("Project Code", fontSize = 10.sp) },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
@@ -349,7 +345,7 @@ fun SampleLabelManagerModule(
                     OutlinedTextField(
                         value = stationCode,
                         onValueChange = { stationCode = it },
-                        label = { Text(if (isFarsiMode) "کد ایستگاه" else "Station", fontSize = 10.sp) },
+                        label = { Text("Station", fontSize = 10.sp) },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp)
@@ -357,7 +353,7 @@ fun SampleLabelManagerModule(
                     OutlinedTextField(
                         value = sampleNumberStr,
                         onValueChange = { sampleNumberStr = it },
-                        label = { Text(if (isFarsiMode) "شماره نمونه" else "Sample #", fontSize = 10.sp) },
+                        label = { Text("Sample #", fontSize = 10.sp) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true,
@@ -366,7 +362,7 @@ fun SampleLabelManagerModule(
                 }
 
                 // Sample Type Chips
-                Text(if (isFarsiMode) "نوع روش نمونه‌برداری:" else "Sampling Method:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Sampling Method:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -377,14 +373,14 @@ fun SampleLabelManagerModule(
                         FilterChip(
                             selected = selectedType == st,
                             onClick = { selectedType = st },
-                            label = { Text(if (isFarsiMode) st.faName else st.enName, fontSize = 9.5.sp) },
+                            label = { Text(st.enName, fontSize = 9.5.sp) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
                 }
 
                 // QA/QC Type Chips
-                Text(if (isFarsiMode) "وضعیت کنترل کیفیت (QA/QC):" else "QA/QC Classification:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("QA/QC Classification:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -395,14 +391,14 @@ fun SampleLabelManagerModule(
                         FilterChip(
                             selected = selectedQc == qc,
                             onClick = { selectedQc = qc },
-                            label = { Text(if (isFarsiMode) qc.faName else qc.enName, fontSize = 9.5.sp) },
+                            label = { Text(qc.enName, fontSize = 9.5.sp) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
                 }
 
                 // Lab Analysis Method Chips
-                Text(if (isFarsiMode) "روش آنالیز درخواستی آزمایشگاه:" else "Requested Lab Method:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("Requested Lab Method:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     SampleLabAnalysis.values().forEach { la ->
                         Row(
@@ -429,7 +425,7 @@ fun SampleLabelManagerModule(
                 OutlinedTextField(
                     value = lithologyNotes,
                     onValueChange = { lithologyNotes = it },
-                    label = { Text(if (isFarsiMode) "توصیف صحرایی و ساختار کانسنگ" else "Lithology / Ore Description", fontSize = 10.sp) },
+                    label = { Text("Lithology / Ore Description", fontSize = 10.sp) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp)
                 )
@@ -437,7 +433,7 @@ fun SampleLabelManagerModule(
                 OutlinedTextField(
                     value = samplerName,
                     onValueChange = { samplerName = it },
-                    label = { Text(if (isFarsiMode) "نام نمونه‌بردار" else "Sampler Name", fontSize = 10.sp) },
+                    label = { Text("Sampler Name", fontSize = 10.sp) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp)
@@ -459,7 +455,7 @@ fun SampleLabelManagerModule(
                         SAMPLE ID    : $fullSampleTag
                         PROJECT      : $projectCode
                         STATION      : $stationCode
-                        SAMPLE TYPE  : ${selectedType.enName} (${selectedType.faName})
+                        SAMPLE TYPE  : ${selectedType.enName}
                         QA/QC STATUS : ${selectedQc.enName}
                         DATE / TIME  : $currentDate
                         COORDINATES  : $utmCoordsStr
@@ -469,14 +465,14 @@ fun SampleLabelManagerModule(
                         ========================================
                     """.trimIndent()
                     clipboardManager.setText(AnnotatedString(passport))
-                    android.widget.Toast.makeText(context, if (isFarsiMode) "اطلاعات شناسنامه نمونه کپی شد" else "Sample passport tag copied", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, "Sample passport tag copied", android.widget.Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (isFarsiMode) "کپی متن شناسنامه" else "Copy Tag Info", fontSize = 11.sp)
+                Text("Copy Tag Info", fontSize = 11.sp)
             }
         }
 

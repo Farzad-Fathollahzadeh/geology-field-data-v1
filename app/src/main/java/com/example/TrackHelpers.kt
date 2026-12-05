@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -36,8 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -53,16 +54,35 @@ import androidx.compose.material.icons.filled.Stop
 // -------------------------------------------------------------------------
 // 5. GPS EXPORT SHAPE TRANSLATORS HELPER FUNCTIONS
 // -------------------------------------------------------------------------
+private fun escapeXmlText(value: String): String {
+    return value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+}
+
+private fun escapeJsonText(value: String): String {
+    return value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+}
+
 fun generateGpxString(name: String, points: List<TrackPoint>): String {
+    val safeName = escapeXmlText(name)
     val sb = java.lang.StringBuilder()
     sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
     sb.append("<gpx version=\"1.1\" creator=\"GeoField Platform\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
     sb.append("  <metadata>\n")
-    sb.append("    <name>$name</name>\n")
+    sb.append("    <name>$safeName</name>\n")
     sb.append("    <desc>Geotechnical Field Mapping Route</desc>\n")
     sb.append("  </metadata>\n")
     sb.append("  <trk>\n")
-    sb.append("    <name>$name</name>\n")
+    sb.append("    <name>$safeName</name>\n")
     sb.append("    <trkseg>\n")
     points.forEach { pt ->
         val isoTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(Date(pt.time))
@@ -78,11 +98,12 @@ fun generateGpxString(name: String, points: List<TrackPoint>): String {
 }
 
 fun generateKmlString(name: String, points: List<TrackPoint>): String {
+    val safeName = escapeXmlText(name)
     val sb = java.lang.StringBuilder()
     sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
     sb.append("<kml xmlns=\"http://www.opengis.net/kml/2.2\">\n")
     sb.append("  <Document>\n")
-    sb.append("    <name>$name</name>\n")
+    sb.append("    <name>$safeName</name>\n")
     sb.append("    <description>Geofield GIS Track Path</description>\n")
     sb.append("    <Style id=\"redLinePoly\">\n")
     sb.append("      <LineStyle>\n")
@@ -107,6 +128,7 @@ fun generateKmlString(name: String, points: List<TrackPoint>): String {
 }
 
 fun generateGeoJsonString(name: String, points: List<TrackPoint>): String {
+    val safeName = escapeJsonText(name)
     val sb = java.lang.StringBuilder()
     sb.append("{\n")
     sb.append("  \"type\": \"FeatureCollection\",\n")
@@ -114,7 +136,7 @@ fun generateGeoJsonString(name: String, points: List<TrackPoint>): String {
     sb.append("    {\n")
     sb.append("      \"type\": \"Feature\",\n")
     sb.append("      \"properties\": {\n")
-    sb.append("        \"name\": \"$name\",\n")
+    sb.append("        \"name\": \"$safeName\",\n")
     sb.append("        \"type\": \"GPS_Track_Log\"\n")
     sb.append("      },\n")
     sb.append("      \"geometry\": {\n")
@@ -152,7 +174,6 @@ fun generateTxtString(name: String, points: List<TrackPoint>, length: Double, du
 
 @Composable
 fun LiveTrackRecordingHUD(
-    isFarsiMode: Boolean,
     isOutdoorMode: Boolean,
     durationSec: Long,
     trackPoints: List<TrackPoint>,
@@ -212,10 +233,10 @@ fun LiveTrackRecordingHUD(
     }
 
     // Theme Colors
-    val cardBgColor = if (isOutdoorMode) Color.White else Color(0xFF141A1B)
+    val cardBgColor = if (isOutdoorMode) Color.White else Color(0xFF0F172A)
     val cardBorderColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
     val textColor = if (isOutdoorMode) Color.Black else Color.White
-    val subTextColor = if (isOutdoorMode) Color.Gray else Color(0xFFB0BEC5)
+    val subTextColor = if (isOutdoorMode) Color(0xFF475569) else Color(0xFFCBD5E1)
     val accentRed = Color(0xFFFF3D00)
 
     // Animated breathing / blinking dot for recording indicator
@@ -260,11 +281,7 @@ fun LiveTrackRecordingHUD(
                             .background(if (isPaused) Color.Gray else accentRed, CircleShape)
                     )
                     Text(
-                        text = if (isPaused) {
-                            if (isFarsiMode) "ضبط مسیر متوقف شده" else "RECORDING PAUSED"
-                        } else {
-                            if (isFarsiMode) "درحال ثبت زنده مسیر..." else "RECORDING TRACK LIVE"
-                        },
+                        text = if (isPaused) "RECORDING PAUSED" else "RECORDING TRACK LIVE",
                         color = if (isPaused) Color.Gray else textColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -302,7 +319,7 @@ fun LiveTrackRecordingHUD(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarsiMode) "مسافت" else "DISTANCE",
+                        text = "DISTANCE",
                         fontSize = 9.sp,
                         color = subTextColor,
                         fontWeight = FontWeight.Medium
@@ -325,14 +342,14 @@ fun LiveTrackRecordingHUD(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DirectionsWalk,
+                        imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
                         contentDescription = null,
                         tint = cardBorderColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarsiMode) "سرعت (لحظه/متوسط)" else "SPEED (CUR/AVG)",
+                        text = "SPEED (CUR/AVG)",
                         fontSize = 9.sp,
                         color = subTextColor,
                         fontWeight = FontWeight.Medium
@@ -367,7 +384,7 @@ fun LiveTrackRecordingHUD(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarsiMode) "ارتفاع (حداکثر/حداقل)" else "ALTITUDE (MAX/MIN)",
+                        text = "ALTITUDE (MAX/MIN)",
                         fontSize = 9.sp,
                         color = subTextColor,
                         fontWeight = FontWeight.Medium
@@ -380,7 +397,7 @@ fun LiveTrackRecordingHUD(
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        text = String.format(Locale.US, "فعلی: %.1f m", currentEle),
+                        text = String.format(Locale.US, "Cur: %.1f m", currentEle),
                         fontSize = 8.sp,
                         color = subTextColor
                     )
@@ -401,7 +418,7 @@ fun LiveTrackRecordingHUD(
                         contentColor = if (isPaused) Color.Black else textColor
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     Icon(
@@ -411,11 +428,7 @@ fun LiveTrackRecordingHUD(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isPaused) {
-                            if (isFarsiMode) "ادامه" else "Resume"
-                        } else {
-                            if (isFarsiMode) "توقف موقت" else "Pause"
-                        },
+                        text = if (isPaused) "Resume" else "Pause",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -429,7 +442,7 @@ fun LiveTrackRecordingHUD(
                         contentColor = cardBorderColor
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1.5f),
+                    modifier = Modifier.weight(1.5f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     Icon(
@@ -439,7 +452,7 @@ fun LiveTrackRecordingHUD(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isFarsiMode) "ثبت ایستگاه" else "Log Station",
+                        text = "Log Station",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -453,7 +466,7 @@ fun LiveTrackRecordingHUD(
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
                     contentPadding = PaddingValues(vertical = 8.dp)
                 ) {
                     Icon(
@@ -463,7 +476,7 @@ fun LiveTrackRecordingHUD(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isFarsiMode) "پایان زنده" else "End & Save",
+                        text = "End & Save",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )

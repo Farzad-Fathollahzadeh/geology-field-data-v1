@@ -23,27 +23,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.GeologyViewModel
 
 @Composable
-fun ProjectPicklistDialog(
+fun ProjectPicklistsScreen(
     projectId: Int,
     projectName: String,
     viewModel: GeologyViewModel,
-    isFarsiMode: Boolean,
-    onDismiss: () -> Unit
+    onBack: () -> Unit
 ) {
+    BackHandler(onBack = onBack)
+
     val picklists by viewModel.activeProjectPicklists.collectAsStateWithLifecycle()
     val isEnforced by viewModel.isControlledPicklistEnforced.collectAsStateWithLifecycle()
 
     val categories = listOf(
-        "LITHOLOGY" to (if (isFarsiMode) "سنگ‌شناسی" else "Lithology"),
-        "FORMATION" to (if (isFarsiMode) "سازند" else "Formation"),
-        "ALTERATION" to (if (isFarsiMode) "دگرسانی" else "Alteration"),
-        "MINERALIZATION" to (if (isFarsiMode) "کانی‌سازی" else "Mineralization")
+        "LITHOLOGY" to "Lithology",
+        "FORMATION" to "Formation",
+        "ALTERATION" to "Alteration",
+        "MINERALIZATION" to "Mineralization"
     )
     var selectedCategory by remember { mutableStateOf("LITHOLOGY") }
     var newLabel by remember { mutableStateOf("") }
@@ -59,46 +59,44 @@ fun ProjectPicklistDialog(
         picklists.filter { it.category.equals(selectedCategory, ignoreCase = true) }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background
     ) {
-        Card(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .heightIn(max = 680.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isFarsiMode) "فرهنگ لغت کنترل‌شده پروژه" else "Controlled Project Picklists",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = projectName,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close")
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Controlled Project Picklists",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = projectName,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
+                OutlinedButton(
+                    onClick = onBack,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("Done", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
 
                 // Enforcement Switch + Seed Preset
                 Surface(
@@ -115,12 +113,12 @@ fun ProjectPicklistDialog(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) "الزام انتخاب از فهرست استاندارد" else "Enforce Controlled Vocabulary",
+                                text = "Enforce Controlled Vocabulary",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (isFarsiMode) "جلوگیری از ثبت نام‌های پراکنده توسط اعضای تیم" else "Prevents inconsistent unit spellings across team logs",
+                                text = "Prevents inconsistent unit spellings across team logs",
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -135,13 +133,13 @@ fun ProjectPicklistDialog(
 
                 FilledTonalButton(
                     onClick = { viewModel.seedStandardProjectPicklists(projectId) },
-                    modifier = Modifier.fillMaxWidth().height(44.dp).testTag("seed_picklists_btn"),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("seed_picklists_btn"),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (isFarsiMode) "افزودن خودکار واحدها و کانی‌های استاندارد" else "Seed Standard Lithology & Alteration Preset",
+                        text = "Seed Standard Lithology & Alteration Preset",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -172,7 +170,7 @@ fun ProjectPicklistDialog(
                     OutlinedTextField(
                         value = newLabel,
                         onValueChange = { newLabel = it },
-                        label = { Text(if (isFarsiMode) "نام واحد / کانی" else "Unit / Rock Label", fontSize = 10.sp) },
+                        label = { Text("Unit / Rock Label", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(2f).testTag("picklist_label_input"),
                         shape = RoundedCornerShape(10.dp)
@@ -180,7 +178,7 @@ fun ProjectPicklistDialog(
                     OutlinedTextField(
                         value = newCode,
                         onValueChange = { newCode = it },
-                        label = { Text(if (isFarsiMode) "کد" else "Code", fontSize = 10.sp) },
+                        label = { Text("Code", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f).testTag("picklist_code_input"),
                         shape = RoundedCornerShape(10.dp)
@@ -225,12 +223,12 @@ fun ProjectPicklistDialog(
                             }
                         },
                         enabled = newLabel.isNotBlank(),
-                        modifier = Modifier.height(44.dp).testTag("picklist_add_btn"),
+                        modifier = Modifier.height(48.dp).testTag("picklist_add_btn"),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (isFarsiMode) "افزودن" else "Add", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Add", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -240,12 +238,12 @@ fun ProjectPicklistDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 120.dp, max = 230.dp)
+                        .weight(1f)
                 ) {
                     if (filteredItems.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
-                                text = if (isFarsiMode) "آیتمی در این دسته تعریف نشده است" else "No entries yet in this category",
+                                text = "No entries yet in this category",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -310,7 +308,6 @@ fun ProjectPicklistDialog(
                         }
                     }
                 }
-            }
         }
     }
 }

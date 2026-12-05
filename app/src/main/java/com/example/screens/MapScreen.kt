@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -20,6 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,6 +70,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     val calibratedMaps by viewModel.calibratedMaps.collectAsStateWithLifecycle()
     val activeMbtilesMap by viewModel.activeMbtilesMap.collectAsStateWithLifecycle()
     var showUserMapImportCenter by remember { mutableStateOf(false) }
+    val openPhotoAnnotator = com.example.ui.LocalOpenPhotoAnnotator.current
 
     val requestOpenUserMapImport by viewModel.requestOpenUserMapImport.collectAsStateWithLifecycle()
     LaunchedEffect(requestOpenUserMapImport) {
@@ -89,7 +95,6 @@ fun MapContent(viewModel: GeologyViewModel) {
     var mapMode by remember { mutableStateOf(if (isInternetAvailable(context)) MapMode.ONLINE else MapMode.OFFLINE) }
     var mapLayer by remember { mutableStateOf(MapLayerProvider.GOOGLE_ROADMAP) }
     var mapboxTokenInput by remember { mutableStateOf("pk.eyJ1IjoiZmFyemFkZiIsImEiOiJjbHpiaXdwZ3cwMTF5MndzYzhvdzBoMHp1In0.6R0R9z84Vd-M208r_6oY7g") }
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     
     // UI Panel Panels states
     var activeMapPanel by remember { mutableStateOf<MapPanel?>(null) }
@@ -143,9 +148,9 @@ fun MapContent(viewModel: GeologyViewModel) {
         contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            android.widget.Toast.makeText(context, "مجوز ردیابی پس‌زمینه با موفقیت فعال شد", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, "Background tracking permission granted", android.widget.Toast.LENGTH_LONG).show()
         } else {
-            android.widget.Toast.makeText(context, "مجوز لغو شد. امکان ردیابی با صفحه خاموش ممکن نیست", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(context, "Permission denied. Background tracking unavailable when screen is off.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
@@ -255,7 +260,9 @@ fun MapContent(viewModel: GeologyViewModel) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopLocationTracking()
+            if (!viewModel.isTrackRecordingActive.value) {
+                viewModel.stopLocationTracking()
+            }
         }
     }
 
@@ -300,8 +307,8 @@ fun MapContent(viewModel: GeologyViewModel) {
         } else {
             viewModel.stopRecordingTrack { pointsJson, length, duration ->
                 tempTrackPointsJson = pointsJson
-                tempTrackLength = if (length <= 0.0) 245.0 else length
-                tempTrackDuration = if (duration <= 0) 120 else duration
+                tempTrackLength = length.coerceAtLeast(0.0)
+                tempTrackDuration = duration.coerceAtLeast(0L)
                 newTrackName = "Track_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                 showSaveDialog = true
             }
@@ -641,11 +648,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     fun launchStereonetFromMap() {
         val pid = activeProject?.id ?: filteredStations.firstOrNull()?.projectId ?: 0
         val ids = filteredStations.map { it.id }.toSet()
-        val summaryText = if (isFarsiMode) {
-            "فیلتر نقشه: $structuralFilter | شیب ${dipMinFilter.toInt()}°–${dipMaxFilter.toInt()}° (${filteredStations.size} ایستگاه)"
-        } else {
-            "Map filter: $structuralFilter | Dip ${dipMinFilter.toInt()}°–${dipMaxFilter.toInt()}° (${filteredStations.size} stations)"
-        }
+        val summaryText = "Map filter: $structuralFilter | Dip ${dipMinFilter.toInt()}°–${dipMaxFilter.toInt()}° (${filteredStations.size} stations)"
         viewModel.openMapSelectionInStereonet(pid, ids, summaryText)
     }
 
@@ -711,11 +714,7 @@ fun MapContent(viewModel: GeologyViewModel) {
         val maxElev = elevs.maxOrNull() ?: (minElev + 160.0)
         val relief = (maxElev - minElev).coerceAtLeast(80.0)
 
-        val summary = if (isFarsiMode) {
-            "خط A–A' از نقشه | طول ${lenM.toInt()}م | آزیموت ${az}° | ${corridor.size} ایستگاه"
-        } else {
-            "Map Line A–A' | ${lenM.toInt()}m | Az ${az}° | ${corridor.size} stations"
-        }
+        val summary = "Map Line A–A' | ${lenM.toInt()}m | Az ${az}° | ${corridor.size} stations"
 
         viewModel.openCrossSectionFromMap(
             CrossSectionLaunchRequest(
@@ -736,11 +735,10 @@ fun MapContent(viewModel: GeologyViewModel) {
         )
         sectionAnchor = null
     }
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         bottomBar = {
-            val barBgColor = if (isOutdoorMode) Color(0xFFF4F6F4) else Color(0xFF0F1412)
-            val indicatorColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF109D96)
-            val contentColor = if (isOutdoorMode) Color.Black else Color.White
+            val barBgColor = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
 
             NavigationBar(
                 containerColor = barBgColor,
@@ -748,11 +746,11 @@ fun MapContent(viewModel: GeologyViewModel) {
                 modifier = Modifier.height(64.dp)
             ) {
                 val navItems = listOf(
-                    Triple(GisTab.MAP, Icons.Default.Map, if (isFarsiMode) "نقشه" else "Map"),
-                    Triple(GisTab.LAYERS, Icons.Default.Layers, if (isFarsiMode) "لایه‌ها" else "Layers"),
-                    Triple(GisTab.DATA, Icons.Default.Storage, if (isFarsiMode) "داده‌ها" else "Data"),
-                    Triple(GisTab.POSITION, Icons.Default.MyLocation, if (isFarsiMode) "موقعیت" else "Position"),
-                    Triple(GisTab.SETTINGS, Icons.Default.Settings, if (isFarsiMode) "تنظیمات" else "Settings")
+                    Triple(GisTab.MAP, Icons.Default.Map, "Map"),
+                    Triple(GisTab.LAYERS, Icons.Default.Layers, "Layers"),
+                    Triple(GisTab.DATA, Icons.Default.Storage, "Data"),
+                    Triple(GisTab.POSITION, Icons.Default.MyLocation, "Position"),
+                    Triple(GisTab.SETTINGS, Icons.Default.Settings, "Settings")
                 )
 
                 navItems.forEach { (tab, icon, label) ->
@@ -779,7 +777,7 @@ fun MapContent(viewModel: GeologyViewModel) {
             }
         }
     ) { scaffoldPadding ->
-        val mapBgColor = if (isOutdoorMode) Color(0xFFF5F6F5) else Color(0xFF0C100D)
+        val mapBgColor = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -861,7 +859,7 @@ fun MapContent(viewModel: GeologyViewModel) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val strokeColor = if (isOutdoorMode) Color(0xFFB0BEC5) else Color(0x3300E5FF) // High-contrast steel-gray or neon cyber cyan grid lines
+                val strokeColor = if (isOutdoorMode) Color(0xFF94A3B8) else Color(0x3360A5FA)
 
                 val baseLat = if (lockGpsCenter && isRealPositionEnabled) currentLat else (if (filteredStations.isNotEmpty()) filteredStations.map { it.latitude }.average() else currentLat)
                 val baseLon = if (lockGpsCenter && isRealPositionEnabled) currentLon else (if (filteredStations.isNotEmpty()) filteredStations.map { it.longitude }.average() else currentLon)
@@ -967,8 +965,8 @@ fun MapContent(viewModel: GeologyViewModel) {
                     val cx = toCanvasX(station.longitude)
                     val cy = toCanvasY(station.latitude)
                     if (cx in 0f..w && cy in 0f..h) {
-                        val outerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
-                        val innerColor = if (isOutdoorMode) Color(0xFFFAFAFA) else Color(0xFF0B1411)
+                        val outerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
+                        val innerColor = if (isOutdoorMode) Color(0xFFFAFAFA) else Color(0xFF0F172A)
                         val dotColor = if (isOutdoorMode) Color(0xFFFF6D00) else Color(0xFFFFB300)
 
                         // Core structural symbol drawing
@@ -1067,7 +1065,11 @@ fun MapContent(viewModel: GeologyViewModel) {
                             val x2 = toCanvasX(st2.longitude)
                             val y2 = toCanvasY(st2.latitude)
                             
-                            val lineColor = Color(android.graphics.Color.parseColor(contact.colorHex))
+                            val lineColor = try {
+                                Color(android.graphics.Color.parseColor(contact.colorHex))
+                            } catch (_: Exception) {
+                                Color.Cyan
+                            }
                             val isDashed = contact.type == "FAULT_CONTACT"
                             val isDotted = contact.type == "GRADATIONAL_CONTACT"
                             
@@ -1143,7 +1145,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         val endY = cy - lineLength * Math.cos(angleRad).toFloat()
                         drawLine(
                             color = if (isRealPositionEnabled) {
-                                if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+                                if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                             } else {
                                 Color(0xFFFF9100) // Orange simulator color
                             },
@@ -1157,7 +1159,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                     val pxAccRadius = (gpsAccuracy * (scale / 111320.0)).toFloat()
                     drawCircle(
                         color = if (isRealPositionEnabled) {
-                            if (isOutdoorMode) Color(0x280D47A1) else Color(0x1A00E5FF)
+                            if (isOutdoorMode) Color(0x280D47A1) else Color(0x1A60A5FA)
                         } else {
                             Color(0x1AFF9100)
                         },
@@ -1166,7 +1168,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                     )
                     drawCircle(
                         color = if (isRealPositionEnabled) {
-                            if (isOutdoorMode) Color(0xFF0288D1) else Color(0xFF00B0FF)
+                            if (isOutdoorMode) Color(0xFF0288D1) else Color(0xFF38BDF8)
                         } else {
                             Color(0xFFFF9100) // Orange simulator circle
                         },
@@ -1179,7 +1181,7 @@ fun MapContent(viewModel: GeologyViewModel) {
         }
 
         // -------------------------------------------------------------
-        // LAYER 2: ALPINEQUEST TARGET CENTRAL CROSSHAIR INDEX
+        // LAYER 2: TARGET CENTRAL CROSSHAIR INDEX
         // -------------------------------------------------------------
         Box(
             modifier = Modifier
@@ -1187,10 +1189,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                 .align(Alignment.Center)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val color = Color(0xFF00FFE0) // Neon turquoise target index crosshair
-                val stroke = 1.5.dp.toPx()
-                drawLine(color = color.copy(alpha = 0.6f), start = androidx.compose.ui.geometry.Offset(0f, size.height / 2), end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2), strokeWidth = stroke)
-                drawLine(color = color.copy(alpha = 0.6f), start = androidx.compose.ui.geometry.Offset(size.width / 2, 0f), end = androidx.compose.ui.geometry.Offset(size.width / 2, size.height), strokeWidth = stroke)
+                val color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
+                val stroke = 1.75.dp.toPx()
+                drawLine(color = color.copy(alpha = 0.7f), start = androidx.compose.ui.geometry.Offset(0f, size.height / 2), end = androidx.compose.ui.geometry.Offset(size.width, size.height / 2), strokeWidth = stroke)
+                drawLine(color = color.copy(alpha = 0.7f), start = androidx.compose.ui.geometry.Offset(size.width / 2, 0f), end = androidx.compose.ui.geometry.Offset(size.width / 2, size.height), strokeWidth = stroke)
                 drawCircle(color = color, radius = 6.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
             }
         }
@@ -1304,20 +1306,20 @@ fun MapContent(viewModel: GeologyViewModel) {
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFarsiMode) "مسیریابی ایستگاه: ${target.stationCode}" else "NAV TO STATION: ${target.stationCode}",
+                                    text = "NAV TO STATION: ${target.stationCode}",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (isOutdoorMode) Color.Black else Color(0xFFE040FB)
                                 )
                                 val distNavStr = if (dist >= 1000.0) String.format(Locale.US, "%.2f km", dist / 1000.0) else String.format(Locale.US, "%.1f m", dist)
                                 Text(
-                                    text = if (isFarsiMode) "فاصله: $distNavStr" else "Distance: $distNavStr",
+                                    text = "Distance: $distNavStr",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isOutdoorMode) Color.Black else Color.White
-                                 )
+                                )
                                 Text(
-                                    text = if (isFarsiMode) "گرای مسیر: ${String.format(Locale.US, "%.1f°", targetAzimuth)} (اختلاف: ${String.format(Locale.US, "%+d°", (relArrowAngle - 180).toInt())})" else "Azimuth: ${String.format(Locale.US, "%.1f°", targetAzimuth)} (Sight: ${String.format(Locale.US, "%+d°", (relArrowAngle - 180).toInt())})",
+                                    text = "Azimuth: ${String.format(Locale.US, "%.1f°", targetAzimuth)} (Sight: ${String.format(Locale.US, "%+d°", (relArrowAngle - 180).toInt())})",
                                     fontSize = 9.sp,
                                     fontFamily = FontFamily.Monospace,
                                     color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
@@ -1367,8 +1369,8 @@ fun MapContent(viewModel: GeologyViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isOutdoorMode) Color.White.copy(0.9f) else Color(0xEE0F1512))
-                        .border(1.5.dp, if (isOutdoorMode) Color.Black.copy(0.8f) else Color(0xFF00E5FF).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                        .background(if (isOutdoorMode) Color.White.copy(0.95f) else Color(0xEE0F172A))
+                        .border(1.5.dp, if (isOutdoorMode) Color(0xFF0D47A1).copy(0.6f) else Color(0xFF60A5FA).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
                         .clickable { 
                             val nextMode = when (coordinateFormatMode) {
                                 0 -> "WGS84_DMS"
@@ -1385,22 +1387,22 @@ fun MapContent(viewModel: GeologyViewModel) {
                     
                     Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         val formatLabel = when (coordinateFormatMode) {
-                            0 -> if (isFarsiMode) "درجه اعشاری" else "DECIMAL DEGREES / اعشاری"
-                            1 -> if (isFarsiMode) "درجه دقیقه ثانیه" else "DMS FORMAT / ثانیه"
-                            2 -> if (isFarsiMode) "سامانه متریک UTM" else "UTM METRIC ZONE / قائم"
-                            3 -> if (isFarsiMode) "درجه دقیقه اعشاری" else "DEGREES MINS (DDM) / دقیقه‌دار"
-                            else -> if (isFarsiMode) "سیستم نظامی MGRS" else "MGRS SYSTEM / نظامی"
+                            0 -> "DECIMAL DEGREES"
+                            1 -> "DMS FORMAT"
+                            2 -> "UTM METRIC ZONE"
+                            3 -> "DEGREES MINS (DDM)"
+                            else -> "MGRS SYSTEM"
                         }
                         
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(
                                 imageVector = Icons.Default.Adjust,
                                 contentDescription = "Target icon",
-                                tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0),
+                                tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                                 modifier = Modifier.size(10.dp)
                             )
                             Text(
-                                text = if (isFarsiMode) "هدف: $formatLabel" else "SIGHT TARGET: $formatLabel",
+                                text = "SIGHT TARGET: $formatLabel",
                                 fontSize = 8.sp,
                                 color = if (isOutdoorMode) Color.DarkGray else Color.Gray,
                                 fontWeight = FontWeight.Bold
@@ -1408,17 +1410,17 @@ fun MapContent(viewModel: GeologyViewModel) {
                         }
                         
                         val formattedCoords = when (coordinateFormatMode) {
-                            0 -> if (isFarsiMode) "عرض: ${String.format(Locale.US, "%.8f°", pannedCenterLat)}\nطول: ${String.format(Locale.US, "%.8f°", pannedCenterLon)}" else "LAT: ${String.format(Locale.US, "%.8f°N", pannedCenterLat)}\nLON: ${String.format(Locale.US, "%.8f°E", pannedCenterLon)}"
-                            1 -> if (isFarsiMode) "عرض: ${formatDMS(pannedCenterLat, true)}\nطول: ${formatDMS(pannedCenterLon, false)}" else "LAT: ${formatDMS(pannedCenterLat, true)}\nLON: ${formatDMS(pannedCenterLon, false)}"
-                            2 -> if (isFarsiMode) "موقعیت یوتی‌ام: $utmResult" else "UTM Grid: $utmResult"
-                            3 -> if (isFarsiMode) "عرض: ${formatDDM(pannedCenterLat, true)}\nطول: ${formatDDM(pannedCenterLon, false)}" else "LAT: ${formatDDM(pannedCenterLat, true)}\nLON: ${formatDDM(pannedCenterLon, false)}"
+                            0 -> "LAT: ${String.format(Locale.US, "%.8f°N", pannedCenterLat)}\nLON: ${String.format(Locale.US, "%.8f°E", pannedCenterLon)}"
+                            1 -> "LAT: ${formatDMS(pannedCenterLat, true)}\nLON: ${formatDMS(pannedCenterLon, false)}"
+                            2 -> "UTM Grid: $utmResult"
+                            3 -> "LAT: ${formatDDM(pannedCenterLat, true)}\nLON: ${formatDDM(pannedCenterLon, false)}"
                             else -> "MGRS: ${formatMGRS(pannedCenterLat, pannedCenterLon)}"
                         }
                         
                         Text(
                             text = formattedCoords,
                             fontSize = 11.sp,
-                            color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF00FFE0),
+                            color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF60A5FA),
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             lineHeight = 13.sp
@@ -1426,13 +1428,13 @@ fun MapContent(viewModel: GeologyViewModel) {
 
                         if (isRealPositionEnabled) {
                             val formattedGps = when (coordinateFormatMode) {
-                                0 -> if (isFarsiMode) "GPS: ${String.format(Locale.US, "%.8f°", currentLat)} , ${String.format(Locale.US, "%.8f°", currentLon)}" else "GPS: ${String.format(Locale.US, "%.8f°N", currentLat)} , ${String.format(Locale.US, "%.8f°E", currentLon)}"
-                                1 -> if (isFarsiMode) "GPS: ${formatDMS(currentLat, true)} , ${formatDMS(currentLon, false)}" else "GPS: ${formatDMS(currentLat, true)} , ${formatDMS(currentLon, false)}"
+                                0 -> "GPS: ${String.format(Locale.US, "%.8f°N", currentLat)} , ${String.format(Locale.US, "%.8f°E", currentLon)}"
+                                1 -> "GPS: ${formatDMS(currentLat, true)} , ${formatDMS(currentLon, false)}"
                                 2 -> {
                                     val gpsUtm = UtmConverter.convertLatLngToUtm(currentLat, currentLon)
                                     "GPS UTM: $gpsUtm"
                                 }
-                                3 -> if (isFarsiMode) "GPS: ${formatDDM(currentLat, true)} , ${formatDDM(currentLon, false)}" else "GPS: ${formatDDM(currentLat, true)} , ${formatDDM(currentLon, false)}"
+                                3 -> "GPS: ${formatDDM(currentLat, true)} , ${formatDDM(currentLon, false)}"
                                 else -> "GPS MGRS: ${formatMGRS(currentLat, currentLon)}"
                             }
                             
@@ -1459,7 +1461,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         val distStr = if (distanceToCenter >= 1000) String.format(Locale.US, "%.2f km", distanceToCenter / 1000) else String.format(Locale.US, "%.1f m", distanceToCenter)
                         
                         Text(
-                            text = if (isFarsiMode) "فاصله‌ تا هدف: $distStr | گرای مسیر: ${String.format(Locale.US, "%d°", bearingToCenter.toInt())}" else "Dist: $distStr | Azimuth: ${String.format(Locale.US, "%d°", bearingToCenter.toInt())}",
+                            text = "Dist: $distStr | Azimuth: ${String.format(Locale.US, "%d°", bearingToCenter.toInt())}",
                             fontSize = 9.sp,
                             color = if (isOutdoorMode) Color.Black else Color.White.copy(0.8f),
                             fontFamily = FontFamily.Monospace
@@ -1471,9 +1473,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                             val rulerBearing = calculateBearing(rAnchor.lat, rAnchor.lon, pannedCenterLat, pannedCenterLon)
                             val rDistStr = if (rulerDist >= 1000) String.format(Locale.US, "%.2f km", rulerDist / 1000) else String.format(Locale.US, "%.1f m", rulerDist)
                             Text(
-                                text = if (isFarsiMode) "📐 متر: $rDistStr | گرا: ${String.format(Locale.US, "%d°", rulerBearing.toInt())}" else "📐 Tape: $rDistStr | Az: ${String.format(Locale.US, "%d°", rulerBearing.toInt())}",
+                                text = "Tape: $rDistStr | Az: ${String.format(Locale.US, "%d°", rulerBearing.toInt())}",
                                 fontSize = 9.5.sp,
-                                color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF00FFE0),
+                                color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF60A5FA),
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1489,19 +1491,19 @@ fun MapContent(viewModel: GeologyViewModel) {
                     val isEstimate = elevSrc == "EST"
                     val elevBg = when {
                         elevSrc == "GPS" -> if (isOutdoorMode) Color(0xFFD6E4FF) else Color(0x3360A5FA)
-                        elevSrc == "STN" || elevSrc == "IDW" -> if (isOutdoorMode) Color(0xFFE0E7FF) else Color(0x3300FFE0)
+                        elevSrc == "STN" || elevSrc == "IDW" -> if (isOutdoorMode) Color(0xFFE0E7FF) else Color(0x3338BDF8)
                         else -> if (isOutdoorMode) Color(0xFFFFEDD5) else Color(0x33FFB300)
                     }
                     val elevFg = when {
                         elevSrc == "GPS" -> if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF93C5FD)
-                        elevSrc == "STN" || elevSrc == "IDW" -> if (isOutdoorMode) Color(0xFF1E3A8A) else Color(0xFF00E5FF)
+                        elevSrc == "STN" || elevSrc == "IDW" -> if (isOutdoorMode) Color(0xFF1E3A8A) else Color(0xFF38BDF8)
                         else -> if (isOutdoorMode) Color(0xFFB45309) else Color(0xFFFFD54F)
                     }
                     val srcLabel = when (elevSrc) {
                         "GPS" -> "GPS"
-                        "STN" -> if (isFarsiMode) "ایستگاه" else "STN"
-                        "IDW" -> if (isFarsiMode) "درونیابی" else "IDW"
-                        else -> if (isFarsiMode) "تخمینی" else "EST"
+                        "STN" -> "STN"
+                        "IDW" -> "IDW"
+                        else -> "EST"
                     }
                     Box(
                         modifier = Modifier
@@ -1509,11 +1511,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode) {
-                                "${if (isEstimate) "~" else ""}${elevMeters.toInt()}م ($srcLabel)"
-                            } else {
-                                "${if (isEstimate) "~" else ""}${elevMeters.toInt()}m $srcLabel"
-                            },
+                            text = "${if (isEstimate) "~" else ""}${elevMeters.toInt()}m $srcLabel",
                             fontSize = 8.sp,
                             color = elevFg,
                             fontFamily = FontFamily.Monospace,
@@ -1535,9 +1533,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 .size(36.dp)
                                 .background(
                                     if (rulerAnchor != null) {
-                                        if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+                                        if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                                     } else {
-                                        if (isOutdoorMode) Color(0xFFE0E0E0) else Color(0xFF424242)
+                                        if (isOutdoorMode) Color(0xFFE0E0E0) else Color(0xFF334155)
                                     },
                                     CircleShape
                                 )
@@ -1560,7 +1558,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             onClick = { isAddPointDialogVisible = true },
                             modifier = Modifier
                                 .size(36.dp)
-                                .background(if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF), CircleShape)
+                                .background(if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA), CircleShape)
                                 .border(1.dp, Color.White, CircleShape)
                         ) {
                             Icon(
@@ -1601,17 +1599,13 @@ fun MapContent(viewModel: GeologyViewModel) {
                         Icon(Icons.Default.Timeline, contentDescription = null, tint = Color(0xFFFF6D00), modifier = Modifier.size(18.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) "خط نیمرخ زمین‌شناسی A–A'" else "Cross-Section Line A–A'",
+                                text = "Cross-Section Line A–A'",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isOutdoorMode) Color.Black else Color.White
                             )
                             Text(
-                                text = if (isFarsiMode) {
-                                    "نقشه را به نقطه A' بکشید • طول: ${distM.toInt()}م • آزیموت: ${azDeg}°"
-                                } else {
-                                    "Pan crosshair to A' • Length: ${distM.toInt()}m • Az: ${azDeg}°"
-                                },
+                                text = "Pan crosshair to A' • Length: ${distM.toInt()}m • Az: ${azDeg}°",
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = Color(0xFFFF6D00)
@@ -1627,7 +1621,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = if (isFarsiMode) "باز کردن نیمرخ" else "Open Cross-Section",
+                                text = "Open Cross-Section",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1638,7 +1632,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             border = BorderStroke(1.dp, Color.Gray),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text(if (isFarsiMode) "لغو" else "Cancel", fontSize = 11.sp, color = if (isOutdoorMode) Color.Black else Color.White)
+                            Text("Cancel", fontSize = 11.sp, color = if (isOutdoorMode) Color.Black else Color.White)
                         }
                     }
                 }
@@ -1701,7 +1695,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                 Surface(
                     onClick = { isAddPointDialogVisible = true },
                     shape = CircleShape,
-                    color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF),
+                    color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                     shadowElevation = 8.dp,
                     border = BorderStroke(2.dp, Color.White),
                     modifier = Modifier.size(62.dp).testTag("glove_quick_log_btn")
@@ -1732,9 +1726,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                     .width(if (isTelemetryExpanded) 220.dp else 120.dp)
                     .clickable { isTelemetryExpanded = !isTelemetryExpanded },
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isOutdoorMode) Color.White.copy(0.9f) else Color(0xDD151B17)
+                    containerColor = if (isOutdoorMode) Color.White.copy(0.95f) else Color(0xEE0F172A)
                 ),
-                border = BorderStroke(1.5.dp, if (isOutdoorMode) Color.Black.copy(0.8f) else Color(0xFF00E5FF).copy(alpha = 0.4f)),
+                border = BorderStroke(1.5.dp, if (isOutdoorMode) Color(0xFF0D47A1).copy(0.6f) else Color(0xFF60A5FA).copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1763,16 +1757,16 @@ fun MapContent(viewModel: GeologyViewModel) {
                              )
                             
                             val gnssStatus = when {
-                                currentAccuracy <= 0.15 -> if (isFarsiMode) "موقعیت دقیق: RTK FIXED" else "GNSS LOCK: RTK FIXED"
-                                currentAccuracy <= 1.0 -> if (isFarsiMode) "موقعیت نسبی: RTK FLOAT" else "GNSS LOCK: RTK FLOAT"
-                                currentAccuracy <= 3.0 -> if (isFarsiMode) "جی‌پی‌اس فعال: 3D DGPS" else "GNSS LOCK: 3D DGPS"
-                                else -> if (isFarsiMode) "سیگنال ضعیف جی‌پی‌اس" else "GNSS POOR ACCY"
+                                currentAccuracy <= 0.15 -> "GNSS LOCK: RTK FIXED"
+                                currentAccuracy <= 1.0 -> "GNSS LOCK: RTK FLOAT"
+                                currentAccuracy <= 3.0 -> "GNSS LOCK: 3D DGPS"
+                                else -> "GNSS POOR ACCY"
                             }
                             val gnssStatusShort = when {
                                 currentAccuracy <= 0.15 -> "RTK FIXED"
                                 currentAccuracy <= 1.0 -> "RTK FLOAT"
                                 currentAccuracy <= 3.0 -> "3D DGPS"
-                                else -> if (isFarsiMode) "سیگنال ضعیف" else "POOR"
+                                else -> "POOR"
                             }
                             Text(
                                 text = if (isTelemetryExpanded) gnssStatus else gnssStatusShort,
@@ -1785,12 +1779,12 @@ fun MapContent(viewModel: GeologyViewModel) {
                         if (isTelemetryExpanded) {
                             Box(
                                 modifier = Modifier
-                                    .background(if (isOutdoorMode) Color(0xFFEEEEEE) else Color(0xFF00E5FF).copy(0.15f), RoundedCornerShape(4.dp))
+                                    .background(if (isOutdoorMode) Color(0xFFEFF6FF) else Color(0xFF60A5FA).copy(0.15f), RoundedCornerShape(4.dp))
                                     .padding(horizontal = 4.dp, vertical = 1.dp)
                             ) {
                                 Text(
-                                    text = if (isFarsiMode) "ماهواره: $activeSatelliteCount" else "Sats: $activeSatelliteCount",
-                                    color = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF),
+                                    text = "Sats: $activeSatelliteCount",
+                                    color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                                     fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1802,16 +1796,16 @@ fun MapContent(viewModel: GeologyViewModel) {
                         Spacer(modifier = Modifier.height(2.dp))
                         val labelTextCol = if (isOutdoorMode) Color.Black else Color.White
                         
-                        Text(if (isFarsiMode) "عرض جغرافیایی: ${String.format(Locale.US, "%.8f°", currentLat)}" else "LAT: ${String.format(Locale.US, "%.8f°N", currentLat)}", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
-                        Text(if (isFarsiMode) "طول جغرافیایی: ${String.format(Locale.US, "%.8f°", currentLon)}" else "LON: ${String.format(Locale.US, "%.8f°E", currentLon)}", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
-                        Text(if (isFarsiMode) "ارتفاع زمینی: ${String.format(Locale.US, "%.1f", currentAltitude)} متر" else "ALTITUDE: ${String.format(Locale.US, "%.1f", currentAltitude)}m MSL", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
+                        Text("LAT: ${String.format(Locale.US, "%.8f°N", currentLat)}", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
+                        Text("LON: ${String.format(Locale.US, "%.8f°E", currentLon)}", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
+                        Text("ALTITUDE: ${String.format(Locale.US, "%.1f", currentAltitude)}m MSL", fontSize = 9.sp, color = labelTextCol, fontFamily = FontFamily.Monospace)
                         
                         val precisionStr = if (currentAccuracy < 1.0) {
-                            if (isFarsiMode) String.format(Locale.US, "میزان خطای مکان: ±%.2f متر", currentAccuracy) else String.format(Locale.US, "±%.2f m (%.0f cm)", currentAccuracy, currentAccuracy * 100.0)
+                            String.format(Locale.US, "±%.2f m (%.0f cm)", currentAccuracy, currentAccuracy * 100.0)
                         } else {
-                            if (isFarsiMode) String.format(Locale.US, "میزان خطای مکان: ±%.1f متر", currentAccuracy) else String.format(Locale.US, "±%.1f m", currentAccuracy)
+                            String.format(Locale.US, "±%.1f m", currentAccuracy)
                         }
-                        Text(if (isFarsiMode) precisionStr else "PRECISION: $precisionStr", fontSize = 8.5.sp, color = accuracyColor)
+                        Text("PRECISION: $precisionStr", fontSize = 8.5.sp, color = accuracyColor)
                         
                         if (isTrackRecordingEnabled) {
                             val minutes = recordingDurationSec / 60
@@ -1826,7 +1820,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             ) {
                                 Box(modifier = Modifier.size(6.dp).background(Color.Red, CircleShape))
                                 Text(
-                                    text = if (isFarsiMode) "زمان ضبط: ${String.format("%02d:%02d", minutes, seconds)}" else "REC TIMER: ${String.format("%02d:%02d", minutes, seconds)}",
+                                    text = "REC TIMER: ${String.format("%02d:%02d", minutes, seconds)}",
                                     fontSize = 8.5.sp,
                                     color = Color(0xFFFF5252),
                                     fontWeight = FontWeight.Bold
@@ -1834,7 +1828,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             }
                         }
                     } else {
-                        Text(if (isFarsiMode) "برای نمایش ضربه بزنید" else "Click to expand", fontSize = 7.5.sp, color = if (isOutdoorMode) Color.Black else Color.Gray)
+                        Text("Click to expand", fontSize = 7.5.sp, color = if (isOutdoorMode) Color.Black else Color.Gray)
                     }
                 }
             }
@@ -1856,20 +1850,20 @@ fun MapContent(viewModel: GeologyViewModel) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DirectionsWalk,
+                        imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
                         contentDescription = null,
                         tint = Color(0xFFFF9100),
                         modifier = Modifier.size(14.dp)
                     )
                     Column {
                         Text(
-                            text = if (isFarsiMode) "حالت شبیه‌ساز موقعیت (SIM)" else "GPS SIMULATION MODE",
+                            text = "GPS SIMULATION MODE",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (isOutdoorMode) Color(0xFFE65100) else Color(0xFFFFB74D)
                         )
                         Text(
-                            text = if (isFarsiMode) "مختصات فرضی • ضربه برای GPS واقعی" else "Simulated fix • Tap for live GPS",
+                            text = "Simulated fix • Tap for live GPS",
                             fontSize = 7.5.sp,
                             color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
                         )
@@ -1885,10 +1879,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                         modifier = Modifier.height(26.dp)
                     ) {
                         Text(
-                            text = if (isFarsiMode) "GPS واقعی" else "Go Live",
+                            text = "Go Live",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+                            color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                         )
                     }
                 }
@@ -1898,7 +1892,7 @@ fun MapContent(viewModel: GeologyViewModel) {
         // FLOATING MAP WALK SIMULATOR D-PAD OVERLAY (when Simulator tool is active on Map)
         if (showSimulator && !isAnyGisPanelOpen) {
             Surface(
-                color = if (isOutdoorMode) Color.White.copy(alpha = 0.94f) else Color(0xEE141A17),
+                color = if (isOutdoorMode) Color.White.copy(alpha = 0.94f) else Color(0xF20F172A),
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.5.dp, Color(0xFFFF9100).copy(alpha = 0.8f)),
                 shadowElevation = 6.dp,
@@ -1996,7 +1990,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 .size(34.dp)
                                 .background(Color(0xFFFF9100).copy(alpha = 0.18f), CircleShape)
                         ) {
-                            Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "Move West", tint = Color(0xFFFF9100), modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Move West", tint = Color(0xFFFF9100), modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = {
@@ -2011,7 +2005,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 .size(34.dp)
                                 .background(Color(0xFFFF9100).copy(alpha = 0.18f), CircleShape)
                         ) {
-                            Icon(Icons.Default.KeyboardArrowRight, contentDescription = "Move East", tint = Color(0xFFFF9100), modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Move East", tint = Color(0xFFFF9100), modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -2041,11 +2035,7 @@ fun MapContent(viewModel: GeologyViewModel) {
         // LAYER 5: MAIN FLOATING GIS VERTICAL BAR (TOP-RIGHT)
         // Consolidated into a single highly responsive glassmorphic tactical map card dock
         // -------------------------------------------------------------
-        val toolbarBgColor = if (isOutdoorMode) Color.White else Color(0xCC1E2522)
-        val toolbarBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF).copy(0.4f)
-        val toolbarIconColorOpen = if (isOutdoorMode) Color.White else Color.Black
-        val toolbarBgOpen = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
-        val toolbarIconColorClosed = if (isOutdoorMode) Color.Black else Color.White
+        val toolbarIconColorClosed = if (isOutdoorMode) Color(0xFF0F172A) else Color.White
 
         Card(
             modifier = Modifier
@@ -2053,9 +2043,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                 .align(Alignment.TopEnd)
                 .width(46.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (isOutdoorMode) Color.White else Color(0xEE111513)
+                containerColor = if (isOutdoorMode) Color.White else Color(0xEE0F172A)
             ),
-            border = BorderStroke(1.5.dp, if (isOutdoorMode) Color.Black else Color(0xFF00E5FF).copy(alpha = 0.4f)),
+            border = BorderStroke(1.5.dp, if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFF60A5FA).copy(alpha = 0.5f)),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(
@@ -2071,14 +2061,14 @@ fun MapContent(viewModel: GeologyViewModel) {
                     Icon(
                         imageVector = Icons.Default.AddLocation,
                         contentDescription = "Quick Add Geological Station Point",
-                        tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF),
+                        tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA),
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 // Divider
-                Divider(
-                    color = (if (isOutdoorMode) Color.LightGray else Color(0xFF00E5FF)).copy(alpha = 0.15f),
+                HorizontalDivider(
+                    color = (if (isOutdoorMode) Color(0xFFCBD5E1) else Color(0xFF60A5FA)).copy(alpha = 0.25f),
                     modifier = Modifier.width(30.dp),
                     thickness = 0.8.dp
                 )
@@ -2097,7 +2087,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         .size(38.dp)
                         .background(
                             if (lockGpsCenter && isRealPositionEnabled) {
-                                (if (isOutdoorMode) Color(0xFF0288D1).copy(alpha = 0.15f) else Color(0xFF00B0FF).copy(alpha = 0.15f))
+                                (if (isOutdoorMode) Color(0xFF0D47A1).copy(alpha = 0.14f) else Color(0xFF38BDF8).copy(alpha = 0.18f))
                             } else Color.Transparent, 
                             CircleShape
                         )
@@ -2106,15 +2096,15 @@ fun MapContent(viewModel: GeologyViewModel) {
                         imageVector = Icons.Default.GpsFixed,
                         contentDescription = "Lock Camera to GNSS Center",
                         tint = if (lockGpsCenter && isRealPositionEnabled) {
-                            if (isOutdoorMode) Color(0xFF0288D1) else Color(0xFF00B0FF)
+                            if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF38BDF8)
                         } else Color.Gray,
                         modifier = Modifier.size(18.dp)
                     )
                 }
 
                 // Divider
-                Divider(
-                    color = (if (isOutdoorMode) Color.LightGray else Color(0xFF00E5FF)).copy(alpha = 0.15f),
+                HorizontalDivider(
+                    color = (if (isOutdoorMode) Color(0xFFCBD5E1) else Color(0xFF60A5FA)).copy(alpha = 0.25f),
                     modifier = Modifier.width(30.dp),
                     thickness = 0.8.dp
                 )
@@ -2126,7 +2116,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         .size(38.dp)
                         .background(
                             if (activeMbtilesMap.isNotEmpty() || calibratedMaps.isNotEmpty()) {
-                                (if (isOutdoorMode) Color(0xFF0D47A1).copy(alpha = 0.15f) else Color(0xFF00FFE0).copy(alpha = 0.15f))
+                                (if (isOutdoorMode) Color(0xFF0D47A1).copy(alpha = 0.14f) else Color(0xFF60A5FA).copy(alpha = 0.18f))
                             } else Color.Transparent, 
                             CircleShape
                         )
@@ -2136,15 +2126,15 @@ fun MapContent(viewModel: GeologyViewModel) {
                         imageVector = Icons.Default.CloudUpload,
                         contentDescription = "User Map Import Center",
                         tint = if (activeMbtilesMap.isNotEmpty() || calibratedMaps.isNotEmpty()) {
-                            if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)
+                            if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                         } else toolbarIconColorClosed,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 // Divider
-                Divider(
-                    color = (if (isOutdoorMode) Color.LightGray else Color(0xFF00E5FF)).copy(alpha = 0.15f),
+                HorizontalDivider(
+                    color = (if (isOutdoorMode) Color(0xFFCBD5E1) else Color(0xFF60A5FA)).copy(alpha = 0.25f),
                     modifier = Modifier.width(30.dp),
                     thickness = 0.8.dp
                 )
@@ -2158,7 +2148,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         .size(38.dp)
                         .background(
                             if (activeMapPanel == MapPanel.TOOLBOX) {
-                                (if (isOutdoorMode) Color(0xFF0D47A1).copy(alpha = 0.15f) else Color(0xFF00E5FF).copy(alpha = 0.15f))
+                                (if (isOutdoorMode) Color(0xFF0D47A1).copy(alpha = 0.14f) else Color(0xFF60A5FA).copy(alpha = 0.18f))
                             } else Color.Transparent, 
                             CircleShape
                         )
@@ -2168,15 +2158,15 @@ fun MapContent(viewModel: GeologyViewModel) {
                         imageVector = if (activeMapPanel == MapPanel.TOOLBOX) Icons.Default.Close else Icons.Default.Apps,
                         contentDescription = "GIS Instrument Toolbox",
                         tint = if (activeMapPanel == MapPanel.TOOLBOX) {
-                            if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+                            if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                         } else toolbarIconColorClosed,
                         modifier = Modifier.size(20.dp)
                     )
                 }
 
                 // Divider
-                Divider(
-                    color = (if (isOutdoorMode) Color.LightGray else Color(0xFF00E5FF)).copy(alpha = 0.15f),
+                HorizontalDivider(
+                    color = (if (isOutdoorMode) Color(0xFFCBD5E1) else Color(0xFF60A5FA)).copy(alpha = 0.25f),
                     modifier = Modifier.width(30.dp),
                     thickness = 0.8.dp
                 )
@@ -2196,7 +2186,7 @@ fun MapContent(viewModel: GeologyViewModel) {
 
                 Text(
                     text = "z$zoomLevel", 
-                    color = if (isOutdoorMode) Color.Black else Color(0xFF00FFE0), 
+                    color = if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFF60A5FA), 
                     fontSize = 9.sp, 
                     fontWeight = FontWeight.Bold, 
                     fontFamily = FontFamily.Monospace,
@@ -2223,10 +2213,10 @@ fun MapContent(viewModel: GeologyViewModel) {
             val attempted = okCount + prog.failedTiles
             val fraction = if (prog.totalTiles > 0) attempted.toFloat() / prog.totalTiles else 0f
             Surface(
-                color = if (isOutdoorMode) Color.White.copy(alpha = 0.96f) else Color(0xFF141A17).copy(alpha = 0.95f),
+                color = if (isOutdoorMode) Color.White.copy(alpha = 0.96f) else Color(0xFF0F172A).copy(alpha = 0.95f),
                 shape = RoundedCornerShape(14.dp),
                 shadowElevation = 6.dp,
-                border = BorderStroke(1.dp, (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)).copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)).copy(alpha = 0.5f)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 84.dp)
@@ -2240,27 +2230,27 @@ fun MapContent(viewModel: GeologyViewModel) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = if (prog.isRunning) {
-                                if (isFarsiMode) "دانلود ${prog.sourceName}: $attempted / ${prog.totalTiles}" else "Caching ${prog.sourceName}: $attempted / ${prog.totalTiles}"
+                                "Caching ${prog.sourceName}: $attempted / ${prog.totalTiles}"
                             } else if (okCount > 0) {
-                                val failInfo = if (prog.failedTiles > 0) (if (isFarsiMode) " (خطا: ${prog.failedTiles})" else " (${prog.failedTiles} failed)") else ""
-                                if (isFarsiMode) "ذخیره شد: $okCount کاشی$failInfo" else "Cached: $okCount tiles$failInfo"
+                                val failInfo = if (prog.failedTiles > 0) " (${prog.failedTiles} failed)" else ""
+                                "Cached: $okCount tiles$failInfo"
                             } else {
-                                if (isFarsiMode) "دانلود ناموفق بود (خطا در اتصال)" else "Download failed (no tiles cached)"
+                                "Download failed (no tiles cached)"
                             },
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (!prog.isRunning && okCount == 0) Color(0xFFE53935) else (if (isOutdoorMode) Color.Black else Color.White),
+                            color = if (!prog.isRunning && okCount == 0) Color(0xFFC62828) else (if (isOutdoorMode) Color(0xFF0F172A) else Color.White),
                             maxLines = 1
                         )
                         LinearProgressIndicator(
                             progress = { fraction },
                             modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
-                            color = if (!prog.isRunning && okCount == 0) Color(0xFFE53935) else (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF))
+                            color = if (!prog.isRunning && okCount == 0) Color(0xFFC62828) else (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA))
                         )
                     }
                     if (prog.isRunning) {
                         IconButton(onClick = { viewModel.cancelSasAreaDownload() }, modifier = Modifier.size(30.dp)) {
-                            Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color(0xFFE53935), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Close, contentDescription = "Cancel", tint = Color(0xFFC62828), modifier = Modifier.size(16.dp))
                         }
                     } else {
                         if (okCount > 0) {
@@ -2270,25 +2260,25 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         res.onSuccess { (file, count) ->
                                             android.widget.Toast.makeText(
                                                 context,
-                                                if (isFarsiMode) "${file.name} ($count کاشی) ذخیره شد!" else "Saved ${file.name} ($count tiles)!",
+                                                "Saved ${file.name} ($count tiles)!",
                                                 android.widget.Toast.LENGTH_LONG
                                             ).show()
                                             viewModel.dismissSasDownloadProgress()
                                         }.onFailure { err ->
                                             android.widget.Toast.makeText(
                                                 context,
-                                                if (isFarsiMode) "خطا در ذخیره نقشه: ${err.message}" else "Save failed: ${err.message}",
+                                                "Save failed: ${err.message}",
                                                 android.widget.Toast.LENGTH_LONG
                                             ).show()
                                         }
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D47A1)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D47A1), contentColor = Color.White),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                 modifier = Modifier.height(30.dp),
                                 shape = RoundedCornerShape(8.dp)
                             ) {
-                                Text(if (isFarsiMode) "ذخیره .mbtiles" else "Save .mbtiles", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text("Save .mbtiles", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                         IconButton(onClick = { viewModel.dismissSasDownloadProgress() }, modifier = Modifier.size(28.dp)) {
@@ -2301,7 +2291,6 @@ fun MapContent(viewModel: GeologyViewModel) {
 
         if (isTrackRecordingEnabled) {
             LiveTrackRecordingHUD(
-                isFarsiMode = isFarsiMode,
                 isOutdoorMode = isOutdoorMode,
                 durationSec = recordingDurationSec,
                 trackPoints = activePointsList,
@@ -2332,7 +2321,6 @@ fun MapContent(viewModel: GeologyViewModel) {
             onActiveMapPanelChange = { activeMapPanel = it },
             isOutdoorMode = isOutdoorMode,
             onOutdoorModeChange = { isOutdoorMode = it },
-            isFarsiMode = isFarsiMode,
             isTrackRecordingEnabled = isTrackRecordingEnabled,
             onTrackRecordingChange = { onTrackRecordingChanged(it) },
             showSimulator = showSimulator,
@@ -2347,7 +2335,21 @@ fun MapContent(viewModel: GeologyViewModel) {
                 }
             },
             importedFeaturesCount = importedFeaturesList.size,
-            onImportKmlClick = { kmlPickerLauncher.launch(arrayOf("application/vnd.google-earth.kml+xml", "application/vnd.google-earth.kmz", "application/xml", "text/xml")) },
+            onImportKmlClick = {
+                kmlPickerLauncher.launch(
+                    arrayOf(
+                        "application/vnd.google-earth.kml+xml",
+                        "application/vnd.google-earth.kmz",
+                        "application/gpx+xml",
+                        "application/geo+json",
+                        "application/json",
+                        "application/xml",
+                        "text/xml",
+                        "application/octet-stream",
+                        "*/*"
+                    )
+                )
+            },
             onClearKmlClick = { viewModel.clearImportedFeatures() },
             onOpenUserMapCenter = { showUserMapImportCenter = true },
             mapMode = mapMode,
@@ -2368,7 +2370,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                 viewModel.startSasAreaDownload(currentLat, currentLon, 3.0, 11, 15)
                 android.widget.Toast.makeText(
                     context,
-                    if (isFarsiMode) "دانلود آفلاین محدوده ۳ کیلومتری آغاز شد..." else "Caching 3km area offline...",
+                    "Caching 3km area offline...",
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
             },
@@ -2435,7 +2437,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                     if (!ok) {
                         android.widget.Toast.makeText(
                             context,
-                            if (isFarsiMode) "ابتدا یک پروژه فعال انتخاب کنید!" else "Select or create a project first!",
+                            "Select or create a project first!",
                             android.widget.Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -2487,318 +2489,6 @@ fun MapContent(viewModel: GeologyViewModel) {
         )
 
         // -------------------------------------------------------------
-        // DYNAMIC OVERLAY 5: ADD GEOLOGICAL POINT QUICK-LOG DIALOG
-        // -------------------------------------------------------------
-        if (isAddPointDialogVisible) {
-            AlertDialog(
-                onDismissRequest = { isAddPointDialogVisible = false },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AddLocation, contentDescription = null, tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF))
-                        Text(
-                            text = if (isFarsiMode) "ثبت سریع ایستگاه زمین‌شناسی" else "Quick-Log Geological Station",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color.Black else Color.White,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        val activeProj = activeProject
-                        if (activeProj == null) {
-                            Text(
-                                text = if (isFarsiMode) "پروژه فعالی یافت نشد! لطفاً نسبت به انتخاب یا ساخت پروژه ورودی در بخش تب زمین‌شناسی اقدام فرمایید." else "No active project! Please select or create a project on the 'Geology' tab first.",
-                                fontSize = 11.sp,
-                                color = Color.Red,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else {
-                            Text(
-                                text = if (isFarsiMode) "ثبت ایستگاه جدید در موقعیت هم‌اکنون هدف بر روی نقشه در پروژه فعال: '${activeProj.name}'" else "Add new station at current sight target coordinates in active project: '${activeProj.name}'",
-                                fontSize = 11.sp,
-                                color = if (isOutdoorMode) Color.DarkGray else Color.Gray,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            // Coords Display
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color(0xFFF0F2F1) else Color(0x3300FFE0)),
-                                border = BorderStroke(0.5.dp, if (isOutdoorMode) Color.LightGray else Color(0xFF00E5FF).copy(0.3f))
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val utmResultCoord = UtmConverter.convertLatLngToUtm(pannedCenterLat, pannedCenterLon)
-                                    Text(
-                                        text = if (isFarsiMode) "موقعیت زمین: ${String.format(Locale.US, "%.8f", pannedCenterLat)}°N , ${String.format(Locale.US, "%.8f", pannedCenterLon)}°E" else "Sight target: ${String.format(Locale.US, "%.8f", pannedCenterLat)}°N , ${String.format(Locale.US, "%.8f", pannedCenterLon)}°E", 
-                                        fontSize = 10.5.sp, 
-                                        color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF00FFE0), 
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    Text(
-                                        text = if (isFarsiMode) "سامانه زون مسطحاتی UTM: $utmResultCoord" else "UTM Zone: $utmResultCoord", 
-                                        fontSize = 9.5.sp, 
-                                        color = if (isOutdoorMode) Color.DarkGray else Color.LightGray, 
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                }
-                            }
-
-                            // Codes details
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = quickStationPrefix,
-                                    onValueChange = { quickStationPrefix = it },
-                                    label = { Text(if (isFarsiMode) "پیشوند هدر" else "Prefix", fontSize = 9.5.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                                )
-                                OutlinedTextField(
-                                    value = quickStationCode,
-                                    onValueChange = { quickStationCode = it },
-                                    label = { Text(if (isFarsiMode) "کد ایستگاه" else "Station Code", fontSize = 9.5.sp) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(2f),
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                                )
-                            }
-
-                            Divider(color = if (isOutdoorMode) Color.LightGray else Color.White.copy(0.15f))
-
-                            var quickAutoRhr by remember { mutableStateOf(true) }
-                            val lastStructuralObs = remember(filteredStations, allObservationsList) {
-                                val latestStIds = filteredStations.sortedByDescending { it.id }.map { it.id }
-                                latestStIds.firstNotNullOfOrNull { sid ->
-                                    allObservationsList.lastOrNull { it.stationId == sid && (it.strike != null || it.dip != null) }
-                                } ?: allObservationsList.lastOrNull { it.strike != null || it.dip != null }
-                            }
-
-                            // Structural Category switcher + Smart Prefill / RHR
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    if (isFarsiMode) "ساختار زمین‌شناسی:" else "Structural Feature:",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOutdoorMode) Color.Black else Color.LightGray
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (lastStructuralObs != null) {
-                                        AssistChip(
-                                            onClick = {
-                                                quickObsType = when {
-                                                    lastStructuralObs.observationType.contains("Fault", ignoreCase = true) -> "Fault"
-                                                    lastStructuralObs.observationType.contains("Joint", ignoreCase = true) -> "Joint"
-                                                    lastStructuralObs.structureType?.contains("fol", ignoreCase = true) == true -> "Foliation"
-                                                    else -> "Bedding"
-                                                }
-                                                lastStructuralObs.strike?.let { s ->
-                                                    quickStrike = s.toString()
-                                                    if (quickAutoRhr) {
-                                                        quickDipDir = String.format(Locale.ROOT, "%03d", (s + 90) % 360)
-                                                    }
-                                                }
-                                                lastStructuralObs.dip?.let { quickDip = it.toString() }
-                                                if (!quickAutoRhr || lastStructuralObs.strike == null) {
-                                                    lastStructuralObs.dipDirection?.let { quickDipDir = it.toString() }
-                                                }
-                                                if (quickNotes.isBlank() && !lastStructuralObs.notes.isNullOrBlank()) {
-                                                    quickNotes = lastStructuralObs.notes
-                                                }
-                                            },
-                                            label = { Text(if (isFarsiMode) "پیش‌فرض قبلی" else "Prefill Last", fontSize = 9.5.sp) },
-                                            leadingIcon = { Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(13.dp)) },
-                                            modifier = Modifier.height(30.dp).testTag("quick_log_prefill_btn")
-                                        )
-                                    }
-                                    FilterChip(
-                                        selected = quickAutoRhr,
-                                        onClick = {
-                                            quickAutoRhr = !quickAutoRhr
-                                            if (quickAutoRhr) {
-                                                quickStrike.toIntOrNull()?.let { s ->
-                                                    quickDipDir = String.format(Locale.ROOT, "%03d", ((s % 360) + 360 + 90) % 360)
-                                                }
-                                            }
-                                        },
-                                        label = { Text("RHR +90°", fontSize = 9.5.sp) },
-                                        modifier = Modifier.height(30.dp)
-                                    )
-                                }
-                            }
-                            val quickTypes = listOf("None" to "None (Station Only)", "Bedding" to "Bedding", "Joint" to "Joint", "Fault" to "Fault", "Foliation" to "Foliation")
-                            
-                            LazyRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                items(quickTypes) { (keyVal, labelVal) ->
-                                    val active = quickObsType == keyVal
-                                    Box(
-                                        modifier = Modifier
-                                            .heightIn(min = if (isGloveFieldMode) 48.dp else 32.dp)
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (active) (if (isOutdoorMode) Color.Black else Color(0xFF00E5FF)) else (if (isOutdoorMode) Color(0xFFEEEEEE) else Color(0x1BFFFFFF)))
-                                            .clickable { quickObsType = keyVal }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = labelVal,
-                                            fontSize = if (isGloveFieldMode) 11.sp else 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (active) (if (isOutdoorMode) Color.White else Color.Black) else (if (isOutdoorMode) Color.Black else Color.White)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // If not None, let's show the Strike / Dip / Dip Direction numeric inputs!
-                            if (quickObsType != "None") {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    OutlinedTextField(
-                                        value = quickStrike,
-                                        onValueChange = { newVal ->
-                                            quickStrike = newVal
-                                            if (quickAutoRhr) {
-                                                newVal.toIntOrNull()?.let { s ->
-                                                    quickDipDir = String.format(Locale.ROOT, "%03d", ((s % 360) + 360 + 90) % 360)
-                                                }
-                                            }
-                                        },
-                                        label = { Text("Strike", fontSize = 8.5.sp) },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                                    )
-                                    OutlinedTextField(
-                                        value = quickDip,
-                                        onValueChange = { quickDip = it },
-                                        label = { Text("Dip", fontSize = 8.5.sp) },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                                    )
-                                    OutlinedTextField(
-                                        value = quickDipDir,
-                                        onValueChange = { quickDipDir = it },
-                                        label = { Text("Dip Direction", fontSize = 8.5.sp) },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                                    )
-                                }
-                            }
-
-                            // Notes field
-                            OutlinedTextField(
-                                value = quickNotes,
-                                onValueChange = { quickNotes = it },
-                                placeholder = { Text("Field notes, lithological unit, rock textures...", fontSize = 11.sp, color = Color.Gray) },
-                                label = { Text("Field Notes", fontSize = 9.5.sp) },
-                                maxLines = 3,
-                                modifier = Modifier.fillMaxWidth(),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (isOutdoorMode) Color.Black else Color.White),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF))
-                            )
-                        }
-                    }
-                },
-                confirmButton = {
-                    val activeProj = activeProject
-                    if (activeProj != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // Quick Save
-                            Button(
-                                onClick = {
-                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
-                                    if (quickObsType == "None") {
-                                        viewModel.saveStation(activeProj.id, quickStationCode, quickStationPrefix) {
-                                            isAddPointDialogVisible = false
-                                            Toast.makeText(context, "Logged $quickStationCode successfully!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    } else {
-                                        viewModel.saveStationWithObservation(
-                                            projectId = activeProj.id,
-                                            stationCode = quickStationCode,
-                                            prefix = quickStationPrefix,
-                                            obsType = if (quickObsType == "Fault") "Fault" else if (quickObsType == "Joint") "Joint" else "Structure",
-                                            notes = quickNotes,
-                                            photoPath = null,
-                                            strike = quickStrike.toIntOrNull(),
-                                            dip = quickDip.toIntOrNull(),
-                                            dipDirection = quickDipDir.toIntOrNull(),
-                                            faultType = if (quickObsType == "Fault") "Fault Line/Dip Slip" else null,
-                                            jointType = if (quickObsType == "Joint") "Joint Set" else null,
-                                            structureType = if (quickObsType == "Foliation") "Foliation" else if (quickObsType == "Bedding") "Bedding" else null,
-                                            onSaved = {
-                                                isAddPointDialogVisible = false
-                                                Toast.makeText(context, "Logged $quickStationCode with $quickObsType structural orientation successfully!", Toast.LENGTH_SHORT).show()
-                                            }
-                                        )
-                                    }
-                                    quickNotes = ""
-                                },
-                                modifier = Modifier.heightIn(min = if (isGloveFieldMode) 52.dp else 40.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isOutdoorMode) Color.Black else Color(0xFF00E5FF),
-                                    contentColor = if (isOutdoorMode) Color.White else Color.Black
-                                )
-                            ) {
-                                Text("Quick Save", fontSize = if (isGloveFieldMode) 13.sp else 11.sp, fontWeight = FontWeight.Bold)
-                            }
-
-                            // Full Registration Navigation fallback
-                            Button(
-                                onClick = {
-                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
-                                    viewModel.navigateTo(Screen.CreateStation(activeProj.id))
-                                    isAddPointDialogVisible = false
-                                },
-                                modifier = Modifier.heightIn(min = if (isGloveFieldMode) 52.dp else 40.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00B0FF),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text("Full Form", fontSize = if (isGloveFieldMode) 13.sp else 11.sp)
-                            }
-                        }
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { isAddPointDialogVisible = false }) {
-                        Text("Cancel", color = Color.Gray, fontSize = 11.sp)
-                    }
-                },
-                containerColor = if (isOutdoorMode) Color.White else Color(0xFF161B18),
-                textContentColor = if (isOutdoorMode) Color.Black else Color.White,
-                titleContentColor = if (isOutdoorMode) Color.Black else Color.White,
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-
-        // -------------------------------------------------------------
         // BACKGROUND ACCURACY RATIONALE DIALOG
         // -------------------------------------------------------------
         if (showBackgroundLocationRationaleDialog) {
@@ -2806,21 +2496,17 @@ fun MapContent(viewModel: GeologyViewModel) {
                 onDismissRequest = { showBackgroundLocationRationaleDialog = false },
                 title = {
                     Text(
-                        text = if (isFarsiMode) "مجوز پس‌زمینه ردیاب نقشه" else "Background Tracking Permission",
+                        text = "Background Tracking Permission",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = if (isOutdoorMode) Color.Black else Color.White
+                        fontSize = 15.sp,
+                        color = if (isOutdoorMode) Color(0xFF0F172A) else Color.White
                     )
                 },
                 text = {
                     Text(
-                        text = if (isFarsiMode) {
-                            "برای ردیابی مسیر گشت‌زنی با حداکثر دقت در زمان قفل بودن صفحه یا خروج از برنامه، لطفا دسترسی لوکیشن را در تنظیمات گوشی روی 'همیشه مجاز باشد' (Allow all the time) قرار دهید.\n\nپس از لمس تایید، به بخش تنظیمات برنامه هدایت می‌شوید تا گزینه همیشه فعال را برگزینید."
-                        } else {
-                            "To capture maximum accuracy paths while walking with your screen locked or using other tools, please set the Location permission to 'Allow all the time' in the system settings.\n\nAfter clicking confirm, you will be redirected to settings."
-                        },
+                        text = "To capture maximum accuracy paths while walking with your screen locked or using other tools, please set Location permission to 'Allow all the time' in system settings.\n\nTap Confirm & Go to open permission settings.",
                         fontSize = 12.sp,
-                        color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
+                        color = if (isOutdoorMode) Color(0xFF334155) else Color(0xFFCBD5E1)
                     )
                 },
                 confirmButton = {
@@ -2842,465 +2528,21 @@ fun MapContent(viewModel: GeologyViewModel) {
                         }
                     ) {
                         Text(
-                            text = if (isFarsiMode) "تایید و انتقال" else "Confirm & Go",
+                            text = "Confirm & Go",
                             fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+                            color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
                         )
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showBackgroundLocationRationaleDialog = false }) {
                         Text(
-                            text = if (isFarsiMode) "انصراف" else "Cancel",
+                            text = "Cancel",
                             color = Color.Gray
                         )
                     }
                 },
-                containerColor = if (isOutdoorMode) Color.White else Color(0xFF1E2220)
-            )
-        }
-
-        // -------------------------------------------------------------
-        // STANDARD TRACK SAVE AND TRACK NAME EDIT DIALOGS
-        // -------------------------------------------------------------
-        if (showSaveDialog) {
-            val saveDlgBg = if (isOutdoorMode) Color.White else Color(0xFF161B18)
-            val saveDlgText = if (isOutdoorMode) Color(0xFF0F172A) else Color.White
-            val saveDlgAccent = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
-            AlertDialog(
-                onDismissRequest = { showSaveDialog = false },
-                title = { Text("End of Recording: Save Track Path", fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("The GPS field path was logged successfully. Specify a tag to save in database journal:", fontSize = 11.sp)
-                        
-                        Card(colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color(0xFFF1F5F9) else Color.Black.copy(0.3f))) {
-                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Estimated Length: ${tempTrackLength.toInt()} meters", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = saveDlgAccent)
-                                Text("Duration: ${tempTrackDuration / 60}m ${tempTrackDuration % 60}s", fontSize = 10.1.sp)
-                                Text("Captured Track Points: ${activePointsList.size} positions", fontSize = 10.sp, color = Color.Gray)
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = newTrackName,
-                            onValueChange = { newTrackName = it },
-                            label = { Text("Track Name", fontSize = 11.sp) },
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = saveDlgAccent)
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.saveTrack(newTrackName, tempTrackPointsJson, tempTrackLength, tempTrackDuration)
-                            showSaveDialog = false
-                            Toast.makeText(context, "Track logged successfully to journal as $newTrackName", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = saveDlgAccent, contentColor = if (isOutdoorMode) Color.White else Color.Black)
-                    ) {
-                        Text("Save to Database")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showSaveDialog = false }) {
-                        Text("Cancel")
-                    }
-                },
-                containerColor = saveDlgBg,
-                textContentColor = saveDlgText,
-                titleContentColor = saveDlgText
-            )
-        }
-
-        if (showEditDialog && editTrackItem != null) {
-            val targetTrack = editTrackItem!!
-            var editColorHex by remember(targetTrack.id) { mutableStateOf(targetTrack.colorHex) }
-            var editStrokeWidth by remember(targetTrack.id) { mutableStateOf(targetTrack.strokeWidth.coerceIn(1f, 12f)) }
-            val trackColorChoices = listOf(
-                "#ff3d00" to Color(0xFFFF3D00),
-                "#00ffe0" to Color(0xFF00FFE0),
-                "#ffeb3b" to Color(0xFFFFEB3B),
-                "#4caf50" to Color(0xFF4CAF50),
-                "#2196f3" to Color(0xFF2196F3),
-                "#e91e63" to Color(0xFFE91E63)
-            )
-            val dlgTextColor = if (isOutdoorMode) Color.Black else Color.White
-            val dlgAccent = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)
-            AlertDialog(
-                onDismissRequest = { showEditDialog = false },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = dlgAccent)
-                        Text(
-                            text = if (isFarsiMode) "ویرایش و استایل مسیر" else "Edit Track & Map Style",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = dlgTextColor
-                        )
-                    }
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isOutdoorMode) Color(0xFFEEEEEE) else Color.Black.copy(alpha = 0.35f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isFarsiMode) "طول: ${targetTrack.lengthMeters.toInt()} متر" else "Len: ${targetTrack.lengthMeters.toInt()} m",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = dlgAccent
-                                )
-                                Text(
-                                    text = if (isFarsiMode) "مدت: ${targetTrack.durationSeconds / 60}m ${targetTrack.durationSeconds % 60}s" else "Dur: ${targetTrack.durationSeconds / 60}m ${targetTrack.durationSeconds % 60}s",
-                                    fontSize = 10.5.sp,
-                                    color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = editTrackItemName,
-                            onValueChange = { editTrackItemName = it },
-                            label = { Text(if (isFarsiMode) "نام مسیر" else "Track Name", fontSize = 11.sp) },
-                            singleLine = true,
-                            textStyle = TextStyle(color = dlgTextColor, fontSize = 13.sp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = dlgAccent,
-                                unfocusedBorderColor = Color.Gray
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("edit_track_name_input")
-                        )
-
-                        Text(
-                            text = if (isFarsiMode) "رنگ مسیر روی نقشه:" else "Track Color on Map:",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            trackColorChoices.forEach { (hex, swatch) ->
-                                val isSel = editColorHex.equals(hex, ignoreCase = true)
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .background(swatch, CircleShape)
-                                        .border(
-                                            width = if (isSel) 3.dp else 1.dp,
-                                            color = if (isSel) dlgTextColor else Color.Gray.copy(alpha = 0.4f),
-                                            shape = CircleShape
-                                        )
-                                        .clickable { editColorHex = hex },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isSel) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = if (hex == "#ffeb3b" || hex == "#00ffe0") Color.Black else Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isFarsiMode) "ضخامت خط:" else "Stroke Width:",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
-                            )
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", editStrokeWidth)} px",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = dlgAccent
-                            )
-                        }
-                        Slider(
-                            value = editStrokeWidth,
-                            onValueChange = { editStrokeWidth = it },
-                            valueRange = 1f..12f,
-                            colors = SliderDefaults.colors(thumbColor = dlgAccent, activeTrackColor = dlgAccent)
-                        )
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val finalName = editTrackItemName.trim().ifBlank { targetTrack.name }
-                            viewModel.updateTrackStyling(targetTrack.id, finalName, editColorHex, editStrokeWidth)
-                            showEditDialog = false
-                            Toast.makeText(
-                                context,
-                                if (isFarsiMode) "مسیر با نام و استایل جدید ذخیره شد" else "Track name & styling saved!",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = dlgAccent,
-                            contentColor = if (isOutdoorMode) Color.White else Color.Black
-                        ),
-                        modifier = Modifier.testTag("save_track_style_btn")
-                    ) {
-                        Text(if (isFarsiMode) "ذخیره تغییرات" else "Save Changes", fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showEditDialog = false }) {
-                        Text(if (isFarsiMode) "انصراف" else "Cancel", color = Color.Gray)
-                    }
-                },
-                containerColor = if (isOutdoorMode) Color.White else Color(0xFF161B18),
-                textContentColor = dlgTextColor,
-                titleContentColor = dlgTextColor
-            )
-        }
-
-        if (showFormatSelectDialog && shareTrackTarget != null) {
-            val track = shareTrackTarget!!
-            var editName by remember(track) { mutableStateOf(track.name) }
-            var selectedColorHex by remember(track) { mutableStateOf(track.colorHex) }
-            var selectedStrokeWidth by remember(track) { mutableStateOf(track.strokeWidth) }
-            var selectedFormat by remember { mutableStateOf("GPX") }
-
-            AlertDialog(
-                onDismissRequest = { showFormatSelectDialog = false },
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.Default.SettingsInputAntenna, null, tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0))
-                        Text(
-                            text = if (isFarsiMode) "تنظیمات و خروجی مسیر" else "Track Settings & Export",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color.Black else Color.White
-                        )
-                    }
-                },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color(0xFFEEEEEE) else Color.Black.copy(0.3f))
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "${if (isFarsiMode) "طول تخمینی:" else "Length:"} ${track.lengthMeters.toInt()} ${if (isFarsiMode) "متر" else "meters"}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOutdoorMode) Color(0xFF0A2E6E) else Color(0xFF00FFE0)
-                                )
-                                Text(
-                                    text = "${if (isFarsiMode) "مدت زمان:" else "Duration:"} ${track.durationSeconds / 60}m ${track.durationSeconds % 60}s",
-                                    fontSize = 10.5.sp,
-                                    color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
-                                )
-                            }
-                        }
-
-                        OutlinedTextField(
-                            value = editName,
-                            onValueChange = { editName = it },
-                            label = { Text(if (isFarsiMode) "نام مسیر" else "Track Name", fontSize = 11.sp) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0),
-                                unfocusedBorderColor = Color.Gray
-                            ),
-                            textStyle = TextStyle(fontSize = 13.sp, color = if (isOutdoorMode) Color.Black else Color.White),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Text(
-                            text = if (isFarsiMode) "انتخاب رنگ خط روی نقشه:" else "Select Line Color on Map:",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color.DarkGray else Color.Gray
-                        )
-                        val colorChoices = listOf(
-                            "#ff3d00" to Color(0xFFFF3D00),
-                            "#00ffe0" to Color(0xFF00FFE0),
-                            "#ffeb3b" to Color(0xFFFFEB3B),
-                            "#4caf50" to Color(0xFF4CAF50),
-                            "#2196f3" to Color(0xFF2196F3),
-                            "#e91e63" to Color(0xFFE91E63)
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            colorChoices.forEach { (hex, uiColor) ->
-                                val isColorSelected = selectedColorHex.lowercase() == hex.lowercase()
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .background(uiColor, CircleShape)
-                                        .border(
-                                            width = if (isColorSelected) 3.dp else 1.dp,
-                                            color = if (isColorSelected) (if (isOutdoorMode) Color.Black else Color.White) else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { selectedColorHex = hex },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isColorSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = if (hex == "#ffeb3b" || hex == "#00ffe0") Color.Black else Color.White,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isFarsiMode) "ضخامت خط روی نقشه:" else "Line Thickness:",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isOutdoorMode) Color.DarkGray else Color.Gray
-                            )
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", selectedStrokeWidth)} px",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)
-                            )
-                        }
-                        Slider(
-                            value = selectedStrokeWidth,
-                            onValueChange = { selectedStrokeWidth = it },
-                            valueRange = 1f..12f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0),
-                                activeTrackColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)
-                            )
-                        )
-
-                        Button(
-                            onClick = {
-                                viewModel.updateTrackStyling(track.id, editName, selectedColorHex, selectedStrokeWidth)
-                                Toast.makeText(context, if (isFarsiMode) "تغییرات ظاهری مسیر ذخیره شد" else "Track style changes saved to DB", Toast.LENGTH_SHORT).show()
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF12324A),
-                                contentColor = if (isOutdoorMode) Color.White else Color(0xFF00FFE0)
-                            ),
-                            border = BorderStroke(1.dp, (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)).copy(0.4f)),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (isFarsiMode) "ذخیره نام و تنظیمات ظاهری" else "Save Styling & Name", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                        }
-
-                        Divider(color = (if (isOutdoorMode) Color.Black else Color.White).copy(alpha = 0.1f))
-
-                        Text(
-                            text = if (isFarsiMode) "قالب خروجی اشتراک‌گذاری:" else "Export Layout Format:",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isOutdoorMode) Color.DarkGray else Color.Gray
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            listOf("GPX", "KML", "KMZ", "GeoJSON", "TXT").forEach { format ->
-                                val isFormatSelected = selectedFormat == format
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(if (isFormatSelected) (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)) else (if (isOutdoorMode) Color(0xFFEEEEEE) else Color(0x1BFFFFFF)))
-                                        .clickable { selectedFormat = format }
-                                        .padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = format,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isFormatSelected) (if (isOutdoorMode) Color.White else Color.Black) else (if (isOutdoorMode) Color.Black else Color.White)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val parsedPoints = parsePointsJson(track.pointsJson)
-                            if (parsedPoints.isEmpty()) {
-                                Toast.makeText(context, "No points in track to export", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            
-                            when (selectedFormat) {
-                                "GPX" -> {
-                                    val gpxContent = generateGpxString(editName, parsedPoints)
-                                    shareFileWithApps(context, "${editName.replace(" ", "_")}.gpx", "application/gpx+xml", gpxContent)
-                                }
-                                "KML" -> {
-                                    val kmlContent = generateKmlString(editName, parsedPoints)
-                                    shareFileWithApps(context, "${editName.replace(" ", "_")}.kml", "application/vnd.google-earth.kml+xml", kmlContent)
-                                }
-                                "KMZ" -> {
-                                    val kmlContent = generateKmlString(editName, parsedPoints)
-                                    shareKmzFileWithApps(context, "${editName.replace(" ", "_")}.kmz", kmlContent)
-                                }
-                                "GeoJSON" -> {
-                                    val geoJsonContent = generateGeoJsonString(editName, parsedPoints)
-                                    shareFileWithApps(context, "${editName.replace(" ", "_")}.geojson", "application/geo+json", geoJsonContent)
-                                }
-                                "TXT" -> {
-                                    val txtContent = generateTxtString(editName, parsedPoints, track.lengthMeters, track.durationSeconds)
-                                    shareFileWithApps(context, "${editName.replace(" ", "_")}.txt", "text/plain", txtContent)
-                                }
-                            }
-                            showFormatSelectDialog = false
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0), contentColor = if (isOutdoorMode) Color.White else Color.Black)
-                    ) {
-                        Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (isFarsiMode) "اشتراک‌گذاری خروجی" else "Share & Export")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showFormatSelectDialog = false }) {
-                        Text(if (isFarsiMode) "انصراف" else "Cancel", color = if (isOutdoorMode) Color.Black else Color.White)
-                    }
-                },
-                containerColor = if (isOutdoorMode) Color.White else Color(0xFF161B18),
-                textContentColor = if (isOutdoorMode) Color.Black else Color.White,
-                titleContentColor = if (isOutdoorMode) Color.Black else Color.White
+                containerColor = if (isOutdoorMode) Color.White else Color(0xFF1E293B)
             )
         }
 
@@ -3308,10 +2550,12 @@ fun MapContent(viewModel: GeologyViewModel) {
         // IMMERSIVE ACTIVE TAB PANEL OVERLAY
         // -------------------------------------------------------------
         if (activeGisTab != GisTab.MAP) {
-            val overlayBgColor = if (isOutdoorMode) Color(0xFFF0F2F0) else Color(0xFB0A100E)
-            val overlayCardColor = if (isOutdoorMode) Color.White else Color(0xFF141A17)
-            val overlayTextColor = if (isOutdoorMode) Color.Black else Color.White
-            val accentColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00FFE0)
+            BackHandler { activeGisTab = GisTab.MAP }
+            val overlayBgColor = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+            val overlayCardColor = if (isOutdoorMode) Color.White else Color(0xFF1E293B)
+            val overlayTextColor = if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+            val accentColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
+            val accentBtnContent = if (isOutdoorMode) Color.White else Color(0xFF0F172A)
 
             Column(
                 modifier = Modifier
@@ -3351,7 +2595,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                     }
                 }
 
-                Divider(color = overlayTextColor.copy(alpha = 0.1f))
+                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.1f))
 
                 when (activeGisTab) {
                     GisTab.MAP -> {}
@@ -3375,7 +2619,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                             onClick = { mapMode = MapMode.ONLINE },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (mapMode == MapMode.ONLINE) accentColor else overlayTextColor.copy(alpha = 0.1f),
-                                                contentColor = if (mapMode == MapMode.ONLINE) Color.Black else overlayTextColor
+                                                contentColor = if (mapMode == MapMode.ONLINE) accentBtnContent else overlayTextColor
                                             ),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -3387,7 +2631,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                             onClick = { mapMode = MapMode.OFFLINE },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (mapMode == MapMode.OFFLINE) accentColor else overlayTextColor.copy(alpha = 0.1f),
-                                                contentColor = if (mapMode == MapMode.OFFLINE) Color.Black else overlayTextColor
+                                                contentColor = if (mapMode == MapMode.OFFLINE) accentBtnContent else overlayTextColor
                                             ),
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -3483,7 +2727,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("CUSTOM XYZ TILE SERVER / سرور دلخواه", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor, letterSpacing = 1.sp)
+                                        Text("CUSTOM XYZ TILE SERVER", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor, letterSpacing = 1.sp)
                                         Text("Override standard maps with custom online layers", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.6f))
                                     }
                                     Switch(
@@ -3516,7 +2760,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         OutlinedTextField(
                                             value = customTileUrl,
                                             onValueChange = { viewModel.setCustomTileUrl(it) },
-                                            label = { Text("XYZ Tile Server URL / آدرس سرور کاشی", fontSize = 10.sp) },
+                                            label = { Text("XYZ Tile Server URL", fontSize = 10.sp) },
                                             placeholder = { Text("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png") },
                                             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = overlayTextColor, fontFamily = FontFamily.Monospace),
                                             singleLine = true,
@@ -3547,7 +2791,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     onClick = {
                                         viewModel.seedDemoDataset(context)
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
+                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = accentBtnContent),
                                     shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -3556,11 +2800,11 @@ fun MapContent(viewModel: GeologyViewModel) {
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 
-                                Divider(color = overlayTextColor.copy(alpha = 0.1f), thickness = 1.dp)
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.1f), thickness = 1.dp)
 
                                 Spacer(modifier = Modifier.height(4.dp))
 
-                                Text("DATABASE STATION IMPORT / وارد کردن ایستگاه‌ها", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                Text("DATABASE STATION IMPORT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                 Text("Import geological points & structures directly from mobile storage. Decodes CSV (must contain Lat, Lon headers), GPX Waypoints, GeoJSON, or standard KML.", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.6f))
                                 
                                 Button(
@@ -3577,7 +2821,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         )
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF12324A),
+                                        containerColor = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF1E3A8A),
                                         contentColor = if (isOutdoorMode) Color.White else accentColor
                                     ),
                                     border = BorderStroke(1.dp, accentColor.copy(0.4f)),
@@ -3622,8 +2866,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 IconButton(
                                                     onClick = {
-                                                        shareTrackTarget = track
-                                                        showFormatSelectDialog = true
+                                                        editTrackItem = track
+                                                        editTrackItemName = track.name
+                                                        showEditDialog = true
                                                     },
                                                     modifier = Modifier.size(28.dp)
                                                 ) {
@@ -3645,7 +2890,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                                     },
                                                     modifier = Modifier.size(28.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFC62828), modifier = Modifier.size(16.dp))
                                                 }
                                             }
                                         }
@@ -3685,7 +2930,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                                     activeGisTab = GisTab.MAP
                                                     Toast.makeText(context, "Navigating to: ${station.stationCode}", Toast.LENGTH_SHORT).show()
                                                 },
-                                                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.Black),
+                                                colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = accentBtnContent),
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                                 shape = RoundedCornerShape(4.dp),
                                                 modifier = Modifier.height(28.dp)
@@ -3707,7 +2952,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(if (isFarsiMode) "تشخیص هویت ماهواره‌ای و دقت گیرنده نظامی GNSS" else "GNSS SATELLITES METRIC LOCK DIAGNOSTIC", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                Text("GNSS SATELLITES METRIC LOCK DIAGNOSTIC", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -3715,26 +2960,26 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (isFarsiMode) "وضعیت فرکانس" else "LOCK STATUS", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
-                                        Text(if (activeSatelliteCount >= 8) (if (isFarsiMode) "قفل نظامی سه بعدی" else "3D MILITARY LOCK") else (if (isFarsiMode) "قفل جی‌پی‌اس ۲ بعدی" else "SPS 2D LOCK"), color = if (activeSatelliteCount >= 8) (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)) else (if (isOutdoorMode) Color(0xFFB45309) else Color(0xFFFBBF24)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("LOCK STATUS", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                        Text(if (activeSatelliteCount >= 8) "3D GNSS LOCK" else "SPS 2D LOCK", color = if (activeSatelliteCount >= 8) (if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)) else (if (isOutdoorMode) Color(0xFFB45309) else Color(0xFFFBBF24)), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (isFarsiMode) "ماهواره فعال" else "SATELLITES", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
-                                        Text(if (isFarsiMode) "$activeSatelliteCount ماهواره" else "$activeSatelliteCount Active", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("SATELLITES", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                        Text("$activeSatelliteCount Active", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(if (isFarsiMode) "خطای مکانی نظامی" else "EST D-ACCY", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
-                                        Text(if (isFarsiMode) "±${String.format(Locale.US, "%.1f", gpsAccuracy)} متر" else "±${String.format(Locale.US, "%.1f", gpsAccuracy)} m", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("EST HORIZ ACCY", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                        Text("±${String.format(Locale.US, "%.1f", gpsAccuracy)} m", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
                                 Text(
-                                    text = if (isFarsiMode) "✓ سیستم پردازش با خطای زیر ۱ متر با مدار بیضوی WGS84 و رفرانس نظامی پانتو گرافیک ارتش" else "✓ Active military standard 1-meter reference processing enabled. Cross-aligned with WGS84 Geographic Ellipsoid projections.",
+                                    text = "✓ Sub-meter WGS84 ellipsoid coordinate processing enabled across field projections.",
                                     fontSize = 8.5.sp,
-                                    color = if (isOutdoorMode) Color.DarkGray else Color.LightGray
+                                    color = if (isOutdoorMode) Color(0xFF334155) else Color(0xFFCBD5E1)
                                 )
 
-                                Divider(color = overlayTextColor.copy(alpha = 0.05f))
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.05f))
 
                                 // Satellites Grid Simulator graphic
                                 Box(
@@ -3775,14 +3020,14 @@ fun MapContent(viewModel: GeologyViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (isFarsiMode) "کنترلر شبیه‌ساز گام‌زنی میدانی" else "WALK SIMULATOR CONTROLS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                Text("WALK SIMULATOR CONTROLS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(if (isFarsiMode) "فعال‌سازی شبیه‌ساز GPS" else "Enable GPS Simulator", color = overlayTextColor, fontSize = 14.sp)
+                                    Text("Enable GPS Simulator", color = overlayTextColor, fontSize = 14.sp)
                                     Switch(
                                         checked = showSimulator,
                                         onCheckedChange = { enabled ->
@@ -3800,8 +3045,8 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(if (isFarsiMode) "گشت‌زنی خودکار زمین‌شناسی" else "Auto-Walk / Continuous Survey", color = overlayTextColor, fontSize = 14.sp)
-                                            Text(if (isFarsiMode) "تغییر موقعیت گام‌به‌گام و همزمان فرکانس بالا" else "Continues tracking path automatically every second", color = overlayTextColor.copy(alpha = 0.5f), fontSize = 10.sp)
+                                            Text("Auto-Walk / Continuous Survey", color = overlayTextColor, fontSize = 14.sp)
+                                            Text("Continues tracking path automatically every second", color = overlayTextColor.copy(alpha = 0.5f), fontSize = 10.sp)
                                         }
                                         Switch(
                                             checked = isAutoWalkEnabled,
@@ -3816,8 +3061,8 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(if (isFarsiMode) "تقویت موقعیت فازی RTK نظامی" else "Military RTK Phase Jitter", color = overlayTextColor, fontSize = 14.sp)
-                                            Text(if (isFarsiMode) "اعمال ریزنوسان تصحیح فازی موج حامل زیر ۱ سانتی‌متر" else "Sub-centimeter microscopic carrier-phase fluctuations", color = overlayTextColor.copy(alpha = 0.5f), fontSize = 10.sp)
+                                            Text("RTK Carrier-Phase Smoothing", color = overlayTextColor, fontSize = 14.sp)
+                                            Text("Sub-centimeter microscopic carrier-phase smoothing", color = overlayTextColor.copy(alpha = 0.5f), fontSize = 10.sp)
                                         }
                                         Switch(
                                             checked = isRtkPhasedBoosterEnabled,
@@ -3847,7 +3092,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                                 onClick = { simulateWalkMove("WEST") },
                                                 modifier = Modifier.size(50.dp).background(overlayTextColor.copy(alpha = 0.1f), CircleShape)
                                             ) {
-                                                Icon(Icons.Default.KeyboardArrowLeft, contentDescription = "West", tint = accentColor)
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "West", tint = accentColor)
                                             }
                                             Box(
                                                 modifier = Modifier
@@ -3861,7 +3106,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                                 onClick = { simulateWalkMove("EAST") },
                                                 modifier = Modifier.size(50.dp).background(overlayTextColor.copy(alpha = 0.1f), CircleShape)
                                             ) {
-                                                Icon(Icons.Default.KeyboardArrowRight, contentDescription = "East", tint = accentColor)
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "East", tint = accentColor)
                                             }
                                         }
                                         Row(horizontalArrangement = Arrangement.Center) {
@@ -3887,7 +3132,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text(
-                                    text = if (isFarsiMode) "تنظیمات سیستمی و سیستم مختصات" else "SYSTEM & RELEGATION CONTROLS",
+                                    text = "COORDINATE & SYSTEM CONTROLS",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor
@@ -3896,17 +3141,17 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 // Coordinate System Selector on Map
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        text = if (isFarsiMode) "سامانه مختصات نقشه پیش‌فرض:" else "Default Map Coord System:",
+                                        text = "Default Map Coordinate System:",
                                         color = overlayTextColor,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     val coordOptions = listOf(
-                                        "WGS84_DECIMAL" to (if (isFarsiMode) "WGS84" else "WGS84"),
-                                        "UTM" to (if (isFarsiMode) "یوتی‌ام" else "UTM"),
-                                        "MGRS" to (if (isFarsiMode) "نظامی MGRS" else "MGRS"),
-                                        "WEB_MERCATOR" to (if (isFarsiMode) "وب مرکاتور" else "Web Mercator"),
-                                        "CUSTOM_EPSG" to (if (isFarsiMode) "کد EPSG" else "Custom EPSG")
+                                        "WGS84_DECIMAL" to "WGS84 Decimal",
+                                        "UTM" to "UTM",
+                                        "MGRS" to "MGRS",
+                                        "WEB_MERCATOR" to "Web Mercator",
+                                        "CUSTOM_EPSG" to "Custom EPSG"
                                     )
                                     coordOptions.forEach { (coordId, label) ->
                                         val isSelected = coordSystemSetting == coordId
@@ -3938,7 +3183,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     if (coordSystemSetting == "CUSTOM_EPSG") {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = if (isFarsiMode) "کد EPSG سه‌بعدی:" else "Custom EPSG Code:",
+                                            text = "Custom EPSG Code:",
                                             color = overlayTextColor,
                                             fontSize = 11.sp
                                         )
@@ -3961,7 +3206,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     }
                                 }
 
-                                Divider(color = overlayTextColor.copy(alpha = 0.05f))
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.05f))
 
                                 // Outdoor mode
                                 Row(
@@ -3980,7 +3225,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     )
                                 }
 
-                                Divider(color = overlayTextColor.copy(alpha = 0.05f))
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.05f))
 
                                 // Real GPS mode vs Simulated GPS Mode
                                 Row(
@@ -3999,7 +3244,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     )
                                 }
 
-                                Divider(color = overlayTextColor.copy(alpha = 0.05f))
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.05f))
 
                                 // Simulator walk speed
                                 Column {
@@ -4049,62 +3294,16 @@ fun MapContent(viewModel: GeologyViewModel) {
             }
         }
 
-        // -------------------------------------------------------------
-        // USER MAP IMPORT & CALIBRATION CENTER BOTTOM SHEET
-        // -------------------------------------------------------------
-        if (showUserMapImportCenter) {
-            androidx.compose.material3.ModalBottomSheet(
-                onDismissRequest = { showUserMapImportCenter = false },
-                containerColor = if (isOutdoorMode) Color.White else Color(0xFF161B18),
-                dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
-                modifier = Modifier.fillMaxHeight(0.92f)
-            ) {
-                com.example.ui.UserMapImportCenterSheet(
-                    viewModel = viewModel,
-                    onDismiss = { showUserMapImportCenter = false },
-                    isOutdoorMode = isOutdoorMode,
-                    mapCenterLat = if (pannedCenterLat != 0.0) pannedCenterLat else currentLat,
-                    mapCenterLon = if (pannedCenterLon != 0.0) pannedCenterLon else currentLon,
-                    onZoomToCoordinates = { lat, lon, zoom ->
-                        pannedCenterLat = lat
-                        pannedCenterLon = lon
-                        lockGpsCenter = false
-                        zoomLevel = zoom
-                        mapPanCommand = MapPanCommand(
-                            seq = System.nanoTime(),
-                            centerLat = lat,
-                            centerLon = lon,
-                            zoom = zoom
-                        )
-                    },
-                    onZoomToBounds = { south, west, north, east ->
-                        val midLat = (south + north) / 2.0
-                        val midLon = (west + east) / 2.0
-                        pannedCenterLat = midLat
-                        pannedCenterLon = midLon
-                        lockGpsCenter = false
-                        mapPanCommand = MapPanCommand(
-                            seq = System.nanoTime(),
-                            centerLat = midLat,
-                            centerLon = midLon,
-                            south = south,
-                            west = west,
-                            north = north,
-                            east = east
-                        )
-                    }
-                )
-            }
-        }
         } // End left map Box
 
         // -------------------------------------------------------------
         // ADAPTIVE TWO-PANE TABLET STATION INSPECTOR (>= 720dp)
         // -------------------------------------------------------------
         if (isTabletTwoPane && activeGisTab == GisTab.MAP) {
-            val paneBg = if (isOutdoorMode) Color(0xFFF6F8F7) else Color(0xFF121815)
-            val paneText = if (isOutdoorMode) Color(0xFF101815) else Color(0xFFF0F4F2)
-            val paneAccent = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF00E5FF)
+            val paneBg = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+            val paneCardBg = if (isOutdoorMode) Color.White else Color(0xFF1E293B)
+            val paneText = if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+            val paneAccent = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
             Surface(
                 modifier = Modifier
                     .width(340.dp)
@@ -4126,13 +3325,13 @@ fun MapContent(viewModel: GeologyViewModel) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isFarsiMode) "بازرس تبلتی صحرا" else "Tablet Field Inspector",
+                                text = "Tablet Field Inspector",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = paneAccent
                             )
                             Text(
-                                text = activeProject?.name ?: (if (isFarsiMode) "همه پروژه‌ها" else "All Projects"),
+                                text = activeProject?.name ?: "All Projects",
                                 fontSize = 11.sp,
                                 color = paneText.copy(alpha = 0.7f),
                                 maxLines = 1
@@ -4149,12 +3348,12 @@ fun MapContent(viewModel: GeologyViewModel) {
                         Button(
                             onClick = { launchStereonetFromMap() },
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = paneAccent, contentColor = if (isOutdoorMode) Color.White else Color.Black),
+                            colors = ButtonDefaults.buttonColors(containerColor = paneAccent, contentColor = if (isOutdoorMode) Color.White else Color(0xFF0F172A)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Icon(Icons.Default.DonutLarge, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (isFarsiMode) "استریونت" else "Stereonet", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Stereonet", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = {
@@ -4166,7 +3365,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         ) {
                             Icon(Icons.Default.Timeline, contentDescription = null, tint = Color(0xFFFF6D00), modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (isFarsiMode) "نیمرخ A-A'" else "Section", fontSize = 11.sp, color = Color(0xFFFF6D00), fontWeight = FontWeight.Bold)
+                            Text("Section", fontSize = 11.sp, color = Color(0xFFFF6D00), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -4182,7 +3381,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color.White else Color(0xFF1A221E)),
+                                colors = CardDefaults.cardColors(containerColor = paneCardBg),
                                 border = BorderStroke(1.dp, paneAccent.copy(alpha = 0.35f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -4196,7 +3395,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         color = paneAccent
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "ارتفاع: ${selected.elevation.toInt()} متر" else "Elevation: ${selected.elevation.toInt()} m",
+                                        text = "Elevation: ${selected.elevation.toInt()} m",
                                         fontSize = 11.sp,
                                         color = paneText.copy(alpha = 0.75f)
                                     )
@@ -4205,7 +3404,7 @@ fun MapContent(viewModel: GeologyViewModel) {
 
                             stObs.forEach { obs ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color.White else Color(0xFF1A221E)),
+                                    colors = CardDefaults.cardColors(containerColor = paneCardBg),
                                     border = BorderStroke(0.8.dp, paneText.copy(alpha = 0.12f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -4253,7 +3452,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                                                 .background(Color.Black.copy(0.7f), CircleShape),
                                                             contentAlignment = Alignment.Center
                                                         ) {
-                                                            Icon(Icons.Default.Brush, contentDescription = "Sketch", tint = Color(0xFF00E5FF), modifier = Modifier.size(11.dp))
+                                                            Icon(Icons.Default.Brush, contentDescription = "Sketch", tint = Color(0xFF60A5FA), modifier = Modifier.size(11.dp))
                                                         }
                                                     }
                                                 }
@@ -4270,20 +3469,20 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text(if (isFarsiMode) "مسیریابی" else "Navigate", fontSize = 11.sp, color = paneText)
+                                Text("Navigate", fontSize = 11.sp, color = paneText)
                             }
                             Button(
                                 onClick = { viewModel.openStationDetailFromMap(selected.id) },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = paneAccent, contentColor = if (isOutdoorMode) Color.White else Color.Black),
+                                colors = ButtonDefaults.buttonColors(containerColor = paneAccent, contentColor = if (isOutdoorMode) Color.White else Color(0xFF0F172A)),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text(if (isFarsiMode) "فرم کامل" else "Full Detail", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("Full Detail", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else {
                         Text(
-                            text = if (isFarsiMode) "یک ایستگاه را روی نقشه یا از فهرست زیر انتخاب کنید (${filteredStations.size}):" else "Tap a station on map or below (${filteredStations.size}):",
+                            text = "Tap a station on map or below (${filteredStations.size}):",
                             fontSize = 11.sp,
                             color = paneText.copy(alpha = 0.75f)
                         )
@@ -4300,7 +3499,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         pannedCenterLon = st.longitude
                                         mapPanCommand = MapPanCommand(seq = System.nanoTime(), centerLat = st.latitude, centerLon = st.longitude, zoom = 17)
                                     },
-                                    colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color.White else Color(0xFF1A221E)),
+                                    colors = CardDefaults.cardColors(containerColor = paneCardBg),
                                     border = BorderStroke(0.8.dp, paneText.copy(alpha = 0.1f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -4332,22 +3531,850 @@ fun MapContent(viewModel: GeologyViewModel) {
         }
         } // End Two-Pane Row
 
-        if (annotatingInspectorPhoto != null) {
-            val (obs, path) = annotatingInspectorPhoto!!
-            com.example.ui.OutcropPhotoAnnotatorDialog(
-                photoPath = path,
-                initialAzimuthDeg = 180,
-                isFarsiMode = isFarsiMode,
-                onDismiss = { annotatingInspectorPhoto = null },
-                onAnnotatedSaved = { savedPath ->
-                    val updatedPaths = (obs.photoPath?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
-                        .map { if (it == path) savedPath else it }
-                        .joinToString(",")
-                    viewModel.updateObservationPhotoPath(obs.id, updatedPaths)
-                    annotatingInspectorPhoto = null
+        LaunchedEffect(annotatingInspectorPhoto) {
+            val (obs, path) = annotatingInspectorPhoto ?: return@LaunchedEffect
+            val opener = openPhotoAnnotator
+            if (opener != null) {
+                opener(
+                    com.example.ui.PhotoAnnotationSession(
+                        photoPath = path,
+                        initialAzimuthDeg = 180,
+                        onDismiss = { annotatingInspectorPhoto = null },
+                        onAnnotatedSaved = { savedPath ->
+                            val updatedPaths = (obs.photoPath?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
+                                .map { if (it == path) savedPath else it }
+                                .joinToString(",")
+                            viewModel.updateObservationPhotoPath(obs.id, updatedPaths)
+                            annotatingInspectorPhoto = null
+                        }
+                    )
+                )
+                annotatingInspectorPhoto = null
+            }
+        }
+        } // End BoxWithConstraints
+    } // End Scaffold
+
+    val fsBg = if (isOutdoorMode) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    val fsCardBg = if (isOutdoorMode) Color.White else Color(0xFF1E293B)
+    val fsText = if (isOutdoorMode) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val fsMuted = if (isOutdoorMode) Color(0xFF475569) else Color(0xFF94A3B8)
+    val fsAccent = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF60A5FA)
+    val fsBtnText = if (isOutdoorMode) Color.White else Color(0xFF0F172A)
+
+    // -------------------------------------------------------------
+    // FULL-SCREEN: USER MAP IMPORT & CALIBRATION CENTER
+    // -------------------------------------------------------------
+    if (showUserMapImportCenter) {
+        BackHandler { showUserMapImportCenter = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = fsBg
+        ) {
+            com.example.ui.UserMapImportCenterSheet(
+                viewModel = viewModel,
+                onDismiss = { showUserMapImportCenter = false },
+                isOutdoorMode = isOutdoorMode,
+                mapCenterLat = if (pannedCenterLat != 0.0) pannedCenterLat else currentLat,
+                mapCenterLon = if (pannedCenterLon != 0.0) pannedCenterLon else currentLon,
+                onZoomToCoordinates = { lat, lon, zoom ->
+                    pannedCenterLat = lat
+                    pannedCenterLon = lon
+                    lockGpsCenter = false
+                    zoomLevel = zoom
+                    mapPanCommand = MapPanCommand(
+                        seq = System.nanoTime(),
+                        centerLat = lat,
+                        centerLon = lon,
+                        zoom = zoom
+                    )
+                },
+                onZoomToBounds = { south, west, north, east ->
+                    val midLat = (south + north) / 2.0
+                    val midLon = (west + east) / 2.0
+                    pannedCenterLat = midLat
+                    pannedCenterLon = midLon
+                    lockGpsCenter = false
+                    mapPanCommand = MapPanCommand(
+                        seq = System.nanoTime(),
+                        centerLat = midLat,
+                        centerLon = midLon,
+                        south = south,
+                        west = west,
+                        north = north,
+                        east = east
+                    )
                 }
             )
         }
-        } // End BoxWithConstraints
     }
+
+    // -------------------------------------------------------------
+    // FULL-SCREEN: QUICK-LOG GEOLOGICAL STATION
+    // -------------------------------------------------------------
+    if (isAddPointDialogVisible) {
+        BackHandler { isAddPointDialogVisible = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = fsBg
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+            ) {
+                Surface(color = fsCardBg, tonalElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = { isAddPointDialogVisible = false },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Map", tint = fsText)
+                        }
+                        Icon(Icons.Default.AddLocation, contentDescription = null, tint = fsAccent)
+                        Text(
+                            text = "Quick-Log Geological Station",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = fsText,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val activeProj = activeProject
+                    if (activeProj == null) {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = fsCardBg),
+                            border = BorderStroke(1.dp, Color(0xFFC62828))
+                        ) {
+                            Text(
+                                text = "No active project! Please select or create a project in the Projects tab first.",
+                                fontSize = 13.sp,
+                                color = Color(0xFFC62828),
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Log new station at current sight target coordinates in project '${activeProj.name}'",
+                            fontSize = 12.sp,
+                            color = fsMuted
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = fsCardBg),
+                            border = BorderStroke(1.dp, fsAccent.copy(alpha = 0.35f))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val utmResultCoord = UtmConverter.convertLatLngToUtm(pannedCenterLat, pannedCenterLon)
+                                Text(
+                                    text = "Sight target: ${String.format(Locale.US, "%.8f", pannedCenterLat)}°N , ${String.format(Locale.US, "%.8f", pannedCenterLon)}°E",
+                                    fontSize = 12.sp,
+                                    color = fsAccent,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "UTM Zone: $utmResultCoord",
+                                    fontSize = 11.sp,
+                                    color = fsMuted,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = quickStationPrefix,
+                                onValueChange = { quickStationPrefix = it },
+                                label = { Text("Prefix") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent, unfocusedBorderColor = fsMuted)
+                            )
+                            OutlinedTextField(
+                                value = quickStationCode,
+                                onValueChange = { quickStationCode = it },
+                                label = { Text("Station Code") },
+                                singleLine = true,
+                                modifier = Modifier.weight(2f),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent, unfocusedBorderColor = fsMuted)
+                            )
+                        }
+
+                        HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                        var quickAutoRhr by remember { mutableStateOf(true) }
+                        val lastStructuralObs = remember(filteredStations, allObservationsList) {
+                            val latestStIds = filteredStations.sortedByDescending { it.id }.map { it.id }
+                            latestStIds.firstNotNullOfOrNull { sid ->
+                                allObservationsList.lastOrNull { it.stationId == sid && (it.strike != null || it.dip != null) }
+                            } ?: allObservationsList.lastOrNull { it.strike != null || it.dip != null }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Structural Feature",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = fsText
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (lastStructuralObs != null) {
+                                    AssistChip(
+                                        onClick = {
+                                            quickObsType = when {
+                                                lastStructuralObs.observationType.contains("Fault", ignoreCase = true) -> "Fault"
+                                                lastStructuralObs.observationType.contains("Joint", ignoreCase = true) -> "Joint"
+                                                lastStructuralObs.structureType?.contains("fol", ignoreCase = true) == true -> "Foliation"
+                                                else -> "Bedding"
+                                            }
+                                            lastStructuralObs.strike?.let { s ->
+                                                quickStrike = s.toString()
+                                                if (quickAutoRhr) {
+                                                    quickDipDir = String.format(Locale.ROOT, "%03d", (s + 90) % 360)
+                                                }
+                                            }
+                                            lastStructuralObs.dip?.let { quickDip = it.toString() }
+                                            if (!quickAutoRhr || lastStructuralObs.strike == null) {
+                                                lastStructuralObs.dipDirection?.let { quickDipDir = it.toString() }
+                                            }
+                                            if (quickNotes.isBlank() && !lastStructuralObs.notes.isNullOrBlank()) {
+                                                quickNotes = lastStructuralObs.notes
+                                            }
+                                        },
+                                        label = { Text("Prefill Last", fontSize = 11.sp) },
+                                        leadingIcon = { Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(14.dp)) },
+                                        modifier = Modifier.heightIn(min = 36.dp).testTag("quick_log_prefill_btn")
+                                    )
+                                }
+                                FilterChip(
+                                    selected = quickAutoRhr,
+                                    onClick = {
+                                        quickAutoRhr = !quickAutoRhr
+                                        if (quickAutoRhr) {
+                                            quickStrike.toIntOrNull()?.let { s ->
+                                                quickDipDir = String.format(Locale.ROOT, "%03d", ((s % 360) + 360 + 90) % 360)
+                                            }
+                                        }
+                                    },
+                                    label = { Text("RHR +90°", fontSize = 11.sp) },
+                                    modifier = Modifier.heightIn(min = 36.dp)
+                                )
+                            }
+                        }
+
+                        val quickTypes = listOf(
+                            "None" to "None (Station Only)",
+                            "Bedding" to "Bedding",
+                            "Joint" to "Joint",
+                            "Fault" to "Fault",
+                            "Foliation" to "Foliation"
+                        )
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(quickTypes) { (keyVal, labelVal) ->
+                                val active = quickObsType == keyVal
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (active) fsAccent else fsCardBg)
+                                        .border(1.dp, if (active) fsAccent else fsText.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                        .clickable { quickObsType = keyVal }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = labelVal,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) fsBtnText else fsText
+                                    )
+                                }
+                            }
+                        }
+
+                        if (quickObsType != "None") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = quickStrike,
+                                    onValueChange = { newVal ->
+                                        quickStrike = newVal
+                                        if (quickAutoRhr) {
+                                            newVal.toIntOrNull()?.let { s ->
+                                                quickDipDir = String.format(Locale.ROOT, "%03d", ((s % 360) + 360 + 90) % 360)
+                                            }
+                                        }
+                                    },
+                                    label = { Text("Strike (°)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent)
+                                )
+                                OutlinedTextField(
+                                    value = quickDip,
+                                    onValueChange = { quickDip = it },
+                                    label = { Text("Dip (°)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent)
+                                )
+                                OutlinedTextField(
+                                    value = quickDipDir,
+                                    onValueChange = { quickDipDir = it },
+                                    label = { Text("Dip Dir (°)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.weight(1f),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent)
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = quickNotes,
+                            onValueChange = { quickNotes = it },
+                            placeholder = { Text("Field notes, lithological unit, rock textures...", color = fsMuted) },
+                            label = { Text("Field Notes") },
+                            minLines = 3,
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = fsText),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent)
+                        )
+                    }
+                }
+
+                Surface(color = fsCardBg, tonalElevation = 4.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { isAddPointDialogVisible = false },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", color = fsText)
+                        }
+                        val activeProj = activeProject
+                        if (activeProj != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
+                                    viewModel.navigateTo(Screen.CreateStation(activeProj.id))
+                                    isAddPointDialogVisible = false
+                                },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Full Form", fontWeight = FontWeight.Bold, color = fsAccent)
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
+                                    if (quickObsType == "None") {
+                                        viewModel.saveStation(activeProj.id, quickStationCode, quickStationPrefix) {
+                                            isAddPointDialogVisible = false
+                                            Toast.makeText(context, "Logged $quickStationCode successfully!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    } else {
+                                        viewModel.saveStationWithObservation(
+                                            projectId = activeProj.id,
+                                            stationCode = quickStationCode,
+                                            prefix = quickStationPrefix,
+                                            obsType = if (quickObsType == "Fault") "Fault" else if (quickObsType == "Joint") "Joint" else "Structure",
+                                            notes = quickNotes,
+                                            photoPath = null,
+                                            strike = quickStrike.toIntOrNull(),
+                                            dip = quickDip.toIntOrNull(),
+                                            dipDirection = quickDipDir.toIntOrNull(),
+                                            faultType = if (quickObsType == "Fault") "Fault Line/Dip Slip" else null,
+                                            jointType = if (quickObsType == "Joint") "Joint Set" else null,
+                                            structureType = if (quickObsType == "Foliation") "Foliation" else if (quickObsType == "Bedding") "Bedding" else null,
+                                            onSaved = {
+                                                isAddPointDialogVisible = false
+                                                Toast.makeText(context, "Logged $quickStationCode with $quickObsType orientation!", Toast.LENGTH_SHORT).show()
+                                            }
+                                        )
+                                    }
+                                    quickNotes = ""
+                                },
+                                modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText)
+                            ) {
+                                Text("Quick Save", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------
+    // FULL-SCREEN: SAVE RECORDED TRACK PATH
+    // -------------------------------------------------------------
+    if (showSaveDialog) {
+        BackHandler { showSaveDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = fsBg
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+            ) {
+                Surface(color = fsCardBg, tonalElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { showSaveDialog = false }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close", tint = fsText)
+                        }
+                        Icon(Icons.Default.Route, contentDescription = null, tint = fsAccent)
+                        Text(
+                            text = "Save Recorded Track Path",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = fsText
+                        )
+                    }
+                }
+                HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "The GPS field path was logged successfully. Specify a track name to save it to the database journal.",
+                        fontSize = 13.sp,
+                        color = fsMuted
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = fsCardBg),
+                        border = BorderStroke(1.dp, fsAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Estimated Length: ${tempTrackLength.toInt()} meters", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
+                            Text("Duration: ${tempTrackDuration / 60}m ${tempTrackDuration % 60}s", fontSize = 12.sp, color = fsText)
+                            Text("Captured Track Points: ${activePointsList.size} positions", fontSize = 12.sp, color = fsMuted)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newTrackName,
+                        onValueChange = { newTrackName = it },
+                        label = { Text("Track Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = fsText),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent)
+                    )
+                }
+
+                Surface(color = fsCardBg, tonalElevation = 4.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showSaveDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", color = fsText)
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.saveTrack(newTrackName, tempTrackPointsJson, tempTrackLength, tempTrackDuration)
+                                showSaveDialog = false
+                                Toast.makeText(context, "Track logged successfully as $newTrackName", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1.5f).heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText)
+                        ) {
+                            Text("Save to Database", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------
+    // FULL-SCREEN: EDIT TRACK & MAP STYLE
+    // -------------------------------------------------------------
+    if (showEditDialog && editTrackItem != null) {
+        val targetTrack = editTrackItem!!
+        var editColorHex by remember(targetTrack.id) { mutableStateOf(targetTrack.colorHex) }
+        var editStrokeWidth by remember(targetTrack.id) { mutableStateOf(targetTrack.strokeWidth.coerceIn(1f, 12f)) }
+        val trackColorChoices = listOf(
+            "#ff3d00" to Color(0xFFFF3D00),
+            "#0d47a1" to Color(0xFF0D47A1),
+            "#0284c7" to Color(0xFF0284C7),
+            "#15803d" to Color(0xFF15803D),
+            "#eab308" to Color(0xFFEAB308),
+            "#e11d48" to Color(0xFFE11D48)
+        )
+        BackHandler { showEditDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = fsBg
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+            ) {
+                Surface(color = fsCardBg, tonalElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { showEditDialog = false }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close", tint = fsText)
+                        }
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = fsAccent)
+                        Text("Edit Track & Map Style", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = fsText)
+                    }
+                }
+                HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Card(colors = CardDefaults.cardColors(containerColor = fsCardBg)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Length: ${targetTrack.lengthMeters.toInt()} m", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
+                            Text("Duration: ${targetTrack.durationSeconds / 60}m ${targetTrack.durationSeconds % 60}s", fontSize = 12.sp, color = fsMuted)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = editTrackItemName,
+                        onValueChange = { editTrackItemName = it },
+                        label = { Text("Track Name") },
+                        singleLine = true,
+                        textStyle = TextStyle(color = fsText, fontSize = 14.sp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent, unfocusedBorderColor = fsMuted),
+                        modifier = Modifier.fillMaxWidth().testTag("edit_track_name_input")
+                    )
+
+                    Text("Track Color on Map", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        trackColorChoices.forEach { (hex, swatch) ->
+                            val isSel = editColorHex.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(swatch, CircleShape)
+                                    .border(
+                                        width = if (isSel) 3.dp else 1.dp,
+                                        color = if (isSel) fsText else Color.Gray.copy(alpha = 0.4f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { editColorHex = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSel) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected color",
+                                        tint = if (hex == "#eab308") Color.Black else Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Stroke Width", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsText)
+                        Text("${String.format(Locale.US, "%.1f", editStrokeWidth)} px", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
+                    }
+                    Slider(
+                        value = editStrokeWidth,
+                        onValueChange = { editStrokeWidth = it },
+                        valueRange = 1f..12f,
+                        colors = SliderDefaults.colors(thumbColor = fsAccent, activeTrackColor = fsAccent)
+                    )
+                }
+
+                Surface(color = fsCardBg, tonalElevation = 4.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", color = fsText)
+                        }
+                        Button(
+                            onClick = {
+                                val finalName = editTrackItemName.trim().ifBlank { targetTrack.name }
+                                viewModel.updateTrackStyling(targetTrack.id, finalName, editColorHex, editStrokeWidth)
+                                showEditDialog = false
+                                Toast.makeText(context, "Track name & styling saved!", Toast.LENGTH_SHORT).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText),
+                            modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("save_track_style_btn")
+                        ) {
+                            Text("Save Changes", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------
+    // FULL-SCREEN: TRACK SETTINGS & EXPORT
+    // -------------------------------------------------------------
+    if (showFormatSelectDialog && shareTrackTarget != null) {
+        val track = shareTrackTarget!!
+        var editName by remember(track) { mutableStateOf(track.name) }
+        var selectedColorHex by remember(track) { mutableStateOf(track.colorHex) }
+        var selectedStrokeWidth by remember(track) { mutableStateOf(track.strokeWidth.coerceIn(1f, 12f)) }
+        var selectedFormat by remember { mutableStateOf("GPX") }
+        val colorChoices = listOf(
+            "#ff3d00" to Color(0xFFFF3D00),
+            "#0d47a1" to Color(0xFF0D47A1),
+            "#0284c7" to Color(0xFF0284C7),
+            "#15803d" to Color(0xFF15803D),
+            "#eab308" to Color(0xFFEAB308),
+            "#e11d48" to Color(0xFFE11D48)
+        )
+        BackHandler { showFormatSelectDialog = false }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = fsBg
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+            ) {
+                Surface(color = fsCardBg, tonalElevation = 2.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { showFormatSelectDialog = false }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close", tint = fsText)
+                        }
+                        Icon(Icons.Default.SettingsInputAntenna, contentDescription = null, tint = fsAccent)
+                        Text("Track Settings & Export", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = fsText)
+                    }
+                }
+                HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Card(colors = CardDefaults.cardColors(containerColor = fsCardBg)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Length: ${track.lengthMeters.toInt()} meters", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
+                            Text("Duration: ${track.durationSeconds / 60}m ${track.durationSeconds % 60}s", fontSize = 12.sp, color = fsMuted)
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Track Name") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = fsAccent, unfocusedBorderColor = fsMuted),
+                        textStyle = TextStyle(fontSize = 14.sp, color = fsText),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Text("Select Line Color on Map", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        colorChoices.forEach { (hex, uiColor) ->
+                            val isColorSelected = selectedColorHex.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .background(uiColor, CircleShape)
+                                    .border(
+                                        width = if (isColorSelected) 3.dp else 1.dp,
+                                        color = if (isColorSelected) fsText else Color.Gray.copy(alpha = 0.4f),
+                                        shape = CircleShape
+                                    )
+                                    .clickable { selectedColorHex = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isColorSelected) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = "Selected color",
+                                        tint = if (hex == "#eab308") Color.Black else Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Line Thickness", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsText)
+                        Text("${String.format(Locale.US, "%.1f", selectedStrokeWidth)} px", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
+                    }
+                    Slider(
+                        value = selectedStrokeWidth,
+                        onValueChange = { selectedStrokeWidth = it },
+                        valueRange = 1f..12f,
+                        colors = SliderDefaults.colors(thumbColor = fsAccent, activeTrackColor = fsAccent)
+                    )
+
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.updateTrackStyling(track.id, editName, selectedColorHex, selectedStrokeWidth)
+                            Toast.makeText(context, "Track style changes saved to DB", Toast.LENGTH_SHORT).show()
+                        },
+                        border = BorderStroke(1.dp, fsAccent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("Save Styling & Name", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = fsAccent)
+                    }
+
+                    HorizontalDivider(color = fsText.copy(alpha = 0.1f))
+
+                    Text("Export Layout Format", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsText)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("GPX", "KML", "KMZ", "GeoJSON", "TXT").forEach { format ->
+                            val isFormatSelected = selectedFormat == format
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isFormatSelected) fsAccent else fsCardBg)
+                                    .border(1.dp, if (isFormatSelected) fsAccent else fsText.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                    .clickable { selectedFormat = format },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = format,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isFormatSelected) fsBtnText else fsText
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(color = fsCardBg, tonalElevation = 4.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showFormatSelectDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel", color = fsText)
+                        }
+                        Button(
+                            onClick = {
+                                val parsedPoints = parsePointsJson(track.pointsJson)
+                                if (parsedPoints.isEmpty()) {
+                                    Toast.makeText(context, "No points in track to export", Toast.LENGTH_SHORT).show()
+                                    return@Button
+                                }
+                                when (selectedFormat) {
+                                    "GPX" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.gpx", "application/gpx+xml", generateGpxString(editName, parsedPoints))
+                                    "KML" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.kml", "application/vnd.google-earth.kml+xml", generateKmlString(editName, parsedPoints))
+                                    "KMZ" -> shareKmzFileWithApps(context, "${editName.replace(" ", "_")}.kmz", generateKmlString(editName, parsedPoints))
+                                    "GeoJSON" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.geojson", "application/geo+json", generateGeoJsonString(editName, parsedPoints))
+                                    "TXT" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.txt", "text/plain", generateTxtString(editName, parsedPoints, track.lengthMeters, track.durationSeconds))
+                                }
+                                showFormatSelectDialog = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText),
+                            modifier = Modifier.weight(1.5f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Share, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Share & Export", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    } // End Root Box
 }

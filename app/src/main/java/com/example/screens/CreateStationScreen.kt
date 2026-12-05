@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -60,7 +61,6 @@ fun CreateStationScreen(
     val activeProject by viewModel.activeProject.collectAsStateWithLifecycle()
     val coordSystemSetting by viewModel.coordSystemSetting.collectAsStateWithLifecycle()
     val customEpsgCode by viewModel.customEpsgCode.collectAsStateWithLifecycle()
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     
     val prefixes = listOf("LITH", "ALT", "FLT", "STR", "SMP")
     var selectedPrefix by remember { mutableStateOf("LITH") }
@@ -263,26 +263,25 @@ fun CreateStationScreen(
                 showGpsWarningDialog = true
             } else {
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        val bitmap = BitmapFactory.decodeStream(stream)
-                        if (bitmap != null) {
-                            val path = PhotoProcessor.saveAnnotatedImage(
-                                context = context,
-                                baseBitmap = bitmap,
-                                stationCode = generatedCode,
-                                lat = meta.latitude,
-                                lon = meta.longitude,
-                                elevation = meta.elevation ?: gps.elevation,
-                                utmZone = gps.utmZone.ifBlank { "39N" },
-                                utmEasting = gps.utmEasting,
-                                utmNorthing = gps.utmNorthing,
-                                azimuth = sightAzimuth,
-                                timestamp = meta.timestamp ?: System.currentTimeMillis(),
-                                settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
-                            )
-                            if (path != null) {
-                                attachedPhotoPathsList = attachedPhotoPathsList + path
-                            }
+                    val bitmap = PhotoProcessor.decodeSampledBitmap(context, uri, maxDimension = 2048)
+                    if (bitmap != null) {
+                        val path = PhotoProcessor.saveAnnotatedImage(
+                            context = context,
+                            baseBitmap = bitmap,
+                            stationCode = generatedCode,
+                            lat = meta.latitude,
+                            lon = meta.longitude,
+                            elevation = meta.elevation ?: gps.elevation,
+                            utmZone = gps.utmZone.ifBlank { "39N" },
+                            utmEasting = gps.utmEasting,
+                            utmNorthing = gps.utmNorthing,
+                            azimuth = sightAzimuth,
+                            timestamp = meta.timestamp ?: System.currentTimeMillis(),
+                            settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
+                        )
+                        bitmap.recycle()
+                        if (path != null) {
+                            attachedPhotoPathsList = attachedPhotoPathsList + path
                         }
                     }
                 } catch (e: Exception) {
@@ -305,26 +304,25 @@ fun CreateStationScreen(
                     onClick = {
                         showGpsWarningDialog = false
                         try {
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val bitmap = BitmapFactory.decodeStream(stream)
-                                if (bitmap != null) {
-                                    val path = PhotoProcessor.saveAnnotatedImage(
-                                        context = context,
-                                        baseBitmap = bitmap,
-                                        stationCode = generatedCode,
-                                        lat = gps.latitude,
-                                        lon = gps.longitude,
-                                        elevation = gps.elevation,
-                                        utmZone = gps.utmZone.ifBlank { "39N" },
-                                        utmEasting = gps.utmEasting,
-                                        utmNorthing = gps.utmNorthing,
-                                        azimuth = sightAzimuth,
-                                        timestamp = meta?.timestamp ?: System.currentTimeMillis(),
-                                        settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
-                                    )
-                                    if (path != null) {
-                                        attachedPhotoPathsList = attachedPhotoPathsList + path
-                                    }
+                            val bitmap = PhotoProcessor.decodeSampledBitmap(context, uri, maxDimension = 2048)
+                            if (bitmap != null) {
+                                val path = PhotoProcessor.saveAnnotatedImage(
+                                    context = context,
+                                    baseBitmap = bitmap,
+                                    stationCode = generatedCode,
+                                    lat = gps.latitude,
+                                    lon = gps.longitude,
+                                    elevation = gps.elevation,
+                                    utmZone = gps.utmZone.ifBlank { "39N" },
+                                    utmEasting = gps.utmEasting,
+                                    utmNorthing = gps.utmNorthing,
+                                    azimuth = sightAzimuth,
+                                    timestamp = meta?.timestamp ?: System.currentTimeMillis(),
+                                    settings = PhotoProcessor.OverlaySettings(isOverlayEnabled, overlayPosition)
+                                )
+                                bitmap.recycle()
+                                if (path != null) {
+                                    attachedPhotoPathsList = attachedPhotoPathsList + path
                                 }
                             }
                         } catch (e: Exception) {
@@ -353,6 +351,9 @@ fun CreateStationScreen(
         }
     }
 
+    val openPhotoAnnotator = com.example.ui.LocalOpenPhotoAnnotator.current
+
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -398,7 +399,7 @@ fun CreateStationScreen(
                         }
                         Toast.makeText(
                             context,
-                            if (isFarsiMode) "پیش‌فرض‌های آخرین ایستگاه (${lastProjStation.stationCode}) اعمال شد" else "Prefilled from ${lastProjStation.stationCode}",
+                            "Prefilled from ${lastProjStation.stationCode}",
                             Toast.LENGTH_SHORT
                         ).show()
                     },
@@ -408,7 +409,7 @@ fun CreateStationScreen(
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = "Prefill from last station", modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (isFarsiMode) "کپی قبلی" else "Prefill Last", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("Prefill Last", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -552,7 +553,7 @@ fun CreateStationScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = if (isFarsiMode) "ویرایش دستی مختصات" else "Edit Coordinates Manually",
+                                text = "Edit Coordinates Manually",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -595,13 +596,13 @@ fun CreateStationScreen(
                                     )
                                     Column {
                                         Text(
-                                            text = if (isFarsiMode) "کالیبراسیون دقیق (میانگین‌گیری مکانی)" else "GNSS High-Precision Calibrator",
+                                            text = "GNSS High-Precision Calibrator",
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 11.sp,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = if (isFarsiMode) "بهینه‌سازی نویز برای افزایش دقت مختصات" else "Averages spatial samples to maximize coordinate accuracy",
+                                            text = "Averages spatial samples to maximize coordinate accuracy",
                                             fontSize = 8.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -619,7 +620,7 @@ fun CreateStationScreen(
                                         modifier = Modifier.height(30.dp)
                                     ) {
                                         Text(
-                                            text = if (isFarsiMode) "کالیبره" else "Calibrate",
+                                            text = "Calibrate",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -635,7 +636,7 @@ fun CreateStationScreen(
                                         modifier = Modifier.height(30.dp)
                                     ) {
                                         Text(
-                                            text = if (isFarsiMode) "لغو" else "Cancel",
+                                            text = "Cancel",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -647,7 +648,7 @@ fun CreateStationScreen(
                                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                         ) {
                                             Text(
-                                                text = if (isFarsiMode) "کالیبره" else "Calibrated",
+                                                text = "Calibrated",
                                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold
@@ -655,13 +656,13 @@ fun CreateStationScreen(
                                         }
                                         IconButton(
                                             onClick = { isAveragingActive = true },
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Refresh,
                                                 contentDescription = "Recalibrate",
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
                                     }
@@ -676,9 +677,7 @@ fun CreateStationScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (isFarsiMode) 
-                                            "در حال ثبت سیگنال... نمونه $sampleCount از ۱۰" 
-                                            else "Averaging signals... sample $sampleCount of 10",
+                                        text = "Averaging signals... sample $sampleCount of 10",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -693,7 +692,7 @@ fun CreateStationScreen(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 LinearProgressIndicator(
-                                    progress = sampleCount / 10f,
+                                    progress = { sampleCount / 10f },
                                     modifier = Modifier.fillMaxWidth().height(4.dp),
                                     color = MaterialTheme.colorScheme.primary,
                                     trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
@@ -715,9 +714,7 @@ fun CreateStationScreen(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode)
-                                            "کالیبره شد! دقت نهایی: ±${String.format(Locale.US, "%.2f", averagedAccuracy)} متر"
-                                            else "Calibration completed. Accuracy: ±${String.format(Locale.US, "%.2f", averagedAccuracy)} m",
+                                        text = "Calibration completed. Accuracy: ±${String.format(Locale.US, "%.2f", averagedAccuracy)} m",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -839,7 +836,7 @@ fun CreateStationScreen(
                             }
                         }
                         
-                        Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         val isUtmPrimary = coordSystemSetting == "UTM"
                         if (!isUtmPrimary) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -884,7 +881,7 @@ fun CreateStationScreen(
                                 )
                             }
                         }
-                        Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Elevation (Altitude)", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             Text(
@@ -1095,14 +1092,14 @@ fun CreateStationScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (isFarsiMode) "مرحله ۴: ثبت مشاهدات زمین‌شناسی" else "STEP 4: LOG GEOLOGICAL OBSERVATION",
+                            text = "STEP 4: LOG GEOLOGICAL OBSERVATION",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
                             letterSpacing = 1.sp
                         )
                         Text(
-                            text = if (isFarsiMode) "ثبت خودکار مشاهدات از نوع: $obsType" else "Auto-formatted observation of type: $obsType",
+                            text = "Auto-formatted observation of type: $obsType",
                             fontSize = 10.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1112,7 +1109,7 @@ fun CreateStationScreen(
                         contentColor = MaterialTheme.colorScheme.primary
                     ) {
                         Text(
-                            text = if (isFarsiMode) "الزامی (همراه با ایستگاه)" else "Required (With Station)",
+                            text = "Required (With Station)",
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
@@ -1121,7 +1118,7 @@ fun CreateStationScreen(
                 }
 
                 if (includeObservation) {
-                    Divider(thickness = 0.5.dp, modifier = Modifier.padding(vertical = 4.dp))
+                    HorizontalDivider(thickness = 0.5.dp, modifier = Modifier.padding(vertical = 4.dp))
 
                     val lithPicklist = remember(projectPicklists) {
                         (projectPicklists.filter { it.category == "LITHOLOGY" }.map { it.label } + lithologySuggestions).distinct()
@@ -1758,7 +1755,7 @@ fun CreateStationScreen(
 
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isFarsiMode) "آزیموت دید دوربین: ${sightAzimuth}° (${PhotoProcessor.getCompassDirection(sightAzimuth)})" else "Camera Azimuth: ${sightAzimuth}° (${PhotoProcessor.getCompassDirection(sightAzimuth)})",
+                                    text = "Camera Azimuth: ${sightAzimuth}° (${PhotoProcessor.getCompassDirection(sightAzimuth)})",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -1829,7 +1826,7 @@ fun CreateStationScreen(
                                 if (allowed.isNotEmpty() && allowed.none { it.label.equals(catToCheck.second.trim(), ignoreCase = true) }) {
                                     Toast.makeText(
                                         context,
-                                        if (isFarsiMode) "مقدار واردشده باید از فهرست کنترل‌شده پروژه انتخاب شود!" else "Value must match Controlled Project Picklist!",
+                                        "Value must match Controlled Project Picklist!",
                                         Toast.LENGTH_LONG
                                     ).show()
                                     return@Button
@@ -1992,13 +1989,11 @@ fun CreateStationScreen(
         }
     }
 
-    // Fullscreen viewing popup
+    // Fullscreen photo viewer (dedicated overlay surface with BackHandler)
     if (activeViewerPhotoPath != null) {
         val viewerPath = activeViewerPhotoPath!!
-        Dialog(
-            onDismissRequest = { activeViewerPhotoPath = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        BackHandler { activeViewerPhotoPath = null }
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 AsyncImage(
                     model = viewerPath,
@@ -2015,7 +2010,7 @@ fun CreateStationScreen(
                 ) {
                     Icon(Icons.Default.Brush, contentDescription = "Annotate Sketch", modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isFarsiMode) "اسکچ و تفسیر روی عکس" else "Sketch / Annotate Outcrop", fontWeight = FontWeight.Bold)
+                    Text("Sketch / Annotate Outcrop", fontWeight = FontWeight.Bold)
                 }
                 IconButton(
                     onClick = { activeViewerPhotoPath = null },
@@ -2027,22 +2022,24 @@ fun CreateStationScreen(
         }
     }
 
-    if (annotatingPhotoPath != null) {
-        val targetPath = annotatingPhotoPath!!
-        com.example.ui.OutcropPhotoAnnotatorDialog(
-            photoPath = targetPath,
-            initialAzimuthDeg = sightAzimuth,
-            isFarsiMode = isFarsiMode,
-            onDismiss = { annotatingPhotoPath = null },
-            onAnnotatedSaved = { savedPath ->
-                attachedPhotoPathsList = attachedPhotoPathsList.map { if (it == targetPath) savedPath else it }
-                annotatingPhotoPath = null
-                Toast.makeText(
-                    context,
-                    if (isFarsiMode) "اسکچ رخنمون با آزیموت ذخیره شد" else "Annotated outcrop saved",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
+    LaunchedEffect(annotatingPhotoPath) {
+        val targetPath = annotatingPhotoPath ?: return@LaunchedEffect
+        val opener = openPhotoAnnotator
+        if (opener != null) {
+            opener(
+                com.example.ui.PhotoAnnotationSession(
+                    photoPath = targetPath,
+                    initialAzimuthDeg = sightAzimuth,
+                    onDismiss = { annotatingPhotoPath = null },
+                    onAnnotatedSaved = { savedPath ->
+                        attachedPhotoPathsList = attachedPhotoPathsList.map { if (it == targetPath) savedPath else it }
+                        annotatingPhotoPath = null
+                        Toast.makeText(context, "Annotated outcrop saved", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            )
+            annotatingPhotoPath = null
+        }
     }
+    } // End Root Box
 }

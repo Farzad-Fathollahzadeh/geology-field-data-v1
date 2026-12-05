@@ -25,13 +25,13 @@ object GpxParser {
             val doc = builder.parse(inputStream)
 
             val palette = listOf(
-                "#FF1744", // Neon Red
-                "#00E676", // Neon Green
+                "#FF1744", // Vivid Red
+                "#15803D", // Forest Green
                 "#29B6F6", // Bright Blue
-                "#FFEA00", // Bright Yellow
+                "#D97706", // High-Contrast Amber
                 "#D500F9", // Neon Purple
                 "#FF9100", // Bright Orange
-                "#00E5FF"  // Electric Cyan
+                "#0284C7"  // Deep Sky Cyan
             )
 
             // 1. Parse tracks (<trk>)

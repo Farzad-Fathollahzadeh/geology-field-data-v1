@@ -17,6 +17,16 @@
     @androidx.room.Query *;
 }
 
+# Preserve WebView JavascriptInterface bridge in R8 full-mode release builds
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Preserve AndroidX FileProvider paths and Room SQLite entities/DAOs
+-keep class androidx.core.content.FileProvider { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { *; }
+
 # Retrofit, OkHttp, Moshi, and general Kotlin serialization support
 -keepattributes Signature, InnerClasses, EnclosingMethod, AnnotationDefault, *Annotation*
 -keepclassmembers class * {

@@ -15,6 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,8 +107,6 @@ fun HomeDashboardContent(
     var isGuideExpanded by remember { mutableStateOf(false) }
     var activeStep by remember { mutableIntStateOf(1) }
     var homeSubTab by remember { mutableIntStateOf(0) } // 0: Guided Assistant, 1: Active Workspaces, 2: Reference & Links
-    var showSampleTourDialog by remember { mutableStateOf(false) }
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val projectList by viewModel.projects.collectAsStateWithLifecycle()
     val existingSampleProj = remember(projectList) { SampleProjectSeeder.findExistingSampleProject(projectList) }
 
@@ -160,7 +161,7 @@ fun HomeDashboardContent(
                         letterSpacing = 0.5.sp
                     )
                     Text(
-                        text = if (isFarsiMode) "سامانه تخصصی زمین‌شناسی و ژئوتکنیک" else "Advanced GIS & Geotechnical Logger",
+                        text = "Advanced GIS & Geotechnical Logger",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -176,37 +177,11 @@ fun HomeDashboardContent(
                                 .background(MaterialTheme.colorScheme.primary, CircleShape)
                         )
                         Text(
-                            text = if (isFarsiMode) "سنسورهای کالیبره و فیلتر هموارساز کالمن" else "Calibrated Sensors & GPS Kalman Smoothing",
+                            text = "Calibrated Sensors & GPS Kalman Smoothing",
                             fontSize = 8.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                         )
                     }
-                }
-
-                // High-fidelity instant EN/FA Toggle Button
-                Button(
-                    onClick = {
-                        viewModel.setFarsiMode(!isFarsiMode)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = "Change Language",
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isFarsiMode) "English" else "فارسی",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
@@ -225,9 +200,9 @@ fun HomeDashboardContent(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(
-                    Triple(0, if (isFarsiMode) "دستیار گام‌به‌گام" else "Field Wizard", Icons.Default.Terrain),
-                    Triple(1, if (isFarsiMode) "ماژول‌های فعال" else "Workspaces", Icons.Default.Assignment),
-                    Triple(2, if (isFarsiMode) "منابع و راهنما" else "Knowledge", Icons.Default.Assessment)
+                    Triple(0, "Field Wizard", Icons.Default.Terrain),
+                    Triple(1, "Workspaces", Icons.AutoMirrored.Filled.Assignment),
+                    Triple(2, "Knowledge", Icons.Default.Assessment)
                 ).forEach { (idx, label, icon) ->
                     val isSelected = homeSubTab == idx
                     val bg = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
@@ -300,17 +275,13 @@ fun HomeDashboardContent(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isFarsiMode) "پروژه نمونه آموزشی و معرفی کامل امکانات" else "Interactive Sample Project & Feature Guide",
+                                        text = "Interactive Sample Project & Feature Guide",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = if (isFarsiMode) {
-                                            "۶ ایستگاه سونگون، عکس اسکچ‌شده، استریونت، نیمرخ، گمانه RQD و مکانیک سنگ با توضیحات کامل"
-                                        } else {
-                                            "6 Sungun stations, outcrop sketch, stereonet, cross-section, borehole RQD & RMR guide"
-                                        },
+                                        text = "6 Sungun stations, outcrop sketch, stereonet, cross-section, borehole RQD & RMR guide",
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         lineHeight = 14.sp
@@ -323,7 +294,7 @@ fun HomeDashboardContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Button(
-                                    onClick = { showSampleTourDialog = true },
+                                    onClick = { onNavigateToTab(MainTab.SampleTour) },
                                     modifier = Modifier
                                         .weight(1.2f)
                                         .heightIn(min = 48.dp)
@@ -331,10 +302,10 @@ fun HomeDashboardContent(
                                     shape = RoundedCornerShape(10.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (isFarsiMode) "تور و توضیحات کامل" else "Full Feature Tour",
+                                        text = "Full Feature Tour",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -359,11 +330,7 @@ fun HomeDashboardContent(
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = if (existingSampleProj != null) {
-                                            if (isFarsiMode) "ورود به پروژه نمونه" else "Open Demo"
-                                        } else {
-                                            if (isFarsiMode) "بارگذاری نمونه" else "Load Demo"
-                                        },
+                                        text = if (existingSampleProj != null) "Open Demo" else "Load Demo",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -379,7 +346,7 @@ fun HomeDashboardContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "خلاصه آمار صحرایی" else "Field Statistics Overview",
+                            text = "Field Statistics Overview",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -405,10 +372,10 @@ fun HomeDashboardContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            Triple(if (isFarsiMode) "پروژه‌ها" else "Projects", projectsCount, Color(0xFF0D47A1)),
-                            Triple(if (isFarsiMode) "ایستگاه‌ها" else "Stations", stationsCount, Color(0xFFB45309)),
-                            Triple(if (isFarsiMode) "مشاهدات" else "Observations", observationsCount, Color(0xFF880E4F)),
-                            Triple(if (isFarsiMode) "نمونه‌ها" else "Samples", samplesCount, Color(0xFF0277BD))
+                            Triple("Projects", projectsCount, Color(0xFF0D47A1)),
+                            Triple("Stations", stationsCount, Color(0xFFB45309)),
+                            Triple("Observations", observationsCount, Color(0xFF880E4F)),
+                            Triple("Samples", samplesCount, Color(0xFF0277BD))
                         ).forEach { (label, count, color) ->
                             Card(
                                 modifier = Modifier.weight(1f),
@@ -470,14 +437,14 @@ fun HomeDashboardContent(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "دستیار هوشمند صحرایی" else "Smart Field Assistant",
+                                        text = "Smart Field Assistant",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                                 Text(
-                                    text = "${if (isFarsiMode) "گام" else "Step"} $activeStep/4",
+                                    text = "Step $activeStep/4",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -559,36 +526,24 @@ fun HomeDashboardContent(
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     val stepTitle = when (activeStep) {
-                                        1 -> if (isFarsiMode) "۱. تعریف و انتخاب پروژه" else "1. Project Management"
-                                        2 -> if (isFarsiMode) "۲. ثبت ایستگاه نقشه‌برداری" else "2. Create Survey Station"
-                                        3 -> if (isFarsiMode) "۳. ثبت مشاهدات زمین‌شناسی" else "3. Log Geological Observations"
-                                        else -> if (isFarsiMode) "۴. تحلیل داده‌ها و نقشه آفلاین" else "4. Analyze & Offline Mapping"
+                                        1 -> "1. Project Management"
+                                        2 -> "2. Create Survey Station"
+                                        3 -> "3. Log Geological Observations"
+                                        else -> "4. Analyze & Offline Mapping"
                                     }
 
                                     val stepDesc = when (activeStep) {
-                                        1 -> if (isFarsiMode) 
-                                            "هر کمپین صحرایی با ایجاد یک پروژه آغاز می‌شود. در این بخش می‌توانید سیستم مختصات UTM را تنظیم کرده و پروژه‌های قبلی خود را مدیریت کنید."
-                                        else 
-                                            "Every campaign begins with a project. Configure your coordination system (UTM/WGS84), keep track of survey metrics, and easily manage campaigns."
-                                        2 -> if (isFarsiMode)
-                                            "پس از تعریف پروژه، به صحرا رفته و مکان دقیق ایستگاه‌های برداشت خود را از طریق GPS متصل یا وارد کردن مختصات ثبت نمایید."
-                                        else
-                                            "Once inside an active campaign, register observation stations using high-precision Fused GPS/RTK or enter local UTM grid positions."
-                                        3 -> if (isFarsiMode)
-                                            "در این گام می‌توانید انواع ساختارهای زمین‌شناسی (مانند شیب و امتداد لایه‌بندی، درزه‌ها، گسل‌ها) و نمونه سنگ‌ها را با ثبت جزئیات یادداشت کنید."
-                                        else
-                                            "At any active station, collect fracture/joint structural parameters, classify lithology/mineralization, and capture geotechnical notes with photos."
-                                        else -> if (isFarsiMode)
-                                            "بر روی نقشه آفلاین ایستگاه‌های خود را بررسی کرده، از استریونت برای پایداری شیب سنگ استفاده نمایید یا گزارش‌های RMR و Q-system تهیه کنید."
-                                        else
-                                            "Track survey coordinates on an interactive offline mbtiles map, calculate structural stereonet patterns, or compute rock Barton-Q and RMR ratings."
+                                        1 -> "Every campaign begins with a project. Configure your coordination system (UTM/WGS84), keep track of survey metrics, and easily manage campaigns."
+                                        2 -> "Once inside an active campaign, register observation stations using high-precision Fused GPS/RTK or enter local UTM grid positions."
+                                        3 -> "At any active station, collect fracture/joint structural parameters, classify lithology/mineralization, and capture geotechnical notes with photos."
+                                        else -> "Track survey coordinates on an interactive offline mbtiles map, calculate structural stereonet patterns, or compute rock Barton-Q and RMR ratings."
                                     }
 
                                     val actionText = when (activeStep) {
-                                        1 -> if (isFarsiMode) "رفتن به مدیریت پروژه‌ها" else "Go to Project Manager"
-                                        2 -> if (isFarsiMode) "ایجاد یا انتخاب ایستگاه" else "Go to Station Logs"
-                                        3 -> if (isFarsiMode) "ثبت مشاهده در ایستگاه فعال" else "Go to Observation Logging"
-                                        else -> if (isFarsiMode) "باز کردن نقشه و ابزارها" else "Go to Maps & Tools"
+                                        1 -> "Go to Project Manager"
+                                        2 -> "Go to Station Logs"
+                                        3 -> "Go to Observation Logging"
+                                        else -> "Go to Maps & Tools"
                                     }
 
                                     val stepIcon = when (activeStep) {
@@ -704,7 +659,7 @@ fun HomeDashboardContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isFarsiMode) "کارپوشه‌های تخصصی" else "Active Workspaces",
+                            text = "Active Workspaces",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -746,13 +701,13 @@ fun HomeDashboardContent(
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isFarsiMode) "مرکز ورود نقشه‌های اختصاصی کاربر" else "User Map Import & Calibration",
+                                    text = "User Map Import & Calibration",
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = if (isFarsiMode) "ایمپورت MBTiles آفلاین، تصاویر کالیبره زمین‌شناسی با UTM، لایه‌های KML/GPX" else "Import offline MBTiles, UTM-calibrated geological scans & KML/GPX",
+                                    text = "Import offline MBTiles, UTM-calibrated geological scans & KML/GPX",
                                     fontSize = 10.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 14.sp
@@ -767,38 +722,14 @@ fun HomeDashboardContent(
                         }
                     }
 
-                    // Dynamic localized active workspace shortcuts
+                    // Active workspace shortcuts
                     val workspaces = listOf(
-                        Triple(
-                            if (isFarsiMode) "مدیریت پروژه‌ها" else "Project Manager",
-                            if (isFarsiMode) "لیست کمپین‌های صحرایی" else "Projects List",
-                            Icons.Default.Folder
-                        ) to MainTab.GeologicalMapping,
-                        Triple(
-                            if (isFarsiMode) "نقشه‌برداری صحرایی" else "Field Mapping",
-                            if (isFarsiMode) "ثبت ساختارهای زمین‌شناسی" else "Geological Observations",
-                            Icons.Default.Terrain
-                        ) to MainTab.GeologicalMapping,
-                        Triple(
-                            if (isFarsiMode) "لاگ حفاری و گمانه" else "Borehole Core Logging",
-                            if (isFarsiMode) "ثبت نمونه مغزه‌های حفاری" else "Core Runs Log",
-                            Icons.Default.Layers
-                        ) to MainTab.BoreholeLogging,
-                        Triple(
-                            if (isFarsiMode) "مکانیک سنگ و RMR" else "Rock Mechanics & RMR",
-                            if (isFarsiMode) "ارزیابی ژئوتکنیکی توده سنگ" else "Geotech Rate assessment",
-                            Icons.Default.Assessment
-                        ) to MainTab.RockMechanics,
-                        Triple(
-                            if (isFarsiMode) "نقشه آفلاین وب" else "Interactive Web Map",
-                            if (isFarsiMode) "سیستم اطلاعات جغرافیایی GIS" else "Spatial GPS GIS Map",
-                            Icons.Default.Map
-                        ) to MainTab.Map,
-                        Triple(
-                            if (isFarsiMode) "ابزارهای صحرایی" else "Geotech Field Tools",
-                            if (isFarsiMode) "کانی‌شناسی و مبدل‌های تخصصی" else "Mineralogy, Rocks, Converters",
-                            Icons.Default.Build
-                        ) to MainTab.Tools
+                        Triple("Project Manager", "Projects List", Icons.Default.Folder) to MainTab.GeologicalMapping,
+                        Triple("Field Mapping", "Geological Observations", Icons.Default.Terrain) to MainTab.GeologicalMapping,
+                        Triple("Borehole Core Logging", "Core Runs Log", Icons.Default.Layers) to MainTab.BoreholeLogging,
+                        Triple("Rock Mechanics & RMR", "Geotech Rate assessment", Icons.Default.Assessment) to MainTab.RockMechanics,
+                        Triple("Interactive Web Map", "Spatial GPS GIS Map", Icons.Default.Map) to MainTab.Map,
+                        Triple("Geotech Field Tools", "Mineralogy, Rocks, Converters", Icons.Default.Build) to MainTab.Tools
                     )
 
                     // Grid Item Rows
@@ -898,7 +829,7 @@ fun HomeDashboardContent(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "راهنمای کاربری نرم‌افزار" else "Software User Operations Guide",
+                                        text = "Software User Operations Guide",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -917,30 +848,21 @@ fun HomeDashboardContent(
                                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                                     GuideBullet(
                                         number = "1",
-                                        title = if (isFarsiMode) "نقشه‌برداری زمین‌شناسی صحرایی" else "Geological Field Mapping",
-                                        desc = if (isFarsiMode) 
-                                            "آغاز کمپین نقشه‌برداری، ثبت مختصات موقعیت، توصیف مشخصات لیتولوژی، زون آلتراسیون و امتداد/شیب ساختار زمین‌شناسی."
-                                        else 
-                                            "Initialize mapping campaigns, record coordinates, describe primary lithology attributes (Texture, Mineralogy), alterations index, and structure strike/dip angles."
+                                        title = "Geological Field Mapping",
+                                        desc = "Initialize mapping campaigns, record coordinates, describe primary lithology attributes (Texture, Mineralogy), alterations index, and structure strike/dip angles."
                                     )
                                     GuideBullet(
                                         number = "2",
-                                        title = if (isFarsiMode) "لاگر پیشرفته مغزه حفاری" else "Drilling Borehole Core Logger",
-                                        desc = if (isFarsiMode)
-                                            "ثبت پیوسته عملیات گمانه‌زنی و لاگ مغزه. ثبت فواصل ابتدا/انتها و مقدار بازیابی مغزه برای محاسبه در لحظه RQD و نرخ بازیابی."
-                                        else
-                                            "Maintain continuous core runs and daily drilling metrics. Input From/To core run intervals and total core recovered to compute recovery and Rock Quality Designation (RQD) instantly."
+                                        title = "Drilling Borehole Core Logger",
+                                        desc = "Maintain continuous core runs and daily drilling metrics. Input From/To core run intervals and total core recovered to compute recovery and Rock Quality Designation (RQD) instantly."
                                     )
                                     GuideBullet(
                                         number = "3",
-                                        title = if (isFarsiMode) "مکانیک سنگ ژئوتکنیکی" else "Rock Geotechnical Mechanics",
-                                        desc = if (isFarsiMode)
-                                            "ارزیابی توده سنگ با استفاده از شاخص تجربی RMR دوسویه. طبقه‌بندی مقاومت فشاری سنگ، فاصله درزه‌ها، آب زیرزمینی و جهت‌گیری گمانه‌ها."
-                                        else
-                                            "Assess rock masses using the Bieniawski RMR Index. Grade UCS, RQD, joint apertures, roughness, ground water inflows, and tunnels lineation orientations"
+                                        title = "Rock Geotechnical Mechanics",
+                                        desc = "Assess rock masses using the Bieniawski RMR Index. Grade UCS, RQD, joint apertures, roughness, ground water inflows, and tunnels lineation orientations."
                                     )
                                 }
                             }
@@ -974,7 +896,7 @@ fun HomeDashboardContent(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "راهنمای سریع رده‌بندی سنگ‌ها (لیتولوژی)" else "Quick Lithology Classification Reference",
+                                        text = "Quick Lithology Classification Reference",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -993,9 +915,9 @@ fun HomeDashboardContent(
                                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                                     Text(
-                                        text = if (isFarsiMode) "رده‌بندی صحرایی بر اساس بافت و خاستگاه سنگ:" else "Field Identification based on Origin and Texture:",
+                                        text = "Field Identification based on Origin and Texture:",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -1004,19 +926,19 @@ fun HomeDashboardContent(
                                     // Lithology Types Table
                                     listOf(
                                         Triple(
-                                            if (isFarsiMode) "آذرین (Igneous)" else "Igneous Rocks",
-                                            if (isFarsiMode) "بافت بلورین (درشت/ریز بلور)، دانه دانه. اسیدی تا بازی." else "Crystalline texture (coarse/fine). Silicic to mafic range.",
-                                            if (isFarsiMode) "گرانیت، بازالت، دیوریت، آندزیت" else "Granite, Basalt, Diorite, Andesite"
+                                            "Igneous Rocks",
+                                            "Crystalline texture (coarse/fine). Silicic to mafic range.",
+                                            "Granite, Basalt, Diorite, Andesite"
                                         ),
                                         Triple(
-                                            if (isFarsiMode) "رسوبی (Sedimentary)" else "Sedimentary Rocks",
-                                            if (isFarsiMode) "لایه لایه، بافت آواری یا شیمیایی/آلی، حاوی فسیل." else "Layered clastic/chemical/organic, fossiliferous matrices.",
-                                            if (isFarsiMode) "سنگ آهک، ماسه سنگ، کنگلومرا، شیل" else "Limestone, Sandstone, Conglomerate, Shale"
+                                            "Sedimentary Rocks",
+                                            "Layered clastic/chemical/organic, fossiliferous matrices.",
+                                            "Limestone, Sandstone, Conglomerate, Shale"
                                         ),
                                         Triple(
-                                            if (isFarsiMode) "دگرگونی (Metamorphic)" else "Metamorphic Rocks",
-                                            if (isFarsiMode) "دارای ساختار فولیاسیون، تورق، نواربندی موازی دانه ها." else "Foliated, schistose, or banded alignment of minerals.",
-                                            if (isFarsiMode) "شیست، گنیس، مرمر، کوارتزیت" else "Schist, Gneiss, Marble, Quartzite"
+                                            "Metamorphic Rocks",
+                                            "Foliated, schistose, or banded alignment of minerals.",
+                                            "Schist, Gneiss, Marble, Quartzite"
                                         )
                                     ).forEach { (rockClass, textures, examples) ->
                                         Column(
@@ -1030,7 +952,7 @@ fun HomeDashboardContent(
                                             Text(textures, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             Spacer(Modifier.height(2.dp))
                                             Text(
-                                                text = "${if (isFarsiMode) "نمونه‌ها: " else "Examples: "} $examples",
+                                                text = "Examples: $examples",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = MaterialTheme.colorScheme.primary
@@ -1069,7 +991,7 @@ fun HomeDashboardContent(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "راهنمای فرمول شاخص کیفی Barton Q" else "Barton Q-System Rating Reference",
+                                        text = "Barton Q-System Rating Reference",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -1088,7 +1010,7 @@ fun HomeDashboardContent(
                                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                                     
                                     Box(
                                         modifier = Modifier
@@ -1109,18 +1031,18 @@ fun HomeDashboardContent(
                                     listOf(
                                         Triple(
                                             "RQD / Jn",
-                                            if (isFarsiMode) "اندازه بلوک‌های سنگ (RQD: شاخص کیفیت، Jn: عدد درزه‌داری)" else "Block size index (RQD: Rock Quality, Jn: Joint sets)",
-                                            if (isFarsiMode) "Jn از 0.5 (سنگ بدون درزه) تا 20 (سنگ خرد شده)" else "Jn ranges from 0.5 (massive) to 20 (crushed rock)"
+                                            "Block size index (RQD: Rock Quality, Jn: Joint sets)",
+                                            "Jn ranges from 0.5 (massive) to 20 (crushed rock)"
                                         ),
                                         Triple(
                                             "Jr / Ja",
-                                            if (isFarsiMode) "مقاومت برشی درزه‌ها (Jr: زبری درزه، Ja: هوازدگی/پرشدگی)" else "Joint shear strength (Jr: Roughness, Ja: Alteration/Infill)",
-                                            if (isFarsiMode) "سطح زبر ناهموار با پرشدگی کلسیتی مقاومت بهتری دارد." else "Rough, undulating surfaces with hard mineral infills are optimal."
+                                            "Joint shear strength (Jr: Roughness, Ja: Alteration/Infill)",
+                                            "Rough, undulating surfaces with hard mineral infills are optimal."
                                         ),
                                         Triple(
                                             "Jw / SRF",
-                                            if (isFarsiMode) "فشار فعال آب و تنش مؤثره (Jw: کاهش آب، SRF: کاهش تنش)" else "Active stress / flow (Jw: Water reduction, SRF: Stress reduction)",
-                                            if (isFarsiMode) "Jw از 1.0 (خشک) تا 0.1 (جریان پرفشار آب گسل)" else "Jw ranges from 1.0 (dry) to 0.1 (high pressure flow)"
+                                            "Active stress / flow (Jw: Water reduction, SRF: Stress reduction)",
+                                            "Jw ranges from 1.0 (dry) to 0.1 (high pressure flow)"
                                         )
                                     ).forEach { (term, formulaDesc, valueGuide) ->
                                         Column(
@@ -1175,7 +1097,7 @@ fun HomeDashboardContent(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (isFarsiMode) "علائم اختصاری نقشه‌برداری زمین‌شناسی" else "Structural Mapping Symbols",
+                                        text = "Structural Mapping Symbols",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
@@ -1194,14 +1116,14 @@ fun HomeDashboardContent(
                                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
                                     
                                     listOf(
-                                        Triple("LITH", if (isFarsiMode) "لیتولوژی / واحد سنگ‌شناسی اصلی" else "Primary lithology geological rock formation unit", Color(0xFF1E88E5)),
-                                        Triple("ALT", if (isFarsiMode) "زون دگرسانی / آلتراسیون معدنی" else "Mineral alteration zone index mapping", Color(0xFFE57373)),
-                                        Triple("FLT", if (isFarsiMode) "گسل‌ها / پهنه‌های برشی ساختاری" else "Fault structures and shear deformation zone boundaries", Color(0xFFD32F2F)),
-                                        Triple("STR", if (isFarsiMode) "لایه‌بندی و شیب ساختاری (Bedding)" else "Bedding planes strike and dip measurement", Color(0xFF388E3C)),
-                                        Triple("SMP", if (isFarsiMode) "نقطه نمونه‌برداری صحرایی" else "Field rock chip / grab core sampling location", Color(0xFFF57C00))
+                                        Triple("LITH", "Primary lithology geological rock formation unit", Color(0xFF0D47A1)),
+                                        Triple("ALT", "Mineral alteration zone index mapping", Color(0xFFC62828)),
+                                        Triple("FLT", "Fault structures and shear deformation zone boundaries", Color(0xFFD32F2F)),
+                                        Triple("STR", "Bedding planes strike and dip measurement", Color(0xFF15803D)),
+                                        Triple("SMP", "Field rock chip / grab core sampling location", Color(0xFFD97706))
                                     ).forEach { (code, desc, color) ->
                                         Row(
                                             modifier = Modifier
@@ -1229,13 +1151,10 @@ fun HomeDashboardContent(
                     }
 
                     Spacer(modifier = Modifier.height(4.dp))
-                    Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
                     Text(
-                        text = if (isFarsiMode) 
-                            "GeoField Pro یک ابزار ماژولار و بسیار دقیق برای برداشت اطلاعات آفلاین زمین‌شناسی صحرایی و مهندسی است که جهت استفاده زمین‌شناسان، مهندسین معدن و کارشناسان اکتشاف توسعه یافته است."
-                        else 
-                            "GeoField Pro is a modular, high-precision offline GIS logging and geotech analyzer tool engineered for field geologists, mining engineers, and exploration geophysicists.",
+                        text = "GeoField Pro is a modular, high-precision offline GIS logging and geotech analyzer tool engineered for field geologists, mining engineers, and exploration geophysicists.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -1258,23 +1177,13 @@ fun HomeDashboardContent(
                         AssistChip(
                             onClick = { uriHandler.openUri("https://t.me/geofield_pro") },
                             label = { Text("Telegram Support", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                            leadingIcon = { Icon(Icons.Default.Send, contentDescription = "Telegram", modifier = Modifier.size(12.dp)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Telegram", modifier = Modifier.size(12.dp)) },
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
                         )
                     }
                 }
             }
         }
-    }
-
-    if (showSampleTourDialog) {
-        com.example.screens.SampleProjectTourDialog(
-            viewModel = viewModel,
-            context = context,
-            isFarsiMode = isFarsiMode,
-            onNavigateToTab = onNavigateToTab,
-            onDismiss = { showSampleTourDialog = false }
-        )
     }
 }
 

@@ -44,6 +44,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,7 +103,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeSetting by viewModel.themeSetting.collectAsStateWithLifecycle()
             val fontSizeSetting by viewModel.fontSizeSetting.collectAsStateWithLifecycle()
-            val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
             
             MyApplicationTheme(themeSetting = themeSetting) {
                 val currentDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -114,10 +117,9 @@ class MainActivity : ComponentActivity() {
                         fontScale = currentDensity.fontScale * scaleMultiplier
                     )
                 }
-                val layoutDirection = if (isFarsiMode) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalDensity provides customDensity,
-                    androidx.compose.ui.platform.LocalLayoutDirection provides layoutDirection
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
                 ) {
                     val backgroundColor = MaterialTheme.colorScheme.background
 
@@ -177,7 +179,7 @@ fun getGeologyTypeInfo(type: String): GeologyTypeInfo {
         "fault" -> GeologyTypeInfo(
             name = "Fault",
             persianName = "Fault Structure",
-            icon = Icons.Default.CompareArrows, // Shear sliding arrows
+            icon = Icons.AutoMirrored.Filled.CompareArrows, // Shear sliding arrows
             color = Color(0xFFD32F2F), // Tension fracture active red
             description = "Attitude (strike, dip), kinematics, slip, and zone width"
         )
@@ -228,6 +230,8 @@ private fun getScreenDepth(screen: Screen): Int {
         is Screen.ProjectDashboard -> 1
         is Screen.CreateStation -> 2
         is Screen.StationDetail -> 2
+        is Screen.ProjectPicklists -> 2
+        is Screen.ExportProject -> 2
         is Screen.AddObservation -> 3
     }
 }
@@ -250,7 +254,6 @@ fun MainScreenContent(
     val fontSizeSetting by viewModel.fontSizeSetting.collectAsStateWithLifecycle()
     val coordSystemSetting by viewModel.coordSystemSetting.collectAsStateWithLifecycle()
     val customEpsgCode by viewModel.customEpsgCode.collectAsStateWithLifecycle()
-    val isFarsiMode by viewModel.isFarsiModeSetting.collectAsStateWithLifecycle()
     val gpsIntervalSetting by viewModel.gpsIntervalSetting.collectAsStateWithLifecycle()
     val gpsAccuracyLimit by viewModel.gpsAccuracyLimit.collectAsStateWithLifecycle()
     val gpsMinDisplacement by viewModel.gpsMinDisplacement.collectAsStateWithLifecycle()
@@ -270,7 +273,7 @@ fun MainScreenContent(
         if (isRootLocationPermitted) {
             try {
                 val intent = Intent(context, UtmBackgroundService::class.java)
-                context.startService(intent)
+                androidx.core.content.ContextCompat.startForegroundService(context, intent)
             } catch (t: Throwable) {
                 t.printStackTrace()
             }
@@ -286,15 +289,26 @@ fun MainScreenContent(
     val coroutineScope = rememberCoroutineScope()
 
     var activeTab by remember { mutableStateOf(MainTab.Home) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showSettingsDialog by remember { mutableStateOf(false) }
+    var previousTab by remember { mutableStateOf(MainTab.Home) }
+    var activePhotoAnnotation by remember { mutableStateOf<com.example.ui.PhotoAnnotationSession?>(null) }
     var showSplash by remember { mutableStateOf(true) }
+
+    fun openTab(target: MainTab) {
+        if (activeTab != target) {
+            if (target == MainTab.SampleTour || target == MainTab.Settings) {
+                if (activeTab != MainTab.SampleTour && activeTab != MainTab.Settings) {
+                    previousTab = activeTab
+                }
+            }
+            activeTab = target
+        }
+    }
 
     val requestedTab by viewModel.requestedTab.collectAsStateWithLifecycle()
     LaunchedEffect(requestedTab) {
         val target = requestedTab
         if (target != null) {
-            activeTab = target
+            openTab(target)
             viewModel.consumeTabNavigationRequest()
         }
     }
@@ -307,24 +321,39 @@ fun MainScreenContent(
     if (showSplash) {
         GeoFieldSplashScreen()
     } else {
-        // System Back Button Navigation System (active under Mapping tab only)
+        // System Back Button Navigation System
+        BackHandler(enabled = activeTab == MainTab.SampleTour || activeTab == MainTab.Settings) {
+            activeTab = previousTab
+        }
         BackHandler(enabled = activeTab == MainTab.GeologicalMapping && currentScreen != Screen.ProjectList) {
-            when (currentScreen) {
+            when (val screen = currentScreen) {
                 is Screen.CreateProject -> viewModel.navigateTo(Screen.ProjectList)
                 is Screen.ProjectDashboard -> viewModel.navigateTo(Screen.ProjectList)
-                is Screen.CreateStation -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: 0))
+                is Screen.CreateStation -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: screen.projectId))
                 is Screen.StationDetail -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: 0))
-                is Screen.AddObservation -> viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: 0))
+                is Screen.ProjectPicklists -> viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId))
+                is Screen.ExportProject -> viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId))
+                is Screen.AddObservation -> viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: screen.stationId))
                 else -> viewModel.navigateTo(Screen.ProjectList)
             }
         }
+        BackHandler(
+            enabled = activeTab != MainTab.Home &&
+                activeTab != MainTab.SampleTour &&
+                activeTab != MainTab.Settings &&
+                !(activeTab == MainTab.GeologicalMapping && currentScreen != Screen.ProjectList)
+        ) {
+            activeTab = MainTab.Home
+        }
 
-        val mappingTitle = when (val screen = currentScreen) {
+        val mappingTitle = when (currentScreen) {
             is Screen.ProjectList -> "Geological Mapping Projects"
             is Screen.CreateProject -> "Create New Project"
             is Screen.ProjectDashboard -> activeProject?.name ?: "Active Project"
             is Screen.CreateStation -> "Add Survey Station"
             is Screen.StationDetail -> activeStation?.stationCode ?: "Station Details"
+            is Screen.ProjectPicklists -> "Controlled Picklists"
+            is Screen.ExportProject -> "Export Project Datasets"
             is Screen.AddObservation -> "Log Field Observation"
         }
 
@@ -333,164 +362,264 @@ fun MainScreenContent(
             MainTab.GeologicalMapping -> mappingTitle
             MainTab.BoreholeLogging -> "Borehole Core Logging"
             MainTab.RockMechanics -> "Rock Geotechnical Mechanics"
-            MainTab.Stereonet -> if (isFarsiMode) "تحلیل استریونت دوبعدی" else "2D Kinematic Stereonet Analyser"
+            MainTab.Stereonet -> "2D Kinematic Stereonet Analyser"
             MainTab.Map -> "Spatial Navigation Map"
             MainTab.Tools -> "Geotech Field Tools"
+            MainTab.SampleTour -> "Sample Project Guide"
+            MainTab.Settings -> "Settings & Data Hub"
         }
 
-        Scaffold(
-            topBar = {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text(
-                                    text = topBarTitle,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                if (activeProject != null) {
+        CompositionLocalProvider(
+            com.example.ui.LocalOpenPhotoAnnotator provides { session ->
+                activePhotoAnnotation = session
+            }
+        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavigationRail = maxWidth >= 600.dp
+            val isCampSelected = activeTab == MainTab.GeologicalMapping ||
+                                 activeTab == MainTab.BoreholeLogging ||
+                                 activeTab == MainTab.RockMechanics ||
+                                 activeTab == MainTab.Stereonet
+
+            Scaffold(
+                topBar = {
+                    Column {
+                        TopAppBar(
+                            title = {
+                                Column {
                                     Text(
-                                        text = activeProject?.name ?: "",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Medium
+                                        text = topBarTitle,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground
                                     )
-                                }
-                            }
-                        },
-                        navigationIcon = {
-                            if (activeTab == MainTab.Home) {
-                                // Settings button in Home's top-left corner as requested
-                                IconButton(
-                                    onClick = { showSettingsDialog = true },
-                                    modifier = Modifier
-                                        .testTag("settings_button")
-                                        .padding(start = 8.dp)
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Software Settings",
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            } else if (activeTab == MainTab.GeologicalMapping && currentScreen != Screen.ProjectList) {
-                                IconButton(
-                                    onClick = {
-                                        when (currentScreen) {
-                                            is Screen.CreateProject -> viewModel.navigateTo(Screen.ProjectList)
-                                            is Screen.ProjectDashboard -> viewModel.navigateTo(Screen.ProjectList)
-                                            is Screen.CreateStation -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: 0))
-                                            is Screen.StationDetail -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: 0))
-                                            is Screen.AddObservation -> viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: 0))
-                                            else -> viewModel.navigateTo(Screen.ProjectList)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .testTag("back_button")
-                                        .padding(start = 8.dp, end = 4.dp)
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ArrowBack,
-                                        contentDescription = "Go Back",
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                        actions = {
-                            if (activeTab != MainTab.Home) {
-                                IconButton(
-                                    onClick = { showSettingsDialog = true },
-                                    modifier = Modifier.testTag("settings_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Settings,
-                                        contentDescription = "Settings"
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onToggleTheme,
-                                modifier = Modifier.testTag("theme_toggle")
-                            ) {
-                                Icon(
-                                    imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
-                                    contentDescription = "Day/Night theme"
-                                )
-                            }
-                            if (activeTab == MainTab.GeologicalMapping && currentScreen is Screen.ProjectDashboard) {
-                                val activeProjId = activeProject?.id
-                                if (activeProjId != null) {
-                                    IconButton(
-                                        onClick = { showExportDialog = true },
-                                        modifier = Modifier.testTag("export_button")
-                                    ) {
-                                        Icon(Icons.Default.Share, contentDescription = "Export GIS")
+                                    if (activeProject != null && activeTab != MainTab.Settings) {
+                                        Text(
+                                            text = activeProject?.name ?: "",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.Medium
+                                        )
                                     }
                                 }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.background,
-                            titleContentColor = MaterialTheme.colorScheme.onBackground
+                            },
+                            navigationIcon = {
+                                if (activeTab == MainTab.SampleTour || activeTab == MainTab.Settings) {
+                                    IconButton(
+                                        onClick = { activeTab = previousTab },
+                                        modifier = Modifier
+                                            .testTag("back_button")
+                                            .padding(start = 4.dp)
+                                            .size(48.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Go Back",
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                } else if (activeTab == MainTab.Home) {
+                                    // Settings button in Home's top-left corner
+                                    IconButton(
+                                        onClick = { openTab(MainTab.Settings) },
+                                        modifier = Modifier
+                                            .testTag("settings_button")
+                                            .padding(start = 4.dp)
+                                            .size(48.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Settings,
+                                                contentDescription = "Software Settings",
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                } else if (activeTab == MainTab.GeologicalMapping && currentScreen != Screen.ProjectList) {
+                                    IconButton(
+                                        onClick = {
+                                            when (val screen = currentScreen) {
+                                                is Screen.CreateProject -> viewModel.navigateTo(Screen.ProjectList)
+                                                is Screen.ProjectDashboard -> viewModel.navigateTo(Screen.ProjectList)
+                                                is Screen.CreateStation -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: screen.projectId))
+                                                is Screen.StationDetail -> viewModel.navigateTo(Screen.ProjectDashboard(activeProject?.id ?: 0))
+                                                is Screen.ProjectPicklists -> viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId))
+                                                is Screen.ExportProject -> viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId))
+                                                is Screen.AddObservation -> viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: screen.stationId))
+                                                else -> viewModel.navigateTo(Screen.ProjectList)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .testTag("back_button")
+                                            .padding(start = 4.dp)
+                                            .size(48.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(MaterialTheme.colorScheme.secondaryContainer),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Go Back",
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            actions = {
+                                if (activeTab != MainTab.SampleTour) {
+                                    IconButton(
+                                        onClick = { openTab(MainTab.SampleTour) },
+                                        modifier = Modifier.testTag("topbar_sample_tour_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = "Sample Project Guide",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                if (activeTab != MainTab.Home && activeTab != MainTab.Settings) {
+                                    IconButton(
+                                        onClick = { openTab(MainTab.Settings) },
+                                        modifier = Modifier.testTag("settings_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Settings,
+                                            contentDescription = "Settings"
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = onToggleTheme,
+                                    modifier = Modifier.testTag("theme_toggle")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                        contentDescription = "Day/Night theme"
+                                    )
+                                }
+                                if (activeTab == MainTab.GeologicalMapping && currentScreen is Screen.ProjectDashboard) {
+                                    val activeProjId = activeProject?.id
+                                    if (activeProjId != null) {
+                                        IconButton(
+                                            onClick = { viewModel.navigateTo(Screen.ExportProject(activeProjId)) },
+                                            modifier = Modifier.testTag("export_button")
+                                        ) {
+                                            Icon(Icons.Default.Share, contentDescription = "Export GIS")
+                                        }
+                                    }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                titleContentColor = MaterialTheme.colorScheme.onBackground
+                            )
                         )
-                    )
-                }
-            },
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = activeTab == MainTab.Home,
-                        onClick = { activeTab = MainTab.Home },
-                        label = { Text("Home", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        icon = { Icon(Icons.Default.Home, contentDescription = "Home dashboard") }
-                    )
-                    // Consolidated Field Campaigns Tab (Mapping, Borehole, Rock Mechanics)
-                    val isCampSelected = activeTab == MainTab.GeologicalMapping || 
-                                         activeTab == MainTab.BoreholeLogging || 
-                                         activeTab == MainTab.RockMechanics ||
-                                         activeTab == MainTab.Stereonet
-                    NavigationBarItem(
-                        selected = isCampSelected,
-                        onClick = { 
-                            if (!isCampSelected) {
-                                activeTab = MainTab.GeologicalMapping // Default to mapping log
-                            }
-                        },
-                        label = { Text("Geology", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        icon = { Icon(Icons.Default.Assignment, contentDescription = "Geology tasks") }
-                    )
-                    NavigationBarItem(
-                        selected = activeTab == MainTab.Map,
-                        onClick = { activeTab = MainTab.Map },
-                        label = { Text("Map", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        icon = { Icon(Icons.Default.Map, contentDescription = "Interactive grid map") }
-                    )
-                    NavigationBarItem(
-                        selected = activeTab == MainTab.Tools,
-                        onClick = { activeTab = MainTab.Tools },
-                        label = { Text("Tools", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                        icon = { Icon(Icons.Default.Build, contentDescription = "Field tools and contact links") }
-                    )
-                }
-            },
-            contentWindowInsets = WindowInsets.safeDrawing
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+                    }
+                },
+                bottomBar = {
+                    if (!useNavigationRail && activeTab != MainTab.SampleTour && activeTab != MainTab.Settings) {
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = activeTab == MainTab.Home,
+                                onClick = { openTab(MainTab.Home) },
+                                label = { Text("Home", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Home, contentDescription = "Home dashboard") }
+                            )
+                            NavigationBarItem(
+                                selected = isCampSelected,
+                                onClick = {
+                                    if (!isCampSelected) {
+                                        openTab(MainTab.GeologicalMapping)
+                                    }
+                                },
+                                label = { Text("Geology", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.AutoMirrored.Filled.Assignment, contentDescription = "Geology tasks") }
+                            )
+                            NavigationBarItem(
+                                selected = activeTab == MainTab.Map,
+                                onClick = { openTab(MainTab.Map) },
+                                label = { Text("Map", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Map, contentDescription = "Interactive grid map") }
+                            )
+                            NavigationBarItem(
+                                selected = activeTab == MainTab.Tools,
+                                onClick = { openTab(MainTab.Tools) },
+                                label = { Text("Tools", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Build, contentDescription = "Field tools and contact links") }
+                            )
+                        }
+                    }
+                },
+                contentWindowInsets = WindowInsets.safeDrawing
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useNavigationRail && activeTab != MainTab.SampleTour && activeTab != MainTab.Settings) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            Spacer(Modifier.height(8.dp))
+                            NavigationRailItem(
+                                selected = activeTab == MainTab.Home,
+                                onClick = { openTab(MainTab.Home) },
+                                label = { Text("Home", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Home, contentDescription = "Home dashboard") }
+                            )
+                            NavigationRailItem(
+                                selected = isCampSelected,
+                                onClick = {
+                                    if (!isCampSelected) {
+                                        openTab(MainTab.GeologicalMapping)
+                                    }
+                                },
+                                label = { Text("Geology", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.AutoMirrored.Filled.Assignment, contentDescription = "Geology tasks") }
+                            )
+                            NavigationRailItem(
+                                selected = activeTab == MainTab.Map,
+                                onClick = { openTab(MainTab.Map) },
+                                label = { Text("Map", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Map, contentDescription = "Interactive grid map") }
+                            )
+                            NavigationRailItem(
+                                selected = activeTab == MainTab.Tools,
+                                onClick = { openTab(MainTab.Tools) },
+                                label = { Text("Tools", fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                icon = { Icon(Icons.Default.Build, contentDescription = "Field tools and contact links") }
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
                 // Workspace Switcher Row: Only show at high-level (not in deep detail/creation forms)
                 val isCampaign = activeTab == MainTab.GeologicalMapping || 
                                   activeTab == MainTab.BoreholeLogging || 
@@ -518,10 +647,10 @@ fun MainScreenContent(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             listOf(
-                                MainTab.GeologicalMapping to (if (isFarsiMode) "برداشت ساختار" else "Joint Mapping"),
-                                MainTab.BoreholeLogging to (if (isFarsiMode) "مغزه حفاری" else "Borehole Core"),
-                                MainTab.RockMechanics to (if (isFarsiMode) "مهندسی توده سنگ" else "Rock Mass"),
-                                MainTab.Stereonet to (if (isFarsiMode) "استریونت ۲بعدی" else "2D Stereonet")
+                                MainTab.GeologicalMapping to "Joint Mapping",
+                                MainTab.BoreholeLogging to "Borehole Core",
+                                MainTab.RockMechanics to "Rock Mass",
+                                MainTab.Stereonet to "2D Stereonet"
                             ).forEach { (tab, label) ->
                                 val isSelected = activeTab == tab
                                 Box(
@@ -556,19 +685,36 @@ fun MainScreenContent(
                             allObservations = allObservationsByState,
                             viewModel = viewModel,
                             context = context,
-                            onNavigateToTab = { activeTab = it }
+                            onNavigateToTab = { openTab(it) }
+                        )
+                    }
+                    MainTab.SampleTour -> {
+                        com.example.screens.SampleProjectTourScreen(
+                            viewModel = viewModel,
+                            context = context,
+                            onNavigateToTab = { openTab(it) },
+                            onDismiss = { activeTab = previousTab }
+                        )
+                    }
+                    MainTab.Settings -> {
+                        com.example.screens.SettingsHubScreen(
+                            viewModel = viewModel,
+                            projectList = projectList,
+                            context = context,
+                            onNavigateToTab = { openTab(it) },
+                            onBack = { activeTab = previousTab }
                         )
                     }
                     MainTab.BoreholeLogging -> {
                         com.example.ui.BoreholeLoggingContent(
                             viewModel = viewModel,
-                            onNavigateToTab = { activeTab = it }
+                            onNavigateToTab = { openTab(it) }
                         )
                     }
                     MainTab.RockMechanics -> {
                         com.example.ui.RockMechanicsContent(
                             viewModel = viewModel,
-                            onNavigateToTab = { activeTab = it }
+                            onNavigateToTab = { openTab(it) }
                         )
                     }
                     MainTab.Stereonet -> {
@@ -600,7 +746,6 @@ fun MainScreenContent(
                         ) { screen ->
                             when (screen) {
                                 is Screen.ProjectList -> {
-                                    var showSampleTourFromList by remember { mutableStateOf(false) }
                                     ProjectListScreen(
                                         projects = projectList,
                                         onSelectProject = {
@@ -613,7 +758,7 @@ fun MainScreenContent(
                                         onDeleteClick = {
                                             viewModel.deleteProject(it)
                                         },
-                                        onOpenSampleTour = { showSampleTourFromList = true },
+                                        onOpenSampleTour = { openTab(MainTab.SampleTour) },
                                         onLoadSampleProject = {
                                             viewModel.loadOrCreateSampleProject(context, forceReload = false) { res ->
                                                 if (res != null) {
@@ -622,15 +767,6 @@ fun MainScreenContent(
                                             }
                                         }
                                     )
-                                    if (showSampleTourFromList) {
-                                        com.example.screens.SampleProjectTourDialog(
-                                            viewModel = viewModel,
-                                            context = context,
-                                            isFarsiMode = isFarsiMode,
-                                            onNavigateToTab = { activeTab = it },
-                                            onDismiss = { showSampleTourFromList = false }
-                                        )
-                                    }
                                 }
                                 is Screen.CreateProject -> {
                                     CreateProjectScreen(
@@ -688,17 +824,32 @@ fun MainScreenContent(
                                         },
                                         coordSystemSetting = coordSystemSetting,
                                         customEpsg = customEpsgCode,
-                                        isFarsiMode = isFarsiMode,
                                         onShowOnMap = {
                                             activeStation?.let { st -> viewModel.openStationOnMap(st) }
                                         }
+                                    )
+                                }
+                                is Screen.ProjectPicklists -> {
+                                    com.example.ui.ProjectPicklistsScreen(
+                                        projectId = screen.projectId,
+                                        projectName = activeProject?.name ?: "",
+                                        viewModel = viewModel,
+                                        onBack = { viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId)) }
+                                    )
+                                }
+                                is Screen.ExportProject -> {
+                                    com.example.screens.ExportProjectScreen(
+                                        project = activeProject,
+                                        viewModel = viewModel,
+                                        context = context,
+                                        onBack = { viewModel.navigateTo(Screen.ProjectDashboard(screen.projectId)) }
                                     )
                                 }
                                 is Screen.AddObservation -> {
                                     AddObservationScreen(
                                         station = activeStation,
                                         onSave = { type, notes, details, sampleTaken, sample ->
-                                            val stId = activeStation?.id ?: 0
+                                            val stId = activeStation?.id ?: screen.stationId
                                             viewModel.saveObservation(
                                                 stationId = stId,
                                                 obsType = type,
@@ -756,13 +907,12 @@ fun MainScreenContent(
                                             }
                                         },
                                         onCancel = {
-                                            viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: 0))
+                                            viewModel.navigateTo(Screen.StationDetail(activeStation?.id ?: screen.stationId))
                                         },
                                         coordSystemSetting = coordSystemSetting,
                                         customEpsg = customEpsgCode,
                                         picklists = activeProjectPicklists,
-                                        isPicklistEnforced = isControlledPicklistEnforced,
-                                        isFarsiMode = isFarsiMode
+                                        isPicklistEnforced = isControlledPicklistEnforced
                                     )
                                 }
                             }
@@ -771,854 +921,32 @@ fun MainScreenContent(
                 }
             }
         }
-    }
+            }
+        }
+        }
 
-        if (showSettingsDialog) {
-            AlertDialog(
-                onDismissRequest = { showSettingsDialog = false },
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "GeoField Settings & Data Hub",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+        val currentPhotoSession = activePhotoAnnotation
+        if (currentPhotoSession != null) {
+            BackHandler {
+                val onDismissCallback = currentPhotoSession.onDismiss
+                activePhotoAnnotation = null
+                onDismissCallback()
+            }
+            com.example.ui.OutcropPhotoAnnotatorScreen(
+                photoPath = currentPhotoSession.photoPath,
+                initialAzimuthDeg = currentPhotoSession.initialAzimuthDeg,
+                onDismiss = {
+                    val onDismissCallback = currentPhotoSession.onDismiss
+                    activePhotoAnnotation = null
+                    onDismissCallback()
                 },
-                text = {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = "Appearance Settings (Outdoor Optimized):",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(2.dp))
-                        }
-
-                        item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    // Theme Setting Selectors
-                                    Text(if (isFarsiMode) "پوسته برنامه:" else "App Theme:", fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        listOf(
-                                            "Light" to (if (isFarsiMode) "☀️ روشن" else "☀️ Light"),
-                                            "Dark" to (if (isFarsiMode) "🌙 تاریک" else "🌙 Dark"),
-                                            "HighContrast" to (if (isFarsiMode) "🔆 صحرا" else "🔆 Sunlight"),
-                                            "Silver" to (if (isFarsiMode) "🔘 نقره‌ای" else "🔘 Silver")
-                                        ).forEach { (themeId, label) ->
-                                            val isSelected = themeSetting == themeId
-                                            Button(
-                                                onClick = { viewModel.setThemeSetting(themeId) },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                                ),
-                                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
-                                                modifier = Modifier.weight(1f).height(30.dp),
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Text(label, fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(2.dp))
-
-                                    // Font Size Setting Selectors
-                                    Text(if (isFarsiMode) "اندازه قلم:" else "Font Size:", fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        listOf(
-                                            "Standard" to (if (isFarsiMode) "استاندارد" else "Standard"),
-                                            "Large" to (if (isFarsiMode) "بزرگ" else "Large"),
-                                            "Huge" to (if (isFarsiMode) "خیلی بزرگ" else "Huge")
-                                        ).forEach { (sizeId, label) ->
-                                            val isSelected = fontSizeSetting == sizeId
-                                            Button(
-                                                onClick = { viewModel.setFontSizeSetting(sizeId) },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                                ),
-                                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                                                modifier = Modifier.weight(1f).height(30.dp),
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(2.dp))
-
-                                    // Coordinate System Selectors
-                                    Text(
-                                        text = if (isFarsiMode) "سیستم نمایش مختصات:" else "Display Coordinate System:",
-                                    )
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    // GPS Battery / Accuracy settings selector
-                                    Text(
-                                        text = if (isFarsiMode) "بهینه‌ساز باتری GPS / نرخ فواصل:" else "GPS Battery Save & Accuracy Mode:",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.5.sp
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        listOf(
-                                            "BatterySaver" to (if (isFarsiMode) "🔋 مـوفر باتری" else "🔋 Saver"),
-                                            "Balanced" to (if (isFarsiMode) "⚖️ مـتـعادل" else "⚖️ Balanced"),
-                                            "UltraPrecise" to (if (isFarsiMode) "⚡ فوق‌دقیق" else "⚡ Precise")
-                                        ).forEach { (modeId, label) ->
-                                            val isSelected = gpsIntervalSetting == modeId
-                                            Button(
-                                                onClick = { viewModel.setGpsIntervalSetting(modeId, context) },
-                                                colors = ButtonDefaults.buttonColors(
-                                                    containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                                ),
-                                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
-                                                modifier = Modifier.weight(1f).height(30.dp),
-                                                shape = RoundedCornerShape(4.dp)
-                                            ) {
-                                                Text(label, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-
-                                    Text(
-                                        text = when (gpsIntervalSetting) {
-                                            "BatterySaver" -> if (isFarsiMode) "عمر باتری حداکثر (بروزرسانی هر ۱۰ ثانیه). مناسب پیاده‌روی طولانی." else "Max Battery Life (10s updates). Perfect for long hikes."
-                                            "UltraPrecise" -> if (isFarsiMode) "دقت فوق‌العاده بالا (بروزرسانی هر ۱ ثانیه). مصرف شدید باتری." else "High Accuracy (1s updates). Stronger battery draw."
-                                            else -> if (isFarsiMode) "تعادل عالی (بروزرسانی هر ۲.۵ ثانیه با فیلتر فاصله). پیشنهادی." else "Optimal Balance (2.5s updates + distance filters). Recommended."
-                                        },
-                                        fontSize = 8.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-
-                                    Spacer(modifier = Modifier.height(6.dp))
-
-                                    // Advanced GPS Accuracy & Smoothing Settings
-                                    Text(
-                                        text = if (isFarsiMode) "تنظیمات پیشرفته دقت و هموارسازی مسیر:" else "Advanced GPS Precision & Smoothing:",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-
-                                    // Kalman Smoothing Switch
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = if (isFarsiMode) "هموارسازی کالمن (کاهش نوسانات)" else "Kalman Filter Smoothing",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp
-                                            )
-                                            Text(
-                                                text = if (isFarsiMode) "حذف جهش‌های ناگهانی و نویز موقعیت GPS" else "Removes jitter and smooths location tracking",
-                                                fontSize = 8.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Switch(
-                                            checked = isKalmanSmoothingEnabled,
-                                            onCheckedChange = { viewModel.setKalmanSmoothingEnabled(it) },
-                                            modifier = Modifier.scale(0.8f)
-                                        )
-                                    }
-
-                                    // Accuracy Limit Slider
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = if (isFarsiMode) "حداکثر خطای مجاز سیگنال (دقت):" else "Max Signal Error Limit:",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "${gpsAccuracyLimit.toInt()} m",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Slider(
-                                            value = gpsAccuracyLimit,
-                                            onValueChange = { viewModel.setGpsAccuracyLimit(it) },
-                                            valueRange = 5f..50f,
-                                            modifier = Modifier.height(24.dp)
-                                        )
-                                        Text(
-                                            text = if (isFarsiMode) "نقاط با خطای بیشتر از این مقدار ذخیره نمی‌شوند" else "Coordinates with worse accuracy than this will be filtered out",
-                                            fontSize = 7.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(2.dp))
-
-                                    // Min Displacement Slider
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = if (isFarsiMode) "حداقل فاصله جابجایی برای ثبت:" else "Min Displacement Filter:",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = "${String.format(Locale.US, "%.1f", gpsMinDisplacement)} m",
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        Slider(
-                                            value = gpsMinDisplacement,
-                                            onValueChange = { viewModel.setGpsMinDisplacement(it) },
-                                            valueRange = 0.5f..10.0f,
-                                            modifier = Modifier.height(24.dp)
-                                        )
-                                        Text(
-                                            text = if (isFarsiMode) "جلوگیری از انباشت نویز موقعیت در حالت ایستاده" else "Prevents static GPS drift buildup when stationary",
-                                            fontSize = 7.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-
-                                    // Coordinate System Selectors
-                                    Text(
-                                        text = if (isFarsiMode) "سیستم نمایش مختصات:" else "Display Coordinate System:",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        val coordOptions = listOf(
-                                            "WGS84_DECIMAL" to (if (isFarsiMode) "WGS84" else "WGS84"),
-                                            "UTM" to (if (isFarsiMode) "UTM" else "UTM"),
-                                            "MGRS" to (if (isFarsiMode) "MGRS" else "MGRS"),
-                                            "WEB_MERCATOR" to (if (isFarsiMode) "وب مرکاتور" else "Web Mercator"),
-                                            "CUSTOM_EPSG" to (if (isFarsiMode) "EPSG سفارشی" else "Custom EPSG")
-                                        )
-                                        coordOptions.forEach { (coordId, label) ->
-                                            val isSelected = coordSystemSetting == coordId
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { viewModel.setCoordSystemSetting(coordId) }
-                                                    .padding(vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                RadioButton(
-                                                    selected = isSelected,
-                                                    onClick = { viewModel.setCoordSystemSetting(coordId) },
-                                                    modifier = Modifier.size(32.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = label,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                        }
-                                        if (coordSystemSetting == "CUSTOM_EPSG") {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            OutlinedTextField(
-                                                value = customEpsgCode,
-                                                onValueChange = { viewModel.setCustomEpsgCode(it) },
-                                                label = { Text(if (isFarsiMode) "کد EPSG" else "Custom EPSG Code") },
-                                                placeholder = { Text("e.g. 32639") },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Divider()
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Database Maintenance & Demo Seeder:",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Load extensive exploratory and hypothetical demo data to test and master core logging drills, geological mappings, fault lines, and porphyry mineralization scenarios:",
-                                        fontSize = 9.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Button(
-                                        onClick = {
-                                            viewModel.seedDemoDataset(context)
-                                            showSettingsDialog = false
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        modifier = Modifier.fillMaxWidth().height(36.dp),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Icon(Icons.Default.Storage, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Seed Exploratory Demo Dataset", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-
-                        item {
-                            Divider()
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = "Export & Share Hub:",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.height(2.dp))
-                        }
-
-                        if (projectList.isEmpty()) {
-                            item {
-                                Text("No projects found to export or share.", fontSize = 10.sp, color = Color.Gray)
-                            }
-                        } else {
-                            items(projectList) { proj ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(text = proj.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                                        Text(text = "Last Saved: ${proj.date ?: ""}", fontSize = 9.sp, color = Color.Gray)
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            // Excel XLS
-                                            Button(
-                                                onClick = { viewModel.exportProjectData(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E3A5F)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("Excel", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            // PDF Report
-                                            Button(
-                                                onClick = { viewModel.exportPdfReport(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC62828)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Assessment, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("PDF", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            // CSV
-                                            Button(
-                                                onClick = { viewModel.exportCsv(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE65100)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.List, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("CSV", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            // ZIP Package
-                                            Button(
-                                                onClick = { viewModel.exportProjectZip(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1565C0)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("ZIP", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            // KML GIS
-                                            Button(
-                                                onClick = { viewModel.exportKml(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE91E63)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("KML Map", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            // KMZ GIS Pack
-                                            Button(
-                                                onClick = { viewModel.exportKmz(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9C27B0)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("KMZ (Orients + Photos)", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            // AGS Engineering Geotechnical Format
-                                            Button(
-                                                onClick = { viewModel.exportProjectAgs(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D47A1)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Schema, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("AGS v4 Format", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                            // Surpac/Leapfrog 3D modeling CSV zip
-                                            Button(
-                                                onClick = { viewModel.exportProjectSurpacCsv(context, proj.id) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7E57C2)),
-                                                modifier = Modifier.weight(1f).height(28.dp),
-                                                contentPadding = PaddingValues(horizontal = 2.dp),
-                                                shape = RoundedCornerShape(3.dp)
-                                            ) {
-                                                Icon(Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(10.dp), tint = Color.White)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("Leapfrog 3D CSV", fontSize = 8.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Divider()
-                            Spacer(Modifier.height(2.dp))
-                            Button(
-                                onClick = {
-                                    showSettingsDialog = false
-                                    viewModel.loadOrCreateSampleProject(context, forceReload = true) { res ->
-                                        if (res != null) {
-                                            Toast.makeText(
-                                                context,
-                                                if (isFarsiMode) "پروژه نمونه کامل سونگون (۶ ایستگاه، گمانه، RMR و استریونت) بارگذاری شد!"
-                                                else "Full Sungun Sample Project (6 stations, borehole, RMR, stereonet) loaded!",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary)
-                            ) {
-                                Text(
-                                    text = if (isFarsiMode) "بارگذاری مجدد پروژه نمونه کامل سونگون" else "Reload Full Sungun Sample Project",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        item {
-                            Spacer(Modifier.height(2.dp))
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text("Project Sponsor & Developer: Farzad Fathollahzadeh", fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                                    Text("GeoField Mine Observation Platform", fontSize = 9.sp)
-                                    Text("Developed June 2026 (v3.2.0 • Offline GIS)", fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { showSettingsDialog = false }) {
-                        Text("Close", fontWeight = FontWeight.Bold)
-                    }
+                onAnnotatedSaved = { savedPath ->
+                    val onSavedCallback = currentPhotoSession.onAnnotatedSaved
+                    activePhotoAnnotation = null
+                    onSavedCallback(savedPath)
                 }
             )
         }
-
-
-        if (showExportDialog) {
-            val activeProjId = activeProject?.id
-            if (activeProjId != null) {
-                AlertDialog(
-                    onDismissRequest = { showExportDialog = false },
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Export Project Datasets",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text(
-                                text = "Choose the format to export your field data. All datasets are packaged offline and shared directly from internal storage.",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            
-                            // Option 1: Excel Workbook
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportProjectData(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.TableChart,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Excel Workbook (.xlsx)",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Multi-sheet spreadsheet format with structural tables.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Option 2: Complete GIS ZIP Package
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportProjectZip(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Archive,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Complete GIS ZIP Package",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Field-to-Office QGIS/ArcGIS bundle: GeoJSON, KML, relational CSV tables, annotated & raw photos, and QGIS import guide.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Option 3: KML GIS Map
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportKml(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Map,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "KML GIS Vector Map File",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Standard KML file with styled geological points categorized by lithology. Compatible with Google Earth and QGIS.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Option 4: KMZ Map Pack (With Photos)
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportKmz(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.PhotoLibrary,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "KMZ Interactive Tour Map Package",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Rich KMZ archive containing complete styled database and embedded field/sample photos inside popup markers.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Option 5: AGS v4 Format
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportProjectAgs(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Schema,
-                                        contentDescription = null,
-                                        tint = Color(0xFF0D47A1),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "AGS v4 Geotechnical Transfer (.ags)",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "International industry-standard format for transferring ground investigation / borehole and laboratory data.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Option 6: Leapfrog 3D Modeling Tables
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        showExportDialog = false
-                                        viewModel.exportProjectSurpacCsv(context, activeProjId)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                ),
-                                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Dashboard,
-                                        contentDescription = null,
-                                        tint = Color(0xFF7E57C2),
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Leapfrog / Surpac 3D Import Tables (.zip)",
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Generates perfectly formatted Collar and Interval CSV tables for rapid import into 3D modeling programs.",
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {},
-                    dismissButton = {
-                        TextButton(onClick = { showExportDialog = false }) {
-                            Text("CLOSE", fontWeight = FontWeight.Bold)
-                        }
-                    },
-                    shape = RoundedCornerShape(20.dp)
-                )
-            }
         }
     }
 }
@@ -1757,7 +1085,7 @@ fun DeveloperSocialPanel(modifier: Modifier = Modifier) {
                     contentPadding = PaddingValues(vertical = 4.dp, horizontal = 4.dp),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.Send, contentDescription = "Telegram", modifier = Modifier.size(11.dp), tint = Color.White)
+                    Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Telegram", modifier = Modifier.size(11.dp), tint = Color.White)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Telegram", fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }

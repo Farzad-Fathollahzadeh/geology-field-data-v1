@@ -72,6 +72,18 @@ class UtmBackgroundService : Service() {
         }
 
         try {
+            val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.ACCESS_FINE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!hasFine && !hasCoarse) {
+                stopSelf()
+                return
+            }
             val callback = locationCallback ?: return
             fusedLocationClient?.requestLocationUpdates(
                 locationRequest,
@@ -79,7 +91,7 @@ class UtmBackgroundService : Service() {
                 android.os.Looper.getMainLooper()
             )
         } catch (e: SecurityException) {
-            // Permission check missing or denied
+            stopSelf()
         } catch (e: Exception) {
             e.printStackTrace()
         }

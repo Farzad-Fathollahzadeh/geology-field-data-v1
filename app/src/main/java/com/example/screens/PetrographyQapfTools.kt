@@ -172,7 +172,7 @@ fun QAPFClassifierPanel() {
             }
 
             if (isExpanded) {
-                Divider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
 
                 // Selector tabs for Igneous vs Sedimentary
                 Row(
@@ -615,7 +615,7 @@ fun QAPFClassifierPanel() {
                                     val y95 = yQ + 0.95f * (yF - yQ)
                                     val xLF95 = xF + 0.05f * (xQ - xF)
                                     val xLL95 = xL - 0.05f * (xL - xQ)
-                                    drawLine(color = Color(0xFF4CAF50).copy(0.6f), start = Offset(xLF95, y95), end = Offset(xLL95, y95), strokeWidth = 1.2f)
+                                    drawLine(color = Color(0xFF15803D).copy(0.65f), start = Offset(xLF95, y95), end = Offset(xLL95, y95), strokeWidth = 1.4f)
 
                                     // Draw Q = 75% line
                                     val y75 = yQ + 0.75f * (yF - yQ)
@@ -643,8 +643,8 @@ fun QAPFClassifierPanel() {
                                     val px = (qflFNorm * xF + qflLNorm * xL + qflQNorm * xQ) / 100f
                                     val py = (qflFNorm * yF + qflLNorm * yL + qflQNorm * yQ) / 100f
 
-                                    drawCircle(color = Color(0xFF43A047).copy(0.3f), radius = 11f, center = Offset(px, py))
-                                    drawCircle(color = Color(0xFF43A047), radius = 4.5f, center = Offset(px, py))
+                                    drawCircle(color = Color(0xFF15803D).copy(0.3f), radius = 11f, center = Offset(px, py))
+                                    drawCircle(color = Color(0xFF15803D), radius = 4.5f, center = Offset(px, py))
                                 }
                             }
 

@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,15 +51,12 @@ fun StationDetailScreen(
     onUpdateStation: (Station) -> Unit,
     coordSystemSetting: String = "UTM",
     customEpsg: String = "32639",
-    isFarsiMode: Boolean = false,
     onShowOnMap: (() -> Unit)? = null
 ) {
     if (station == null) return
 
-    val dateStr = if (isFarsiMode) {
-        com.example.PersianDateHelper.getPersianDateString(station.createdAt)
-    } else {
-        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(station.createdAt))
+    val dateStr = remember(station.createdAt) {
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(station.createdAt))
     }
     var showEditStationDialog by remember { mutableStateOf(false) }
     var inspectingObsPhoto by remember { mutableStateOf<Pair<Observation, String>?>(null) }
@@ -103,7 +102,9 @@ fun StationDetailScreen(
     var editStrike by remember { mutableStateOf("") }
     var editDip by remember { mutableStateOf("") }
     var editDipDirection by remember { mutableStateOf("") }
+    val openPhotoAnnotator = com.example.ui.LocalOpenPhotoAnnotator.current
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -225,7 +226,7 @@ fun StationDetailScreen(
                 }
                 
                 Spacer(modifier = Modifier.height(14.dp))
-                Divider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 Spacer(modifier = Modifier.height(8.dp))
                 
                 Text(
@@ -251,106 +252,13 @@ fun StationDetailScreen(
                         Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isFarsiMode) "نمایش و مسیریابی این ایستگاه روی نقشه" else "Show & Navigate on Map",
+                            text = "Show & Navigate on Map",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
 
-                if (showEditStationDialog) {
-                    var codeEdit by remember { mutableStateOf(station.stationCode) }
-                    var latEdit by remember { mutableStateOf(station.latitude.toString()) }
-                    var lonEdit by remember { mutableStateOf(station.longitude.toString()) }
-                    var elevEdit by remember { mutableStateOf(station.elevation.toString()) }
-                    var zoneEdit by remember { mutableStateOf(station.utmZone) }
-                    var eastEdit by remember { mutableStateOf(station.utmEasting.toString()) }
-                    var northEdit by remember { mutableStateOf(station.utmNorthing.toString()) }
-
-                    AlertDialog(
-                        onDismissRequest = { showEditStationDialog = false },
-                        title = { Text("Edit Survey Station", fontWeight = FontWeight.Bold) },
-                        text = {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = codeEdit,
-                                    onValueChange = { codeEdit = it },
-                                    label = { Text("Station Code") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = latEdit,
-                                    onValueChange = { latEdit = it },
-                                    label = { Text("Latitude (WGS84)") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = lonEdit,
-                                    onValueChange = { lonEdit = it },
-                                    label = { Text("Longitude (WGS84)") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = elevEdit,
-                                    onValueChange = { elevEdit = it },
-                                    label = { Text("Elevation (m)") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = zoneEdit,
-                                    onValueChange = { zoneEdit = it },
-                                    label = { Text("UTM Zone") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = eastEdit,
-                                    onValueChange = { eastEdit = it },
-                                    label = { Text("UTM Easting") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                OutlinedTextField(
-                                    value = northEdit,
-                                    onValueChange = { northEdit = it },
-                                    label = { Text("UTM Northing") },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    val finalLat = latEdit.toDoubleOrNull() ?: station.latitude
-                                    val finalLon = lonEdit.toDoubleOrNull() ?: station.longitude
-                                    val finalElev = elevEdit.toDoubleOrNull() ?: station.elevation
-                                    val finalEast = eastEdit.toDoubleOrNull() ?: station.utmEasting
-                                    val finalNorth = northEdit.toDoubleOrNull() ?: station.utmNorthing
-                                    
-                                    val updated = station.copy(
-                                        stationCode = codeEdit,
-                                        latitude = finalLat,
-                                        longitude = finalLon,
-                                        elevation = finalElev,
-                                        utmEasting = finalEast,
-                                        utmNorthing = finalNorth,
-                                        utmZone = zoneEdit
-                                    )
-                                    onUpdateStation(updated)
-                                    showEditStationDialog = false
-                                }
-                            ) {
-                                Text("Save Changes")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showEditStationDialog = false }) {
-                                Text("Cancel")
-                            }
-                        }
-                    )
-                }
             }
         }
 
@@ -679,7 +587,7 @@ fun StationDetailScreen(
                                                             .background(Color.Black.copy(0.65f), CircleShape),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        Icon(Icons.Default.Brush, contentDescription = "Sketch on photo", tint = Color(0xFF00E5FF), modifier = Modifier.size(11.dp))
+                                                        Icon(Icons.Default.Brush, contentDescription = "Sketch on photo", tint = Color.White, modifier = Modifier.size(11.dp))
                                                     }
                                                 }
                                             }
@@ -692,261 +600,285 @@ fun StationDetailScreen(
                 }
             }
         }
+    }
 
-        if (showEditObsDialog && editingObservation != null) {
-            val type = editingObservation!!.observationType
-            AlertDialog(
-                onDismissRequest = { showEditObsDialog = false },
-                title = { Text("Edit $type Observation", fontWeight = FontWeight.Bold) },
-                text = {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+    // Dedicated Full-Screen Edit Station Editor
+    if (showEditStationDialog) {
+        BackHandler { showEditStationDialog = false }
+        var codeEdit by remember(station.id) { mutableStateOf(station.stationCode) }
+        var latEdit by remember(station.id) { mutableStateOf(station.latitude.toString()) }
+        var lonEdit by remember(station.id) { mutableStateOf(station.longitude.toString()) }
+        var elevEdit by remember(station.id) { mutableStateOf(station.elevation.toString()) }
+        var zoneEdit by remember(station.id) { mutableStateOf(station.utmZone) }
+        var eastEdit by remember(station.id) { mutableStateOf(station.utmEasting.toString()) }
+        var northEdit by remember(station.id) { mutableStateOf(station.utmNorthing.toString()) }
+
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = editObsNotes,
-                            onValueChange = { editObsNotes = it },
-                            label = { Text("Field Notes") },
-                            modifier = Modifier.fillMaxWidth().testTag("edit_obs_notes")
-                        )
-
-                        if (type == "Lithology") {
-                            OutlinedTextField(
-                                value = editLithType,
-                                onValueChange = { editLithType = it },
-                                label = { Text("Rock Type / Lithology") },
-                                modifier = Modifier.fillMaxWidth().testTag("edit_lith_type")
-                            )
-                            OutlinedTextField(
-                                value = editLithTexture,
-                                onValueChange = { editLithTexture = it },
-                                label = { Text("Texture") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editLithGrain,
-                                onValueChange = { editLithGrain = it },
-                                label = { Text("Grain Size") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editLithColor,
-                                onValueChange = { editLithColor = it },
-                                label = { Text("Color") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Alteration") {
-                            OutlinedTextField(
-                                value = editAltType,
-                                onValueChange = { editAltType = it },
-                                label = { Text("Alteration Style / Minerals") },
-                                modifier = Modifier.fillMaxWidth().testTag("edit_alt_type")
-                            )
-                            OutlinedTextField(
-                                value = editAltIntensity,
-                                onValueChange = { editAltIntensity = it },
-                                label = { Text("Intensity (e.g. Strong)") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editAltHost,
-                                onValueChange = { editAltHost = it },
-                                label = { Text("Host Rock") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Fault") {
-                            OutlinedTextField(
-                                value = editFaultType,
-                                onValueChange = { editFaultType = it },
-                                label = { Text("Fault Type / Kinematics") },
-                                modifier = Modifier.fillMaxWidth().testTag("edit_fault_type")
-                            )
-                            OutlinedTextField(
-                                value = editStrike,
-                                onValueChange = { editStrike = it },
-                                label = { Text("Strike Direction (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editDip,
-                                onValueChange = { editDip = it },
-                                label = { Text("Dip Angle (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editDipDirection,
-                                onValueChange = { editDipDirection = it },
-                                label = { Text("Dip Direction (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Joint") {
-                            OutlinedTextField(
-                                value = editJointType,
-                                onValueChange = { editJointType = it },
-                                label = { Text("Joint Structure Type") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editJointSpacing,
-                                onValueChange = { editJointSpacing = it },
-                                label = { Text("Spacing (cm)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editStrike,
-                                onValueChange = { editStrike = it },
-                                label = { Text("Strike Direction (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editDip,
-                                onValueChange = { editDip = it },
-                                label = { Text("Dip Angle (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Vein") {
-                            OutlinedTextField(
-                                value = editVeinType,
-                                onValueChange = { editVeinType = it },
-                                label = { Text("Vein Style") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editVeinMineralogy,
-                                onValueChange = { editVeinMineralogy = it },
-                                label = { Text("Vein Mineralogy") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editVeinWidth,
-                                onValueChange = { editVeinWidth = it },
-                                label = { Text("Width (cm)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editStrike,
-                                onValueChange = { editStrike = it },
-                                label = { Text("Strike Direction (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editDip,
-                                onValueChange = { editDip = it },
-                                label = { Text("Dip Angle (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Structure") {
-                            OutlinedTextField(
-                                value = editStructureType,
-                                onValueChange = { editStructureType = it },
-                                label = { Text("Structural Symbol Type") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editStrike,
-                                onValueChange = { editStrike = it },
-                                label = { Text("Strike / Trend (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editDip,
-                                onValueChange = { editDip = it },
-                                label = { Text("Dip / Plunge (°)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (type == "Mineralization") {
-                            OutlinedTextField(
-                                value = editMinStyle,
-                                onValueChange = { editMinStyle = it },
-                                label = { Text("Mineralization Index Style") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editMinAssociatedMinerals,
-                                onValueChange = { editMinAssociatedMinerals = it },
-                                label = { Text("Associated Ore Minerals") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = editMinGradeEstimate,
-                                onValueChange = { editMinGradeEstimate = it },
-                                label = { Text("Field Grade Estimate") },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        IconButton(onClick = { showEditStationDialog = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Station")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Edit Survey Station", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("Update coordinates and station metadata", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            val base = editingObservation
-                            if (base != null) {
-                                val updated = base.copy(
-                                    notes = editObsNotes.ifBlank { null },
-                                    lithologyType = if (type == "Lithology") editLithType else base.lithologyType,
-                                    texture = if (type == "Lithology") editLithTexture else base.texture,
-                                    color = if (type == "Lithology") editLithColor else base.color,
-                                    grainSize = if (type == "Lithology") editLithGrain else base.grainSize,
-                                    alterationType = if (type == "Alteration") editAltType else base.alterationType,
-                                    intensity = if (type == "Alteration") editAltIntensity else base.intensity,
-                                    hostRock = if (type == "Alteration") editAltHost else base.hostRock,
-                                    faultType = if (type == "Fault") editFaultType else base.faultType,
-                                    strike = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editStrike.toIntOrNull() else base.strike,
-                                    dip = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editDip.toIntOrNull() else base.dip,
-                                    dipDirection = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editDipDirection.toIntOrNull() else base.dipDirection,
-                                    jointType = if (type == "Joint") editJointType else base.jointType,
-                                    jointSpacing = if (type == "Joint") editJointSpacing.toDoubleOrNull() else base.jointSpacing,
-                                    veinType = if (type == "Vein") editVeinType else base.veinType,
-                                    veinMineralogy = if (type == "Vein") editVeinMineralogy else base.veinMineralogy,
-                                    width = if (type == "Vein") editVeinWidth.toDoubleOrNull() else base.width,
-                                    structureType = if (type == "Structure") editStructureType else base.structureType,
-                                    minStyle = if (type == "Mineralization") editMinStyle else base.minStyle,
-                                    minAssociatedMinerals = if (type == "Mineralization") editMinAssociatedMinerals else base.minAssociatedMinerals,
-                                    minGradeEstimate = if (type == "Mineralization") editMinGradeEstimate else base.minGradeEstimate
-                                )
-                                onUpdateObservation(updated)
-                                showEditObsDialog = false
-                            }
-                        },
-                        modifier = Modifier.testTag("save_obs_edit_btn")
-                    ) {
-                        Text("Save")
+                }
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = codeEdit,
+                        onValueChange = { codeEdit = it },
+                        label = { Text("Station Code") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = latEdit,
+                            onValueChange = { latEdit = it },
+                            label = { Text("Latitude (WGS84)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = lonEdit,
+                            onValueChange = { lonEdit = it },
+                            label = { Text("Longitude (WGS84)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showEditObsDialog = false }) {
-                        Text("Cancel")
+                    OutlinedTextField(
+                        value = elevEdit,
+                        onValueChange = { elevEdit = it },
+                        label = { Text("Elevation (m)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = zoneEdit,
+                        onValueChange = { zoneEdit = it },
+                        label = { Text("UTM Zone") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = eastEdit,
+                            onValueChange = { eastEdit = it },
+                            label = { Text("UTM Easting") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = northEdit,
+                            onValueChange = { northEdit = it },
+                            label = { Text("UTM Northing") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
-            )
+                Surface(
+                    tonalElevation = 3.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditStationDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                val updated = station.copy(
+                                    stationCode = codeEdit,
+                                    latitude = latEdit.toDoubleOrNull() ?: station.latitude,
+                                    longitude = lonEdit.toDoubleOrNull() ?: station.longitude,
+                                    elevation = elevEdit.toDoubleOrNull() ?: station.elevation,
+                                    utmEasting = eastEdit.toDoubleOrNull() ?: station.utmEasting,
+                                    utmNorthing = northEdit.toDoubleOrNull() ?: station.utmNorthing,
+                                    utmZone = zoneEdit
+                                )
+                                onUpdateStation(updated)
+                                showEditStationDialog = false
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Save Station", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
     }
 
-    if (inspectingObsPhoto != null) {
-        val (targetObs, targetPath) = inspectingObsPhoto!!
-        com.example.ui.OutcropPhotoAnnotatorDialog(
-            photoPath = targetPath,
-            initialAzimuthDeg = 180,
-            isFarsiMode = isFarsiMode,
-            onDismiss = { inspectingObsPhoto = null },
-            onAnnotatedSaved = { savedPath ->
-                val updatedPaths = (targetObs.photoPath?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
-                    .map { if (it == targetPath) savedPath else it }
-                    .joinToString(",")
-                onUpdateObservation(targetObs.copy(photoPath = updatedPaths))
-                inspectingObsPhoto = null
+    // Dedicated Full-Screen Edit Observation Editor
+    if (showEditObsDialog && editingObservation != null) {
+        BackHandler { showEditObsDialog = false }
+        val type = editingObservation!!.observationType
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { showEditObsDialog = false }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Station")
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Edit $type Observation", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text("Station ${station.stationCode}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = editObsNotes,
+                        onValueChange = { editObsNotes = it },
+                        label = { Text("Field Notes") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth().testTag("edit_obs_notes")
+                    )
+
+                    if (type == "Lithology") {
+                        OutlinedTextField(value = editLithType, onValueChange = { editLithType = it }, label = { Text("Rock Type / Lithology") }, modifier = Modifier.fillMaxWidth().testTag("edit_lith_type"))
+                        OutlinedTextField(value = editLithTexture, onValueChange = { editLithTexture = it }, label = { Text("Texture") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editLithGrain, onValueChange = { editLithGrain = it }, label = { Text("Grain Size") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editLithColor, onValueChange = { editLithColor = it }, label = { Text("Color") }, modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Alteration") {
+                        OutlinedTextField(value = editAltType, onValueChange = { editAltType = it }, label = { Text("Alteration Style / Minerals") }, modifier = Modifier.fillMaxWidth().testTag("edit_alt_type"))
+                        OutlinedTextField(value = editAltIntensity, onValueChange = { editAltIntensity = it }, label = { Text("Intensity (e.g. Strong)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editAltHost, onValueChange = { editAltHost = it }, label = { Text("Host Rock") }, modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Fault") {
+                        OutlinedTextField(value = editFaultType, onValueChange = { editFaultType = it }, label = { Text("Fault Type / Kinematics") }, modifier = Modifier.fillMaxWidth().testTag("edit_fault_type"))
+                        OutlinedTextField(value = editStrike, onValueChange = { editStrike = it }, label = { Text("Strike Direction (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editDip, onValueChange = { editDip = it }, label = { Text("Dip Angle (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editDipDirection, onValueChange = { editDipDirection = it }, label = { Text("Dip Direction (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Joint") {
+                        OutlinedTextField(value = editJointType, onValueChange = { editJointType = it }, label = { Text("Joint Structure Type") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editJointSpacing, onValueChange = { editJointSpacing = it }, label = { Text("Spacing (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editStrike, onValueChange = { editStrike = it }, label = { Text("Strike Direction (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editDip, onValueChange = { editDip = it }, label = { Text("Dip Angle (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Vein") {
+                        OutlinedTextField(value = editVeinType, onValueChange = { editVeinType = it }, label = { Text("Vein Style") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editVeinMineralogy, onValueChange = { editVeinMineralogy = it }, label = { Text("Vein Mineralogy") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editVeinWidth, onValueChange = { editVeinWidth = it }, label = { Text("Width (cm)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editStrike, onValueChange = { editStrike = it }, label = { Text("Strike Direction (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editDip, onValueChange = { editDip = it }, label = { Text("Dip Angle (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Structure") {
+                        OutlinedTextField(value = editStructureType, onValueChange = { editStructureType = it }, label = { Text("Structural Symbol Type") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editStrike, onValueChange = { editStrike = it }, label = { Text("Strike / Trend (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editDip, onValueChange = { editDip = it }, label = { Text("Dip / Plunge (°)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                    } else if (type == "Mineralization") {
+                        OutlinedTextField(value = editMinStyle, onValueChange = { editMinStyle = it }, label = { Text("Mineralization Index Style") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editMinAssociatedMinerals, onValueChange = { editMinAssociatedMinerals = it }, label = { Text("Associated Ore Minerals") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = editMinGradeEstimate, onValueChange = { editMinGradeEstimate = it }, label = { Text("Field Grade Estimate") }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                Surface(
+                    tonalElevation = 3.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showEditObsDialog = false },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Cancel")
+                        }
+                        Button(
+                            onClick = {
+                                val base = editingObservation
+                                if (base != null) {
+                                    val updated = base.copy(
+                                        notes = editObsNotes.ifBlank { null },
+                                        lithologyType = if (type == "Lithology") editLithType else base.lithologyType,
+                                        texture = if (type == "Lithology") editLithTexture else base.texture,
+                                        color = if (type == "Lithology") editLithColor else base.color,
+                                        grainSize = if (type == "Lithology") editLithGrain else base.grainSize,
+                                        alterationType = if (type == "Alteration") editAltType else base.alterationType,
+                                        intensity = if (type == "Alteration") editAltIntensity else base.intensity,
+                                        hostRock = if (type == "Alteration") editAltHost else base.hostRock,
+                                        faultType = if (type == "Fault") editFaultType else base.faultType,
+                                        strike = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editStrike.toIntOrNull() else base.strike,
+                                        dip = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editDip.toIntOrNull() else base.dip,
+                                        dipDirection = if (type == "Fault" || type == "Joint" || type == "Vein" || type == "Structure") editDipDirection.toIntOrNull() else base.dipDirection,
+                                        jointType = if (type == "Joint") editJointType else base.jointType,
+                                        jointSpacing = if (type == "Joint") editJointSpacing.toDoubleOrNull() else base.jointSpacing,
+                                        veinType = if (type == "Vein") editVeinType else base.veinType,
+                                        veinMineralogy = if (type == "Vein") editVeinMineralogy else base.veinMineralogy,
+                                        width = if (type == "Vein") editVeinWidth.toDoubleOrNull() else base.width,
+                                        structureType = if (type == "Structure") editStructureType else base.structureType,
+                                        minStyle = if (type == "Mineralization") editMinStyle else base.minStyle,
+                                        minAssociatedMinerals = if (type == "Mineralization") editMinAssociatedMinerals else base.minAssociatedMinerals,
+                                        minGradeEstimate = if (type == "Mineralization") editMinGradeEstimate else base.minGradeEstimate
+                                    )
+                                    onUpdateObservation(updated)
+                                    showEditObsDialog = false
+                                }
+                            },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("save_obs_edit_btn")
+                        ) {
+                            Text("Save Changes", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
-        )
+        }
     }
+
+    LaunchedEffect(inspectingObsPhoto) {
+        val (targetObs, targetPath) = inspectingObsPhoto ?: return@LaunchedEffect
+        val opener = openPhotoAnnotator
+        if (opener != null) {
+            opener(
+                com.example.ui.PhotoAnnotationSession(
+                    photoPath = targetPath,
+                    initialAzimuthDeg = 180,
+                    onDismiss = { inspectingObsPhoto = null },
+                    onAnnotatedSaved = { savedPath ->
+                        val updatedPaths = (targetObs.photoPath?.split(",")?.filter { it.isNotBlank() } ?: emptyList())
+                            .map { if (it == targetPath) savedPath else it }
+                            .joinToString(",")
+                        onUpdateObservation(targetObs.copy(photoPath = updatedPaths))
+                        inspectingObsPhoto = null
+                    }
+                )
+            )
+            inspectingObsPhoto = null
+        }
+    }
+    } // End Root Box
 }
