@@ -23,7 +23,8 @@ object PhotoProcessor {
         val latitude: Double? = null,
         val longitude: Double? = null,
         val elevation: Double? = null,
-        val timestamp: Long? = null
+        val timestamp: Long? = null,
+        val azimuth: Int? = null
     )
 
     data class OverlaySettings(
@@ -82,17 +83,78 @@ object PhotoProcessor {
                         // fallback
                     }
                 }
+                val dirAttr = exifInterface.getAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION)
+                var azimuth: Int? = null
+                if (dirAttr != null) {
+                    val dirRatio = dirAttr.split("/")
+                    azimuth = if (dirRatio.size == 2) {
+                        val den = dirRatio[1].toDoubleOrNull() ?: 1.0
+                        if (den != 0.0) (dirRatio[0].toDouble() / den).toInt().let { ((it % 360) + 360) % 360 } else null
+                    } else {
+                        dirAttr.toDoubleOrNull()?.toInt()?.let { ((it % 360) + 360) % 360 }
+                    }
+                }
+
                 return ImageMetadata(
                     latitude = lat,
                     longitude = lon,
                     elevation = elevation,
-                    timestamp = timestamp
+                    timestamp = timestamp,
+                    azimuth = azimuth
                 )
             }
         } catch (e: Exception) {
             e.printStackTrace()
         }
         return ImageMetadata()
+    }
+
+    private fun decimalDegreesToExifDms(coord: Double): String {
+        val absCoord = kotlin.math.abs(coord)
+        val deg = absCoord.toInt()
+        val minFloat = (absCoord - deg) * 60.0
+        val min = minFloat.toInt()
+        val secThousandths = kotlin.math.round((minFloat - min) * 60.0 * 1000.0).toLong()
+        return "$deg/1,$min/1,$secThousandths/1000"
+    }
+
+    fun writeExifGeotagAndDirection(
+        filePath: String,
+        lat: Double?,
+        lon: Double?,
+        elevation: Double?,
+        azimuthDeg: Int?,
+        timestamp: Long = System.currentTimeMillis(),
+        description: String? = null
+    ) {
+        try {
+            val exif = ExifInterface(filePath)
+            if (lat != null && lon != null && kotlin.math.abs(lat) > 1e-6 && kotlin.math.abs(lon) > 1e-6) {
+                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE, decimalDegreesToExifDms(lat))
+                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, if (lat >= 0.0) "N" else "S")
+                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE, decimalDegreesToExifDms(lon))
+                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, if (lon >= 0.0) "E" else "W")
+            }
+            if (elevation != null) {
+                val altCm = kotlin.math.round(kotlin.math.abs(elevation) * 100.0).toLong()
+                exif.setAttribute(ExifInterface.TAG_GPS_ALTITUDE, "$altCm/100")
+                exif.setAttribute(ExifInterface.TAG_GPS_ALTITUDE_REF, if (elevation < 0.0) "1" else "0")
+            }
+            if (azimuthDeg != null) {
+                val normAz = ((azimuthDeg % 360) + 360) % 360
+                exif.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION, "$normAz/1")
+                exif.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION_REF, "T")
+            }
+            val exifDate = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(timestamp))
+            exif.setAttribute(ExifInterface.TAG_DATETIME, exifDate)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDate)
+            if (!description.isNullOrBlank()) {
+                exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, description)
+            }
+            exif.saveAttributes()
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     fun decodeSampledBitmap(context: Context, uri: Uri, maxDimension: Int = 2048): Bitmap? {
@@ -266,6 +328,15 @@ object PhotoProcessor {
                 annotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, outStream)
             }
             annotatedBitmap.recycle() // Release native memory immediately to prevent OOM
+            writeExifGeotagAndDirection(
+                filePath = file.absolutePath,
+                lat = lat,
+                lon = lon,
+                elevation = elevation,
+                azimuthDeg = azimuth,
+                timestamp = timestamp,
+                description = "GeoField Pro | Station $stationCode | Azimuth $azimuth° (${getCompassDirection(azimuth)}) | UTM ${utmZone} E${String.format(Locale.US, "%.0f", utmEasting)} N${String.format(Locale.US, "%.0f", utmNorthing)}"
+            )
             return file.absolutePath
         } catch (e: Exception) {
             e.printStackTrace()

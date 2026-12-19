@@ -566,6 +566,51 @@ object SampleProjectSeeder {
             )
         )
 
+        // 8. Systematic 4x4 Geochem Soil Sampling Grid (150m spacing, 25° azimuth along corridor)
+        val demoSoilGrid = ExplorationIntelligence.generateSoilSamplingGrid(
+            projectId = projId,
+            gridName = "Sungun-Soil-150m",
+            samplePrefix = "SGS",
+            centerLat = 38.7192,
+            centerLon = 46.7222,
+            rows = 4,
+            cols = 4,
+            spacingMeters = 150.0,
+            azimuthDeg = 25.0,
+            defaultHorizon = "B-Horizon"
+        ).mapIndexed { idx, s ->
+            when {
+                idx in listOf(5, 6, 9, 10) -> s.copy(
+                    status = "ASSAYED",
+                    soilColor = "Reddish-Brown Oxide",
+                    moisture = "Dry",
+                    weightKg = 0.85,
+                    assayAuPpm = 0.18 + (idx % 3) * 0.14,
+                    assayCuPpm = 520.0 + (idx % 4) * 190.0,
+                    notes = "Malachite-stained sericitic regolith; Cu anomaly confirmed",
+                    collectedAt = System.currentTimeMillis() - 86_400_000L
+                )
+                idx in listOf(0, 1, 2, 4, 8) -> s.copy(
+                    status = "COLLECTED",
+                    soilColor = "Ochre Loam",
+                    moisture = "Slightly Damp",
+                    weightKg = 0.75,
+                    notes = "B-horizon colluvium, 35 cm auger depth",
+                    collectedAt = System.currentTimeMillis() - 43_200_000L
+                )
+                idx in listOf(3, 7) -> s.copy(
+                    status = "SENT_TO_LAB",
+                    soilColor = "Greyish Porphyry Saprolite",
+                    moisture = "Dry",
+                    weightKg = 0.90,
+                    notes = "Dispatched in Batch #SG-B02",
+                    collectedAt = System.currentTimeMillis() - 64_800_000L
+                )
+                else -> s
+            }
+        }
+        repository.insertSoilGridSamples(demoSoilGrid)
+
         return SampleSeedResult(
             projectId = projId,
             primaryStationId = st1.id,

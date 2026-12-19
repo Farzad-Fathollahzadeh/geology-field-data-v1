@@ -72,7 +72,11 @@ fun generateLeafletHtml(
     sasOverlayOpacity: Float = 0.72f,
     baseMaxNativeZoom: Int = 19,
     sasOverlayMaxZooms: Map<String, Int> = emptyMap(),
-    mbtilesMaxZooms: Map<String, Int> = emptyMap()
+    mbtilesMaxZooms: Map<String, Int> = emptyMap(),
+    soilGridSamples: List<SoilGridSampleEntity> = emptyList(),
+    showSoilGridOverlay: Boolean = true,
+    targetRanks: List<StationTargetRank> = emptyList(),
+    showTargetPriorityOverlay: Boolean = false
 ): String {
     val sasOverlaysJson = sasOverlayIds.joinToString(prefix = "[", postfix = "]") { id ->
         val maxZ = sasOverlayMaxZooms[id] ?: 19
@@ -125,6 +129,32 @@ fun generateLeafletHtml(
             "[${c.lat}, ${c.lon}]"
         }
         """{"id": "${feat.id}", "name": "${feat.name.replace("\"", "\\\"")}", "desc": "${feat.description.replace("\"", "\\\"").replace("\n", " ")}", "type": "${feat.type}", "coords": $coordsStr, "color": "${feat.colorHex}"}"""
+    }
+
+    val soilGridJson = if (showSoilGridOverlay && soilGridSamples.isNotEmpty()) {
+        soilGridSamples.joinToString(prefix = "[", postfix = "]") { s ->
+            val col = when (s.status) {
+                "ASSAYED" -> "#059669"
+                "SENT_TO_LAB" -> "#7C3AED"
+                "COLLECTED" -> "#D97706"
+                else -> "#0284C7"
+            }
+            val assayInfo = buildString {
+                if (s.assayAuPpm != null) append("Au ${s.assayAuPpm}ppm ")
+                if (s.assayCuPpm != null) append("Cu ${s.assayCuPpm.toInt()}ppm")
+            }.trim().replace("\"", "\\\"")
+            """{"code": "${s.sampleCode.replace("\"", "\\\"")}", "grid": "${s.gridName.replace("\"", "\\\"")}", "lat": ${s.latitude}, "lon": ${s.longitude}, "status": "${s.status}", "horizon": "${s.horizon.replace("\"", "\\\"")}", "color": "$col", "assay": "$assayInfo"}"""
+        }
+    } else {
+        "[]"
+    }
+
+    val targetHalosJson = if (showTargetPriorityOverlay && targetRanks.isNotEmpty()) {
+        targetRanks.filter { it.score >= 38 }.joinToString(prefix = "[", postfix = "]") { r ->
+            """{"code": "${r.station.stationCode.replace("\"", "\\\"")}", "lat": ${r.station.latitude}, "lon": ${r.station.longitude}, "score": ${r.score}, "tier": "${r.tier.shortBadge}", "color": "${r.tier.colorHex}", "lith": "${r.primaryLithology.replace("\"", "\\\"")}"}"""
+        }
+    } else {
+        "[]"
     }
 
     val defaultLat = if (lockGpsCenter) currentLat else (if (stations.isNotEmpty()) stations.map { it.latitude }.average() else currentLat)
@@ -183,8 +213,8 @@ fun generateLeafletHtml(
         <html>
         <head>
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
-            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+            <link rel="stylesheet" href="https://assets.local/leaflet/leaflet.css" />
+            <script src="https://assets.local/leaflet/leaflet.js"></script>
             <style>
                 body { padding: 0; margin: 0; background-color: $bgColor; }
                 html, body { height: 100%; width: 100%; overflow: hidden; }
@@ -768,6 +798,36 @@ fun generateLeafletHtml(
                             ctx.stroke();
                         }
                         
+                        var targetHalos = $targetHalosJson;
+                        targetHalos.forEach(function(th) {
+                            var tpt = toPixels(th.lat, th.lon);
+                            if (tpt.x < -30 || tpt.x > canvas.width + 30 || tpt.y < -30 || tpt.y > canvas.height + 30) return;
+                            ctx.save();
+                            ctx.beginPath();
+                            ctx.arc(tpt.x, tpt.y, th.score >= 65 ? 20 : 14, 0, 2 * Math.PI);
+                            ctx.strokeStyle = th.color;
+                            ctx.lineWidth = 2.5;
+                            ctx.stroke();
+                            ctx.globalAlpha = 0.16;
+                            ctx.fillStyle = th.color;
+                            ctx.fill();
+                            ctx.restore();
+                        });
+
+                        var soilPoints = $soilGridJson;
+                        soilPoints.forEach(function(sp) {
+                            var spt = toPixels(sp.lat, sp.lon);
+                            if (spt.x < -20 || spt.x > canvas.width + 20 || spt.y < -20 || spt.y > canvas.height + 20) return;
+                            ctx.fillStyle = sp.color;
+                            ctx.fillRect(spt.x - 4, spt.y - 4, 8, 8);
+                            ctx.strokeStyle = '#FFFFFF';
+                            ctx.lineWidth = 1;
+                            ctx.strokeRect(spt.x - 4, spt.y - 4, 8, 8);
+                            ctx.fillStyle = isOutdoor ? '#0F172A' : '#E2E8F0';
+                            ctx.font = '8px monospace';
+                            ctx.fillText(sp.code, spt.x + 6, spt.y + 3);
+                        });
+
                         var stations = $stationsJson;
                         stations.forEach(function(st) {
                             var pt = toPixels(st.lat, st.lon);
@@ -1336,6 +1396,35 @@ fun generateLeafletHtml(
                         }).addTo(map);
                     });
                 }
+
+                var targetHalos = $targetHalosJson;
+                targetHalos.forEach(function(th) {
+                    L.circleMarker([th.lat, th.lon], {
+                        radius: th.score >= 65 ? 22 : 16,
+                        color: th.color,
+                        weight: 2.5,
+                        opacity: 0.9,
+                        fillColor: th.color,
+                        fillOpacity: 0.18,
+                        interactive: false
+                    }).addTo(map);
+                });
+
+                var soilPoints = $soilGridJson;
+                soilPoints.forEach(function(sp) {
+                    var sm = L.circleMarker([sp.lat, sp.lon], {
+                        radius: 6,
+                        color: '#FFFFFF',
+                        weight: 1.8,
+                        fillColor: sp.color,
+                        fillOpacity: 0.95
+                    }).addTo(map);
+                    var pop = "<b>Soil " + sp.code + "</b> (" + sp.grid + ")<br>Status: <b>" + sp.status + "</b><br>Horizon: " + sp.horizon;
+                    if (sp.assay && sp.assay.length > 0) {
+                        pop += "<br>Assay: <b>" + sp.assay + "</b>";
+                    }
+                    sm.bindPopup(pop);
+                });
 
                 var stations = $stationsJson;
                 stations.forEach(function(st) {

@@ -194,6 +194,93 @@ class GeologyViewModel(
     }.flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Systematic Soil Sampling Grid Samples (synced with active project)
+    val allSoilGridSamples: StateFlow<List<SoilGridSampleEntity>> = repository.allSoilGridSamples
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeProjectSoilGridSamples: StateFlow<List<SoilGridSampleEntity>> = combine(
+        _activeProject,
+        allSoilGridSamples
+    ) { proj, items ->
+        if (proj != null) items.filter { it.projectId == proj.id } else items
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val activeProjectBoreholes: StateFlow<List<Borehole>> = _activeProject
+        .flatMapLatest { proj ->
+            if (proj != null) repository.getBoreholesForProject(proj.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _activeProjectCoreRuns = MutableStateFlow<List<BoreholeCoreRun>>(emptyList())
+    val activeProjectCoreRuns: StateFlow<List<BoreholeCoreRun>> = _activeProjectCoreRuns
+
+    // Commodity Exploration Mode & Intelligence States
+    val commodityMode: StateFlow<CommodityMode> = MutableStateFlow(
+        CommodityMode.fromId(prefs.getString("commodity_mode", CommodityMode.GENERAL.id))
+    )
+
+    val showSoilGridOnMap = MutableStateFlow(prefs.getBoolean("show_soil_grid_on_map", true))
+    val showTargetPriorityRingsOnMap = MutableStateFlow(prefs.getBoolean("show_target_rings_on_map", true))
+
+    private val _pendingElevationProfile = MutableStateFlow<ElevationProfileReport?>(null)
+    val pendingElevationProfile: StateFlow<ElevationProfileReport?> = _pendingElevationProfile
+
+    private val _pendingSoilNavTarget = MutableStateFlow<SoilGridSampleEntity?>(null)
+    val pendingSoilNavTarget: StateFlow<SoilGridSampleEntity?> = _pendingSoilNavTarget
+
+    val activeTargetRanking: StateFlow<List<StationTargetRank>> = combine(
+        _activeProjectStations,
+        allObservations,
+        allSamples,
+        activeProjectContacts,
+        activeProjectSoilGridSamples,
+        commodityMode
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val stList = args[0] as List<Station>
+        @Suppress("UNCHECKED_CAST")
+        val obsList = args[1] as List<Observation>
+        @Suppress("UNCHECKED_CAST")
+        val smpList = args[2] as List<Sample>
+        @Suppress("UNCHECKED_CAST")
+        val cntList = args[3] as List<GeologicalContact>
+        @Suppress("UNCHECKED_CAST")
+        val soilList = args[4] as List<SoilGridSampleEntity>
+        val mode = args[5] as CommodityMode
+        ExplorationIntelligence.computeStationTargetRanking(stList, obsList, smpList, cntList, soilList, mode)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeLithologyAnalytics: StateFlow<LithologyAnalyticsReport> = combine(
+        _activeProjectStations,
+        allObservations,
+        allSamples,
+        activeProjectBoreholes,
+        _activeProjectCoreRuns,
+        activeProjectSoilGridSamples
+    ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val stList = args[0] as List<Station>
+        @Suppress("UNCHECKED_CAST")
+        val obsList = args[1] as List<Observation>
+        @Suppress("UNCHECKED_CAST")
+        val smpList = args[2] as List<Sample>
+        @Suppress("UNCHECKED_CAST")
+        val bhList = args[3] as List<Borehole>
+        @Suppress("UNCHECKED_CAST")
+        val runList = args[4] as List<BoreholeCoreRun>
+        @Suppress("UNCHECKED_CAST")
+        val soilList = args[5] as List<SoilGridSampleEntity>
+        ExplorationIntelligence.computeLithologyAnalytics(stList, obsList, smpList, bhList, runList, soilList)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            LithologyAnalyticsReport(0, 0, 0, 0, 0, 0, null, null, 0, 0, 0, 0, null, emptyList(), emptyList())
+        )
+
     // Cross-App Navigation Requests (Map <-> Station / Project / Stereonet / CrossSection)
     private val _requestedTab = MutableStateFlow<MainTab?>(null)
     val requestedTab: StateFlow<MainTab?> = _requestedTab
@@ -253,6 +340,187 @@ class GeologyViewModel(
     fun openToolTab(tabIndex: Int) {
         _requestedToolTab.value = tabIndex
         _requestedTab.value = MainTab.Tools
+    }
+
+    fun setCommodityMode(mode: CommodityMode) {
+        (commodityMode as MutableStateFlow<CommodityMode>).value = mode
+        prefs.edit().putString("commodity_mode", mode.id).apply()
+    }
+
+    fun setShowSoilGridOnMap(show: Boolean) {
+        showSoilGridOnMap.value = show
+        prefs.edit().putBoolean("show_soil_grid_on_map", show).apply()
+    }
+
+    fun setShowTargetPriorityRingsOnMap(show: Boolean) {
+        showTargetPriorityRingsOnMap.value = show
+        prefs.edit().putBoolean("show_target_rings_on_map", show).apply()
+    }
+
+    fun openCorridorElevationProfile(
+        title: String,
+        startLat: Double,
+        startLon: Double,
+        endLat: Double,
+        endLon: Double
+    ) {
+        val stList = _activeProjectStations.value
+        val obsList = allObservations.value
+        _pendingElevationProfile.value = ExplorationIntelligence.buildCorridorElevationProfile(
+            title = title,
+            startLat = startLat,
+            startLon = startLon,
+            endLat = endLat,
+            endLon = endLon,
+            stations = stList,
+            observations = obsList
+        )
+        _requestedToolTab.value = 13 // Exploration Intelligence Hub (Terrain Profile)
+        _requestedTab.value = MainTab.Tools
+    }
+
+    fun openTrackElevationProfile(track: Track) {
+        val pts = parsePointsJson(track.pointsJson)
+        val stList = _activeProjectStations.value
+        val obsList = allObservations.value
+        _pendingElevationProfile.value = ExplorationIntelligence.buildTrackElevationProfile(
+            trackName = track.name,
+            trackPoints = pts,
+            stations = stList,
+            observations = obsList
+        )
+        _requestedToolTab.value = 13 // Exploration Intelligence Hub (Terrain Profile)
+        _requestedTab.value = MainTab.Tools
+    }
+
+    fun consumePendingElevationProfile() {
+        _pendingElevationProfile.value = null
+    }
+
+    fun openSoilPointOnMap(sample: SoilGridSampleEntity, navigate: Boolean = false) {
+        loadProject(sample.projectId)
+        _pendingMapFocus.value = MapPanCommand(
+            seq = System.nanoTime(),
+            centerLat = sample.latitude,
+            centerLon = sample.longitude,
+            zoom = 17
+        )
+        if (navigate) {
+            _pendingSoilNavTarget.value = sample
+        }
+        _requestedTab.value = MainTab.Map
+    }
+
+    fun consumePendingSoilNavTarget() {
+        _pendingSoilNavTarget.value = null
+    }
+
+    fun generateAndSaveSoilGrid(
+        projectId: Int,
+        gridName: String,
+        samplePrefix: String,
+        centerLat: Double,
+        centerLon: Double,
+        rows: Int,
+        cols: Int,
+        spacingMeters: Double,
+        azimuthDeg: Double,
+        defaultHorizon: String,
+        onDone: (Int) -> Unit = {}
+    ) {
+        if (projectId <= 0) {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            val generated = withContext(Dispatchers.Default) {
+                ExplorationIntelligence.generateSoilSamplingGrid(
+                    projectId = projectId,
+                    gridName = gridName,
+                    samplePrefix = samplePrefix,
+                    centerLat = centerLat,
+                    centerLon = centerLon,
+                    rows = rows,
+                    cols = cols,
+                    spacingMeters = spacingMeters,
+                    azimuthDeg = azimuthDeg,
+                    defaultHorizon = defaultHorizon
+                )
+            }
+            repository.insertSoilGridSamples(generated)
+            onDone(generated.size)
+        }
+    }
+
+    fun updateSoilGridSample(sample: SoilGridSampleEntity) {
+        viewModelScope.launch {
+            repository.insertSoilGridSample(sample)
+        }
+    }
+
+    fun deleteSoilGridSample(id: Int) {
+        viewModelScope.launch {
+            repository.deleteSoilGridSampleById(id)
+        }
+    }
+
+    fun deleteSoilGridCampaign(projectId: Int, gridName: String) {
+        viewModelScope.launch {
+            repository.deleteSoilGridByName(projectId, gridName)
+        }
+    }
+
+    fun exportSoilGridCsv(context: Context, projectId: Int, gridNameFilter: String? = null) {
+        viewModelScope.launch {
+            val allSoil = repository.getSoilGridSamplesForProjectSync(projectId)
+            val filtered = if (gridNameFilter.isNullOrBlank()) allSoil else allSoil.filter { it.gridName == gridNameFilter }
+            if (filtered.isEmpty()) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "No soil grid samples to export.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            val sb = StringBuilder("GRID_NAME,SAMPLE_CODE,ROW,COL,STATUS,HORIZON,LATITUDE,LONGITUDE,ELEVATION_M,UTM_ZONE,UTM_EASTING,UTM_NORTHING,SOIL_COLOR,MOISTURE,WEIGHT_KG,AU_PPM,CU_PPM,NOTES\n")
+            filtered.forEach { s ->
+                sb.append(
+                    "${csvEscape(s.gridName)},${csvEscape(s.sampleCode)},${csvEscape(s.rowLabel)},${s.colIndex}," +
+                        "${csvEscape(s.status)},${csvEscape(s.horizon)},${s.latitude},${s.longitude},${s.elevation}," +
+                        "${csvEscape(s.utmZone)},${s.utmEasting},${s.utmNorthing},${csvEscape(s.soilColor)}," +
+                        "${csvEscape(s.moisture)},${s.weightKg},${s.assayAuPpm ?: ""},${s.assayCuPpm ?: ""},${csvEscape(s.notes)}\n"
+                )
+            }
+            val safeFile = (gridNameFilter ?: "project_$projectId").replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            shareTextFile(context, "soil_grid_${safeFile}.csv", sb.toString())
+        }
+    }
+
+    fun exportTargetRankingCsv(context: Context) {
+        val proj = _activeProject.value
+        val ranked = activeTargetRanking.value
+        val mode = commodityMode.value
+        if (ranked.isEmpty()) {
+            android.widget.Toast.makeText(
+                context,
+                "No ranked targets available to export.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        viewModelScope.launch {
+            val sb = StringBuilder("RANK,STATION_CODE,SCORE,TIER,COMMODITY_MODEL,LITHOLOGY,ALTERATION,MIN_PTS,ALT_PTS,STRUCT_PTS,GEOCHEM_PTS,NEAREST_FAULT_M,OBSERVATIONS,SAMPLES,MATCHED_PATHFINDERS,LATITUDE,LONGITUDE,ELEVATION_M,SUMMARY\n")
+            ranked.forEachIndexed { idx, r ->
+                sb.append(
+                    "${idx + 1},${csvEscape(r.station.stationCode)},${r.score},${csvEscape(r.tier.label)}," +
+                        "${csvEscape(mode.displayName)},${csvEscape(r.primaryLithology)},${csvEscape(r.primaryAlteration)}," +
+                        "${r.breakdown.mineralizationPts},${r.breakdown.alterationPts},${r.breakdown.structureFaultPts},${r.breakdown.sampleGeochemPts}," +
+                        "${r.nearestFaultDistanceM?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: ""}," +
+                        "${r.observationCount},${r.sampleCount},${csvEscape(r.commodityMatches.joinToString("; "))}," +
+                        "${r.station.latitude},${r.station.longitude},${r.station.elevation},${csvEscape(r.reasonSummary)}\n"
+                )
+            }
+            val safeProj = (proj?.name ?: "project_${proj?.id ?: 0}").replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
+            shareTextFile(context, "target_ranking_${safeProj}.csv", sb.toString())
+        }
     }
 
     fun addProjectPicklistItem(
@@ -990,6 +1258,11 @@ class GeologyViewModel(
             dao.getStationsForProject(projectId).collect { list ->
                 _activeProjectStations.value = list
             }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val boreholes = dao.getBoreholesForProjectSync(projectId)
+            val allRuns = boreholes.flatMap { dao.getCoreRunsForBoreholeSync(it.id) }
+            _activeProjectCoreRuns.value = allRuns
         }
     }
 
@@ -2568,6 +2841,22 @@ class GeologyViewModel(
                     zos.write(pickCsv.toString().toByteArray(Charsets.UTF_8))
                     zos.closeEntry()
 
+                    val soilSamples = repository.getSoilGridSamplesForProjectSync(projectId)
+                    if (soilSamples.isNotEmpty()) {
+                        val soilCsv = StringBuilder("GRID_NAME,SAMPLE_CODE,ROW,COL,STATUS,HORIZON,LATITUDE,LONGITUDE,ELEVATION_M,UTM_ZONE,UTM_EASTING,UTM_NORTHING,WEIGHT_KG,AU_PPM,CU_PPM,NOTES\n")
+                        soilSamples.forEach { ss ->
+                            soilCsv.append(
+                                "${csvEscape(ss.gridName)},${csvEscape(ss.sampleCode)},${csvEscape(ss.rowLabel)},${ss.colIndex}," +
+                                    "${csvEscape(ss.status)},${csvEscape(ss.horizon)},${ss.latitude},${ss.longitude},${ss.elevation}," +
+                                    "${csvEscape(ss.utmZone)},${ss.utmEasting},${ss.utmNorthing},${ss.weightKg}," +
+                                    "${ss.assayAuPpm ?: ""},${ss.assayCuPpm ?: ""},${csvEscape(ss.notes)}\n"
+                            )
+                        }
+                        zos.putNextEntry(java.util.zip.ZipEntry("tables/soil_grid_samples.csv"))
+                        zos.write(soilCsv.toString().toByteArray(Charsets.UTF_8))
+                        zos.closeEntry()
+                    }
+
                     // 5. README for QGIS / ArcGIS Office Import
                     val readme = """
                         GEOFIELD PRO - FIELD-TO-OFFICE GIS PACKAGE
@@ -2634,6 +2923,11 @@ class GeologyViewModel(
             }
         } catch (_: Exception) {}
         return out
+    }
+
+    private fun csvEscape(value: String?): String {
+        val raw = (value ?: "").replace("\"", "\"\"")
+        return "\"$raw\""
     }
 
     private fun escapeJson(value: String?): String {

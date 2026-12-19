@@ -92,7 +92,37 @@ fun MapContent(viewModel: GeologyViewModel) {
 
     val stationsToShow = if (projectStations.isNotEmpty()) projectStations else allStationsList
     var zoomLevel by remember { mutableStateOf(14) } // 3 to 21, default 14
-    var mapMode by remember { mutableStateOf(if (isInternetAvailable(context)) MapMode.ONLINE else MapMode.OFFLINE) }
+    var hasInternetNow by remember { mutableStateOf(isInternetAvailable(context)) }
+    var userForcedOffline by remember { mutableStateOf(false) }
+    var mapMode by remember { mutableStateOf(if (hasInternetNow) MapMode.ONLINE else MapMode.OFFLINE) }
+
+    DisposableEffect(context) {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            private fun refreshStatus() {
+                mainHandler.post { hasInternetNow = isInternetAvailable(context) }
+            }
+            override fun onAvailable(network: android.net.Network) { refreshStatus() }
+            override fun onLost(network: android.net.Network) { refreshStatus() }
+            override fun onCapabilitiesChanged(network: android.net.Network, caps: android.net.NetworkCapabilities) { refreshStatus() }
+        }
+        try {
+            cm?.registerDefaultNetworkCallback(callback)
+        } catch (_: Exception) {}
+        onDispose {
+            try { cm?.unregisterNetworkCallback(callback) } catch (_: Exception) {}
+        }
+    }
+
+    LaunchedEffect(hasInternetNow, userForcedOffline) {
+        if (hasInternetNow && !userForcedOffline) {
+            mapMode = MapMode.ONLINE
+        } else if (!hasInternetNow) {
+            mapMode = MapMode.OFFLINE
+        }
+    }
+
     var mapLayer by remember { mutableStateOf(MapLayerProvider.GOOGLE_ROADMAP) }
     var mapboxTokenInput by remember { mutableStateOf("pk.eyJ1IjoiZmFyemFkZiIsImEiOiJjbHpiaXdwZ3cwMTF5MndzYzhvdzBoMHp1In0.6R0R9z84Vd-M208r_6oY7g") }
     
@@ -114,6 +144,11 @@ fun MapContent(viewModel: GeologyViewModel) {
     var showSymbolsOverlay by remember { mutableStateOf(true) }
     var showContactsOverlay by remember { mutableStateOf(true) }
     var showTracksOverlay by remember { mutableStateOf(true) }
+    val activeProjectSoilSamples by viewModel.activeProjectSoilGridSamples.collectAsStateWithLifecycle()
+    val activeTargetRanking by viewModel.activeTargetRanking.collectAsStateWithLifecycle()
+    val showSoilGridOnMap by viewModel.showSoilGridOnMap.collectAsStateWithLifecycle()
+    val showTargetPriorityRingsOnMap by viewModel.showTargetPriorityRingsOnMap.collectAsStateWithLifecycle()
+    val pendingSoilNavTarget by viewModel.pendingSoilNavTarget.collectAsStateWithLifecycle()
     var simWalkStepSize by remember { mutableStateOf(20f) }
     var shareTrackTarget by remember { mutableStateOf<Track?>(null) }
     var showFormatSelectDialog by remember { mutableStateOf(false) }
@@ -432,6 +467,24 @@ fun MapContent(viewModel: GeologyViewModel) {
         }
         mapPanCommand = req
         viewModel.consumeMapFocusRequest()
+    }
+
+    LaunchedEffect(pendingSoilNavTarget) {
+        val soilPt = pendingSoilNavTarget ?: return@LaunchedEffect
+        navigationTargetStation = Station(
+            id = -soilPt.id,
+            projectId = soilPt.projectId,
+            stationCode = "SOIL ${soilPt.sampleCode}",
+            prefix = "SOIL",
+            latitude = soilPt.latitude,
+            longitude = soilPt.longitude,
+            elevation = soilPt.elevation,
+            accuracy = 0.0,
+            utmEasting = soilPt.utmEasting,
+            utmNorthing = soilPt.utmNorthing,
+            utmZone = soilPt.utmZone
+        )
+        viewModel.consumePendingSoilNavTarget()
     }
 
     // Auto-center camera on imported KML features when a novel dataset is overlayed
@@ -846,6 +899,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                 baseMaxNativeZoom = effectiveBaseSource.maxZoom.coerceIn(5, 21),
                 baseTileRevision = if (useCustomProxied) customTileUrl.hashCode() else 0,
                 panCommand = mapPanCommand,
+                soilGridSamples = activeProjectSoilSamples,
+                showSoilGridOverlay = showSoilGridOnMap,
+                targetRanks = activeTargetRanking,
+                showTargetPriorityOverlay = showTargetPriorityRingsOnMap,
                 onStationClicked = { stId ->
                     if (isTabletTwoPane) {
                         inspectedStation = stationsToShow.firstOrNull { it.id == stId }
@@ -1051,6 +1108,53 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 }
                             }
                         )
+                    }
+                }
+
+                // Target Priority Rings (Offline Canvas)
+                if (showTargetPriorityRingsOnMap) {
+                    activeTargetRanking.filter { it.score >= 38 }.forEach { rank ->
+                        val rcx = toCanvasX(rank.station.longitude)
+                        val rcy = toCanvasY(rank.station.latitude)
+                        if (rcx in -30f..w + 30f && rcy in -30f..h + 30f) {
+                            val haloColor = try {
+                                Color(android.graphics.Color.parseColor(rank.tier.colorHex))
+                            } catch (_: Exception) {
+                                Color(0xFFDC2626)
+                            }
+                            drawCircle(
+                                color = haloColor.copy(alpha = 0.22f),
+                                radius = if (rank.score >= 65) 26f else 18f,
+                                center = androidx.compose.ui.geometry.Offset(rcx, rcy)
+                            )
+                            drawCircle(
+                                color = haloColor,
+                                radius = if (rank.score >= 65) 26f else 18f,
+                                center = androidx.compose.ui.geometry.Offset(rcx, rcy),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f)
+                            )
+                        }
+                    }
+                }
+
+                // Soil Sampling Grid Points (Offline Canvas)
+                if (showSoilGridOnMap) {
+                    activeProjectSoilSamples.forEach { sp ->
+                        val scx = toCanvasX(sp.longitude)
+                        val scy = toCanvasY(sp.latitude)
+                        if (scx in -20f..w + 20f && scy in -20f..h + 20f) {
+                            val sCol = when (sp.status) {
+                                "ASSAYED" -> Color(0xFF059669)
+                                "SENT_TO_LAB" -> Color(0xFF7C3AED)
+                                "COLLECTED" -> Color(0xFFD97706)
+                                else -> Color(0xFF0284C7)
+                            }
+                            drawRect(
+                                color = sCol,
+                                topLeft = androidx.compose.ui.geometry.Offset(scx - 6f, scy - 6f),
+                                size = androidx.compose.ui.geometry.Size(12f, 12f)
+                            )
+                        }
                     }
                 }
 
@@ -1612,25 +1716,45 @@ fun MapContent(viewModel: GeologyViewModel) {
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
                             onClick = { buildAndOpenCrossSection(sx, pannedCenterLat, pannedCenterLon) },
                             enabled = distM >= 25.0,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("open_cross_section_btn"),
+                            modifier = Modifier.weight(1.25f).heightIn(min = 48.dp).testTag("open_cross_section_btn"),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6D00), contentColor = Color.White),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
                             Text(
-                                text = "Open Cross-Section",
-                                fontSize = 11.5.sp,
+                                text = "Cross-Section",
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                viewModel.openCorridorElevationProfile(
+                                    title = "Map A–A' Profile (${distM.toInt()}m • Az ${azDeg}°)",
+                                    startLat = sx.lat,
+                                    startLon = sx.lon,
+                                    endLat = pannedCenterLat,
+                                    endLon = pannedCenterLon
+                                )
+                                sectionAnchor = null
+                            },
+                            enabled = distM >= 25.0,
+                            modifier = Modifier.weight(1.05f).heightIn(min = 48.dp).testTag("open_corridor_elev_profile_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text("Elev Profile", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         OutlinedButton(
                             onClick = { sectionAnchor = null },
                             modifier = Modifier.heightIn(min = 48.dp),
                             border = BorderStroke(1.dp, Color.Gray),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
                             Text("Cancel", fontSize = 11.sp, color = if (isOutdoorMode) Color.Black else Color.White)
                         }
@@ -2353,7 +2477,10 @@ fun MapContent(viewModel: GeologyViewModel) {
             onClearKmlClick = { viewModel.clearImportedFeatures() },
             onOpenUserMapCenter = { showUserMapImportCenter = true },
             mapMode = mapMode,
-            onMapModeChange = { mapMode = it },
+            onMapModeChange = { nextMode ->
+                userForcedOffline = (nextMode == MapMode.OFFLINE)
+                mapMode = nextMode
+            },
             mapLayer = mapLayer,
             onMapLayerChange = { mapLayer = it },
             activeSasSourceId = activeSasSourceId,
@@ -2485,7 +2612,14 @@ fun MapContent(viewModel: GeologyViewModel) {
                 }
             },
             isGloveFieldMode = isGloveFieldMode,
-            onToggleGloveFieldMode = { viewModel.setGloveFieldModeSetting(!isGloveFieldMode) }
+            onToggleGloveFieldMode = { viewModel.setGloveFieldModeSetting(!isGloveFieldMode) },
+            showSoilGridOverlay = showSoilGridOnMap,
+            onShowSoilGridOverlayChange = { viewModel.setShowSoilGridOnMap(it) },
+            showTargetPriorityOverlay = showTargetPriorityRingsOnMap,
+            onShowTargetPriorityOverlayChange = { viewModel.setShowTargetPriorityRingsOnMap(it) },
+            onOpenSoilGrid = { viewModel.openToolTab(14) },
+            onOpenExplorationHub = { viewModel.openToolTab(13) },
+            onPlotTrackProfile = { tr -> viewModel.openTrackElevationProfile(tr) }
         )
 
         // -------------------------------------------------------------
@@ -2616,7 +2750,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     Text("Map Provider Mode", color = overlayTextColor, fontSize = 14.sp)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
-                                            onClick = { mapMode = MapMode.ONLINE },
+                                            onClick = {
+                                                userForcedOffline = false
+                                                mapMode = MapMode.ONLINE
+                                            },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (mapMode == MapMode.ONLINE) accentColor else overlayTextColor.copy(alpha = 0.1f),
                                                 contentColor = if (mapMode == MapMode.ONLINE) accentBtnContent else overlayTextColor
@@ -2628,7 +2765,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                                             Text("ONLINE Tiles", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                         Button(
-                                            onClick = { mapMode = MapMode.OFFLINE },
+                                            onClick = {
+                                                userForcedOffline = true
+                                                mapMode = MapMode.OFFLINE
+                                            },
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (mapMode == MapMode.OFFLINE) accentColor else overlayTextColor.copy(alpha = 0.1f),
                                                 contentColor = if (mapMode == MapMode.OFFLINE) accentBtnContent else overlayTextColor

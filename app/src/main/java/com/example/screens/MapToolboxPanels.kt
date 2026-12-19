@@ -172,30 +172,24 @@ fun UnifiedMapPanel(
                 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     if (panel != MapPanel.TOOLBOX) {
-                        IconButton(
-                            onClick = onBackToToolbox,
-                            modifier = Modifier.size(26.dp)
-                        ) {
+                        IconButton(onClick = onBackToToolbox) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back to Toolbox",
-                                tint = contentColor.copy(alpha = 0.6f),
-                                modifier = Modifier.size(16.dp)
+                                tint = contentColor.copy(alpha = 0.72f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.size(26.dp)
-                    ) {
+                    IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = contentColor.copy(alpha = 0.6f),
-                            modifier = Modifier.size(16.dp)
+                            contentDescription = "Close Panel",
+                            tint = contentColor.copy(alpha = 0.72f),
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -286,7 +280,14 @@ fun UnifiedMapPanelContainer(
     isCrossSectionMode: Boolean = false,
     onToggleCrossSectionMode: () -> Unit = {},
     isGloveFieldMode: Boolean = false,
-    onToggleGloveFieldMode: () -> Unit = {}
+    onToggleGloveFieldMode: () -> Unit = {},
+    showSoilGridOverlay: Boolean = true,
+    onShowSoilGridOverlayChange: (Boolean) -> Unit = {},
+    showTargetPriorityOverlay: Boolean = false,
+    onShowTargetPriorityOverlayChange: (Boolean) -> Unit = {},
+    onOpenSoilGrid: () -> Unit = {},
+    onOpenExplorationHub: () -> Unit = {},
+    onPlotTrackProfile: (Track) -> Unit = {}
 ) {
     androidx.compose.animation.AnimatedVisibility(
         visible = activeMapPanel != null,
@@ -352,6 +353,17 @@ fun UnifiedMapPanelContainer(
                                     }
                                     Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
                                         ToolboxTile(Icons.Default.TouchApp, "Glove Mode", isGloveFieldMode, accentColor, isOutdoorMode, { onToggleGloveFieldMode() })
+                                    }
+                                }
+                                Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                                        ToolboxTile(Icons.Default.GridOn, "Soil Grid", showSoilGridOverlay, Color(0xFF059669), isOutdoorMode, { onOpenSoilGrid(); onActiveMapPanelChange(null) })
+                                    }
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                                        ToolboxTile(Icons.Default.TrackChanges, "Targets Rank", showTargetPriorityOverlay, Color(0xFFDC2626), isOutdoorMode, { onOpenExplorationHub(); onActiveMapPanelChange(null) })
+                                    }
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f)) {
+                                        ToolboxTile(Icons.Default.Radar, "Target Rings", showTargetPriorityOverlay, Color(0xFFDC2626), isOutdoorMode, { onShowTargetPriorityOverlayChange(!showTargetPriorityOverlay) })
                                     }
                                 }
                             }
@@ -510,6 +522,22 @@ fun UnifiedMapPanelContainer(
                                 }
                                 Checkbox(checked = showUtmGrid, onCheckedChange = onShowUtmGridChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
                             }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowSoilGridOverlayChange(!showSoilGridOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.GridOn, null, tint = if (showSoilGridOverlay) Color(0xFF059669) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Soil Sampling Grid Overlay", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showSoilGridOverlay, onCheckedChange = onShowSoilGridOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF059669)))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowTargetPriorityOverlayChange(!showTargetPriorityOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.TrackChanges, null, tint = if (showTargetPriorityOverlay) Color(0xFFDC2626) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Exploration Target Halos", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showTargetPriorityOverlay, onCheckedChange = onShowTargetPriorityOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFFDC2626)))
+                            }
                         }
                     }
                     MapPanel.SURVEYOR -> {
@@ -583,7 +611,7 @@ fun UnifiedMapPanelContainer(
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                                 listOf(Triple("RTK FIXED", 0.02, 22), Triple("RTK FLOAT", 0.35, 18), Triple("3D DGPS", 1.8, 14), Triple("POOR GPS", 6.5, 6)).forEach { (name, acc, sats) ->
                                     val isSelected = Math.abs(gpsAccuracy - acc) < 0.1
-                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(if (isSelected) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onGpsAccuracyChange(acc); onSatelliteCountChange(sats) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(4.dp)).background(if (isSelected) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onGpsAccuracyChange(acc); onSatelliteCountChange(sats) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
                                         Text(name, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = if (isSelected) accentBtnText else (if (isOutdoorMode) Color(0xFF334155) else Color(0xFFCBD5E1)))
                                     }
                                 }
@@ -596,7 +624,7 @@ fun UnifiedMapPanelContainer(
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf("Tracks" to "Saved Tracks", "Stations" to "Saved Stations").forEach { (tabKey, tabLabel) ->
                                     val active = journalTabChoice == tabKey
-                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(if (active) accentColor.copy(alpha = 0.16f) else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).border(1.dp, if (active) accentColor else Color.Transparent, RoundedCornerShape(6.dp)).clickable { journalTabChoice = tabKey }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(6.dp)).background(if (active) accentColor.copy(alpha = 0.16f) else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).border(1.dp, if (active) accentColor else Color.Transparent, RoundedCornerShape(6.dp)).clickable { journalTabChoice = tabKey }.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
                                         Text(tabLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (active) accentColor else contentColor)
                                     }
                                 }
@@ -616,12 +644,14 @@ fun UnifiedMapPanelContainer(
                                                         }
                                                         Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                                             Text("Len: ${track.lengthMeters.toInt()}m | Dur: ${track.durationSeconds / 60}m", fontSize = 9.sp, color = contentColor)
-                                                            IconButton(onClick = { onDeleteTrack(track) }, modifier = androidx.compose.ui.Modifier.size(20.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(12.dp)) }
+                                                            IconButton(onClick = { onDeleteTrack(track) }) { Icon(Icons.Default.Delete, "Delete track", tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(16.dp)) }
                                                         }
                                                         Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                                                            TextButton(onClick = { onEditTrack(track) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), modifier = androidx.compose.ui.Modifier.height(26.dp).testTag("edit_track_btn_${track.id}")) { Icon(Icons.Default.Edit, null, modifier = androidx.compose.ui.Modifier.size(11.dp), tint = accentColor); Spacer(androidx.compose.ui.Modifier.width(3.dp)); Text("Edit / Style", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor) }
-                                                            Spacer(androidx.compose.ui.Modifier.width(6.dp))
-                                                            TextButton(onClick = { onShareTrack(track) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), modifier = androidx.compose.ui.Modifier.height(26.dp).testTag("share_track_btn_${track.id}")) { Icon(Icons.Default.Share, null, modifier = androidx.compose.ui.Modifier.size(11.dp), tint = accentColor); Spacer(androidx.compose.ui.Modifier.width(3.dp)); Text("Share ($exportFormatChoice)", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor) }
+                                                            TextButton(onClick = { onPlotTrackProfile(track); onActiveMapPanelChange(null) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), modifier = androidx.compose.ui.Modifier.minimumInteractiveComponentSize().testTag("track_elev_profile_btn_${track.id}")) { Icon(Icons.Default.Terrain, null, modifier = androidx.compose.ui.Modifier.size(12.dp), tint = Color(0xFF059669)); Spacer(androidx.compose.ui.Modifier.width(3.dp)); Text("Elev Profile", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF059669)) }
+                                                            Spacer(androidx.compose.ui.Modifier.width(4.dp))
+                                                            TextButton(onClick = { onEditTrack(track) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), modifier = androidx.compose.ui.Modifier.minimumInteractiveComponentSize().testTag("edit_track_btn_${track.id}")) { Icon(Icons.Default.Edit, null, modifier = androidx.compose.ui.Modifier.size(12.dp), tint = accentColor); Spacer(androidx.compose.ui.Modifier.width(3.dp)); Text("Edit", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor) }
+                                                            Spacer(androidx.compose.ui.Modifier.width(4.dp))
+                                                            TextButton(onClick = { onShareTrack(track) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp), modifier = androidx.compose.ui.Modifier.minimumInteractiveComponentSize().testTag("share_track_btn_${track.id}")) { Icon(Icons.Default.Share, null, modifier = androidx.compose.ui.Modifier.size(12.dp), tint = accentColor); Spacer(androidx.compose.ui.Modifier.width(3.dp)); Text("Share ($exportFormatChoice)", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor) }
                                                         }
                                                     }
                                                 }
@@ -649,10 +679,10 @@ fun UnifiedMapPanelContainer(
                                                                 Text("Dist: ${if (distanceToMyPos >= 1000.0) String.format(Locale.US, "%.2f km", distanceToMyPos / 1000.0) else String.format(Locale.US, "%.1f m", distanceToMyPos)}", fontSize = 9.sp, color = Color.Gray)
                                                             }
                                                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                                IconButton(onClick = { onOpenStationDetail(station); onActiveMapPanelChange(null) }, modifier = androidx.compose.ui.Modifier.size(24.dp)) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF38BDF8), modifier = androidx.compose.ui.Modifier.size(12.dp)) }
-                                                                IconButton(onClick = { onNavigationTargetStationChange(if (navigationTargetStation?.id == station.id) null else station); onActiveMapPanelChange(null) }, modifier = androidx.compose.ui.Modifier.size(24.dp).background(if (navigationTargetStation?.id == station.id) accentColor.copy(0.2f) else Color.Transparent, CircleShape)) { Icon(Icons.Default.Navigation, null, tint = if (navigationTargetStation?.id == station.id) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(12.dp)) }
-                                                                IconButton(onClick = { onLocateStation(station); onActiveMapPanelChange(null) }, modifier = androidx.compose.ui.Modifier.size(24.dp)) { Icon(Icons.Default.MyLocation, null, tint = accentColor, modifier = androidx.compose.ui.Modifier.size(12.dp)) }
-                                                                IconButton(onClick = { onDeleteStation(station) }, modifier = androidx.compose.ui.Modifier.size(24.dp)) { Icon(Icons.Default.Delete, null, tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(12.dp)) }
+                                                                IconButton(onClick = { onOpenStationDetail(station); onActiveMapPanelChange(null) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "Open station detail", tint = if (isOutdoorMode) Color(0xFF0D47A1) else Color(0xFF38BDF8), modifier = androidx.compose.ui.Modifier.size(16.dp)) }
+                                                                IconButton(onClick = { onNavigationTargetStationChange(if (navigationTargetStation?.id == station.id) null else station); onActiveMapPanelChange(null) }, modifier = androidx.compose.ui.Modifier.background(if (navigationTargetStation?.id == station.id) accentColor.copy(0.2f) else Color.Transparent, CircleShape)) { Icon(Icons.Default.Navigation, "Navigate to station", tint = if (navigationTargetStation?.id == station.id) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(16.dp)) }
+                                                                IconButton(onClick = { onLocateStation(station); onActiveMapPanelChange(null) }) { Icon(Icons.Default.MyLocation, "Locate station on map", tint = accentColor, modifier = androidx.compose.ui.Modifier.size(16.dp)) }
+                                                                IconButton(onClick = { onDeleteStation(station) }) { Icon(Icons.Default.Delete, "Delete station", tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(16.dp)) }
                                                             }
                                                         }
                                                         val obsList = allObservationsList.filter { it.stationId == station.id }
@@ -688,7 +718,7 @@ fun UnifiedMapPanelContainer(
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 optList.take(3).forEach { (field, labelText) ->
                                     val active = structuralFilter == field
-                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(if (active) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onStructuralFilterChange(field) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(4.dp)).background(if (active) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onStructuralFilterChange(field) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
                                         Text(labelText, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (active) accentBtnText else contentColor)
                                     }
                                 }
@@ -696,7 +726,7 @@ fun UnifiedMapPanelContainer(
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 optList.drop(3).forEach { (field, labelText) ->
                                     val active = structuralFilter == field
-                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(if (active) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onStructuralFilterChange(field) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(4.dp)).background(if (active) accentColor else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { onStructuralFilterChange(field) }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
                                         Text(labelText, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (active) accentBtnText else contentColor)
                                     }
                                 }
@@ -762,7 +792,7 @@ fun UnifiedMapPanelContainer(
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 listOf("FORMATION_CONTACT" to "Formation", "FAULT_CONTACT" to "Fault", "GRADATIONAL_CONTACT" to "Gradational").forEach { (typeKey, typeLabel) ->
                                     val selected = draftContactType == typeKey
-                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(if (selected) Color(0xFFC62828) else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { draftContactType = typeKey }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
+                                    Box(modifier = androidx.compose.ui.Modifier.weight(1f).minimumInteractiveComponentSize().clip(RoundedCornerShape(4.dp)).background(if (selected) Color(0xFFC62828) else (if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B))).clickable { draftContactType = typeKey }.padding(vertical = 5.dp), contentAlignment = Alignment.Center) {
                                         Text(typeLabel, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else contentColor)
                                     }
                                 }
@@ -821,11 +851,11 @@ fun UnifiedMapPanelContainer(
                                                 Text("${contact.name} (${contact.points.size} pts)", fontSize = 10.sp, color = contentColor, maxLines = 1)
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                IconButton(onClick = { onLocateContact(contact); onActiveMapPanelChange(null) }, modifier = androidx.compose.ui.Modifier.size(22.dp)) {
-                                                    Icon(Icons.Default.MyLocation, null, tint = accentColor, modifier = androidx.compose.ui.Modifier.size(13.dp))
+                                                IconButton(onClick = { onLocateContact(contact); onActiveMapPanelChange(null) }) {
+                                                    Icon(Icons.Default.MyLocation, "Locate boundary on map", tint = accentColor, modifier = androidx.compose.ui.Modifier.size(16.dp))
                                                 }
-                                                IconButton(onClick = { onDeleteContact(contact) }, modifier = androidx.compose.ui.Modifier.size(22.dp)) {
-                                                    Icon(Icons.Default.Delete, null, tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(13.dp))
+                                                IconButton(onClick = { onDeleteContact(contact) }) {
+                                                    Icon(Icons.Default.Delete, "Delete boundary", tint = Color(0xFFC62828), modifier = androidx.compose.ui.Modifier.size(16.dp))
                                                 }
                                             }
                                         }

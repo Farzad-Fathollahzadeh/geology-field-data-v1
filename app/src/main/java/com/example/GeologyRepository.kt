@@ -79,6 +79,21 @@ class GeologyRepository(
         }
         .flowOn(ioDispatcher)
 
+    val allSoilGridSamples: Flow<List<SoilGridSampleEntity>> = dao.getAllSoilGridSamples()
+        .catch { e ->
+            Log.e(TAG, "Error fetching all soil grid samples flow", e)
+            emit(emptyList())
+        }
+        .flowOn(ioDispatcher)
+
+    fun getSoilGridSamplesForProject(projectId: Int): Flow<List<SoilGridSampleEntity>> =
+        dao.getSoilGridSamplesForProject(projectId)
+            .catch { e ->
+                Log.e(TAG, "Error fetching soil grid samples for project $projectId", e)
+                emit(emptyList())
+            }
+            .flowOn(ioDispatcher)
+
     fun getProjectById(id: Int): Flow<Project?> = dao.getProjectById(id)
         .catch { e ->
             Log.e(TAG, "Error fetching project $id", e)
@@ -438,6 +453,44 @@ class GeologyRepository(
 
     suspend fun getCoreRunsForBoreholeSync(boreholeId: Int): List<BoreholeCoreRun> = withContext(ioDispatcher) {
         try { dao.getCoreRunsForBoreholeSync(boreholeId) } catch (e: Exception) { emptyList() }
+    }
+
+    suspend fun getSoilGridSamplesForProjectSync(projectId: Int): List<SoilGridSampleEntity> = withContext(ioDispatcher) {
+        try { dao.getSoilGridSamplesForProjectSync(projectId) } catch (e: Exception) { emptyList() }
+    }
+
+    suspend fun insertSoilGridSample(item: SoilGridSampleEntity): Long = withContext(ioDispatcher) {
+        try {
+            dao.insertSoilGridSample(item)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting soil grid sample", e)
+            -1L
+        }
+    }
+
+    suspend fun insertSoilGridSamples(items: List<SoilGridSampleEntity>) = withContext(ioDispatcher) {
+        if (items.isEmpty()) return@withContext
+        try {
+            dao.insertSoilGridSamples(items)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error inserting soil grid samples batch", e)
+        }
+    }
+
+    suspend fun deleteSoilGridSampleById(id: Int) = withContext(ioDispatcher) {
+        try {
+            dao.deleteSoilGridSampleById(id)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting soil grid sample $id", e)
+        }
+    }
+
+    suspend fun deleteSoilGridByName(projectId: Int, gridName: String) = withContext(ioDispatcher) {
+        try {
+            dao.deleteSoilGridByName(projectId, gridName)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting soil grid $gridName", e)
+        }
     }
 
     /**

@@ -88,7 +88,7 @@ fun ToolsContent(
 
     LaunchedEffect(requestedToolTab) {
         requestedToolTab?.let { targetTab ->
-            selectedToolTab = targetTab.coerceIn(0, 12)
+            selectedToolTab = targetTab.coerceIn(0, 14)
             viewModel.consumeRequestedToolTab()
         }
     }
@@ -98,6 +98,8 @@ fun ToolsContent(
             ToolHubEntry(0, "Field Compass & Clinometer", "Live strike, dip & compass azimuth", "Field Instruments", Icons.Default.Explore),
             ToolHubEntry(1, "Schmidt Hammer (UCS)", "Unconfined compressive strength estimator", "Field Instruments", Icons.Default.Hardware),
             ToolHubEntry(5, "Sample Tag & QR", "Generate QR labels for field sample bags", "Field Instruments", Icons.Default.QrCode),
+            ToolHubEntry(13, "Exploration Intelligence", "Target ranking, commodity modes, litho & terrain profile", "Analysis & Modeling", Icons.Default.TrackChanges),
+            ToolHubEntry(14, "Soil Sampling Grid", "UTM geochem grid generator, lab tracking & assays", "Field Instruments", Icons.Default.GridOn),
             ToolHubEntry(3, "Cross-Section Builder", "Draw structural cross-section profiles", "Analysis & Modeling", Icons.Default.AutoGraph),
             ToolHubEntry(9, "Structural Geometry", "True/apparent dip, RHR & plane intersections", "Analysis & Modeling", Icons.Default.Calculate),
             ToolHubEntry(8, "QAPF Igneous Plotter", "Classify plutonic rocks on QAPF ternary", "Analysis & Modeling", Icons.Default.Category),
@@ -290,9 +292,7 @@ fun ToolsContent(
                 ) {
                     IconButton(
                         onClick = { selectedToolTab = null },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("tool_screen_back_btn")
+                        modifier = Modifier.testTag("tool_screen_back_btn")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -344,6 +344,8 @@ fun ToolsContent(
                             isOutdoorMode = !isDarkTheme
                         )
                     }
+                    13 -> ExplorationHubScreen(viewModel = viewModel)
+                    14 -> SoilSamplingGridScreen(viewModel = viewModel)
                 }
             }
         }

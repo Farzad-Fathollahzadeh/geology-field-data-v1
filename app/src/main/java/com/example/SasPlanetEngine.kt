@@ -863,9 +863,10 @@ object SasTileProxy {
         var connection: HttpURLConnection? = null
         try {
             connection = URL(remoteUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = 4000
-            connection.readTimeout = 4000
+            connection.connectTimeout = 6000
+            connection.readTimeout = 6000
             connection.useCaches = false
+            connection.instanceFollowRedirects = true
             connection.setRequestProperty("User-Agent", source.userAgent ?: DEFAULT_USER_AGENT)
             if (!source.referer.isNullOrBlank()) {
                 connection.setRequestProperty("Referer", source.referer)
@@ -875,12 +876,13 @@ object SasTileProxy {
             if (connection.responseCode == 200) {
                 val rawType = connection.contentType ?: source.contentType
                 val contentType = rawType.substringBefore(";").trim().ifEmpty { source.contentType }
-                if (contentType.startsWith("image/", ignoreCase = true)) {
-                    val bytes = connection.inputStream.use { it.readBytes() }
-                    if (bytes.isNotEmpty()) {
-                        helper.putTile(remoteUrl, bytes, contentType)
-                        return WebResourceResponse(contentType, "UTF-8", ByteArrayInputStream(bytes))
-                    }
+                val bytes = connection.inputStream.use { it.readBytes() }
+                val isImagePayload = contentType.startsWith("image/", ignoreCase = true) ||
+                    (contentType.equals("application/octet-stream", ignoreCase = true) && bytes.size > 64)
+                if (isImagePayload && bytes.isNotEmpty()) {
+                    val resolvedMime = if (contentType.startsWith("image/", ignoreCase = true)) contentType else source.contentType
+                    helper.putTile(remoteUrl, bytes, resolvedMime)
+                    return WebResourceResponse(resolvedMime, "UTF-8", ByteArrayInputStream(bytes))
                 }
             }
         } catch (_: Exception) {

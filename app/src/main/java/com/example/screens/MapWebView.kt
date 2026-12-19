@@ -186,6 +186,10 @@ fun WebViewMap(
     baseTileRevision: Int = 0,
     panCommand: MapPanCommand? = null,
     onStationClicked: (Int) -> Unit = {},
+    soilGridSamples: List<SoilGridSampleEntity> = emptyList(),
+    showSoilGridOverlay: Boolean = true,
+    targetRanks: List<StationTargetRank> = emptyList(),
+    showTargetPriorityOverlay: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val localCtx = androidx.compose.ui.platform.LocalContext.current
@@ -220,7 +224,7 @@ fun WebViewMap(
     val reloadStartLat = if (!lockGpsCenter && pannedCenterLat != 0.0) pannedCenterLat else initialLat
     val reloadStartLon = if (!lockGpsCenter && pannedCenterLon != 0.0) pannedCenterLon else initialLon
     
-    val htmlContent = remember(stations, observations, contactsList, resolvedTileUrl, isOutdoorMode, baseMapOpacity, offlineModeForce, showOfflineBoundaries, downloadedRegions, importedFeatures, savedTracks, showTracksOverlay, isSimpleMode, gridSizeSetting, gridColorSetting, activeMbtilesList, calibratedMapsList, sasOverlayIds, sasOverlayOpacity, baseMaxNativeZoom, baseTileRevision, sasOverlayMaxZooms, mbtilesMaxZooms) {
+    val htmlContent = remember(stations, observations, contactsList, resolvedTileUrl, isOutdoorMode, baseMapOpacity, offlineModeForce, showOfflineBoundaries, downloadedRegions, importedFeatures, savedTracks, showTracksOverlay, isSimpleMode, gridSizeSetting, gridColorSetting, activeMbtilesList, calibratedMapsList, sasOverlayIds, sasOverlayOpacity, baseMaxNativeZoom, baseTileRevision, sasOverlayMaxZooms, mbtilesMaxZooms, soilGridSamples, showSoilGridOverlay, targetRanks, showTargetPriorityOverlay) {
         generateLeafletHtml(
             stations = stations,
             observations = observations,
@@ -250,7 +254,11 @@ fun WebViewMap(
             sasOverlayOpacity = sasOverlayOpacity,
             baseMaxNativeZoom = baseMaxNativeZoom,
             sasOverlayMaxZooms = sasOverlayMaxZooms,
-            mbtilesMaxZooms = mbtilesMaxZooms
+            mbtilesMaxZooms = mbtilesMaxZooms,
+            soilGridSamples = soilGridSamples,
+            showSoilGridOverlay = showSoilGridOverlay,
+            targetRanks = targetRanks,
+            showTargetPriorityOverlay = showTargetPriorityOverlay
         )
     }
 
@@ -355,6 +363,30 @@ fun WebViewMap(
                         ): android.webkit.WebResourceResponse? {
                             val url = request?.url?.toString() ?: return null
 
+                            // Serve bundled offline Leaflet library, styles, and marker icons directly from APK assets
+                            if (url.startsWith("https://assets.local/")) {
+                                val ctx = view?.context ?: return null
+                                val assetPath = url.substring("https://assets.local/".length)
+                                    .substringBefore("?")
+                                    .trimStart('/')
+                                if (assetPath.isNotBlank() && !assetPath.contains("..")) {
+                                    try {
+                                        val mime = when {
+                                            assetPath.endsWith(".js", true) -> "application/javascript"
+                                            assetPath.endsWith(".css", true) -> "text/css"
+                                            assetPath.endsWith(".png", true) -> "image/png"
+                                            assetPath.endsWith(".svg", true) -> "image/svg+xml"
+                                            else -> "application/octet-stream"
+                                        }
+                                        return android.webkit.WebResourceResponse(
+                                            mime,
+                                            "UTF-8",
+                                            ctx.assets.open(assetPath)
+                                        )
+                                    } catch (_: Exception) {}
+                                }
+                            }
+
                             // Handle SAS.Planet ZMP & built-in providers (QuadKey, EPSG:3395, Headers, SQLite Cache)
                             if (url.startsWith("https://sas.local/")) {
                                 val ctx = view?.context ?: return null
@@ -447,20 +479,28 @@ fun WebViewMap(
                                 var connection: java.net.HttpURLConnection? = null
                                 try {
                                     connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                                    connection.connectTimeout = 3000
-                                    connection.readTimeout = 3000
+                                    connection.connectTimeout = 6000
+                                    connection.readTimeout = 6000
                                     connection.useCaches = false
+                                    connection.instanceFollowRedirects = true
+                                    connection.setRequestProperty(
+                                        "User-Agent",
+                                        "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+                                    )
                                     connection.connect()
-                                    
+
                                     if (connection.responseCode == 200) {
                                         val contentType = connection.contentType?.substringBefore(";")?.trim()?.ifEmpty { "image/png" } ?: "image/png"
                                         val bytes = connection.inputStream.use { it.readBytes() }
-                                        helper.putTile(url, bytes, contentType)
-                                        return android.webkit.WebResourceResponse(
-                                            contentType,
-                                            "UTF-8",
-                                            java.io.ByteArrayInputStream(bytes)
-                                        )
+                                        if (bytes.isNotEmpty() && (contentType.startsWith("image/", true) || (contentType.equals("application/octet-stream", true) && bytes.size > 64))) {
+                                            val finalMime = if (contentType.startsWith("image/", true)) contentType else "image/png"
+                                            helper.putTile(url, bytes, finalMime)
+                                            return android.webkit.WebResourceResponse(
+                                                finalMime,
+                                                "UTF-8",
+                                                java.io.ByteArrayInputStream(bytes)
+                                            )
+                                        }
                                     }
                                 } catch (_: Exception) {
                                     // Fail gracefully (e.g. no internet/timeout)
@@ -570,6 +610,7 @@ fun WebViewMap(
                     }
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true

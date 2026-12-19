@@ -482,6 +482,43 @@ data class CompassLogEntity(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+@Entity(
+    tableName = "soil_grid_samples",
+    foreignKeys = [
+        ForeignKey(
+            entity = Project::class,
+            parentColumns = ["id"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [androidx.room.Index(value = ["projectId"])]
+)
+data class SoilGridSampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val projectId: Int,
+    val gridName: String,
+    val sampleCode: String,
+    val rowLabel: String,
+    val colIndex: Int,
+    val latitude: Double,
+    val longitude: Double,
+    val elevation: Double = 0.0,
+    val utmEasting: Double = 0.0,
+    val utmNorthing: Double = 0.0,
+    val utmZone: String = "",
+    val status: String = "PLANNED", // PLANNED, COLLECTED, SENT_TO_LAB, ASSAYED
+    val horizon: String = "B-Horizon",
+    val soilColor: String = "",
+    val moisture: String = "Dry",
+    val weightKg: Double = 0.0,
+    val assayAuPpm: Double? = null,
+    val assayCuPpm: Double? = null,
+    val notes: String = "",
+    val collectedAt: Long? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
 
 // --- DAO ---
 
@@ -721,6 +758,28 @@ interface GeologyDao {
 
     @Query("DELETE FROM compass_logs")
     suspend fun clearCompassLogs()
+
+    // Systematic Geochem Soil Sampling Grids
+    @Query("SELECT * FROM soil_grid_samples ORDER BY gridName ASC, rowLabel ASC, colIndex ASC")
+    fun getAllSoilGridSamples(): Flow<List<SoilGridSampleEntity>>
+
+    @Query("SELECT * FROM soil_grid_samples WHERE projectId = :projectId ORDER BY gridName ASC, rowLabel ASC, colIndex ASC")
+    fun getSoilGridSamplesForProject(projectId: Int): Flow<List<SoilGridSampleEntity>>
+
+    @Query("SELECT * FROM soil_grid_samples WHERE projectId = :projectId ORDER BY gridName ASC, rowLabel ASC, colIndex ASC")
+    suspend fun getSoilGridSamplesForProjectSync(projectId: Int): List<SoilGridSampleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSoilGridSample(item: SoilGridSampleEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSoilGridSamples(items: List<SoilGridSampleEntity>)
+
+    @Query("DELETE FROM soil_grid_samples WHERE id = :id")
+    suspend fun deleteSoilGridSampleById(id: Int)
+
+    @Query("DELETE FROM soil_grid_samples WHERE projectId = :projectId AND gridName = :gridName")
+    suspend fun deleteSoilGridByName(projectId: Int, gridName: String)
 }
 
 
@@ -740,9 +799,10 @@ interface GeologyDao {
         FieldSite::class,
         GeologicalContactEntity::class,
         ProjectPicklistEntity::class,
-        CompassLogEntity::class
+        CompassLogEntity::class,
+        SoilGridSampleEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class GeologyDatabase : RoomDatabase() {
@@ -811,6 +871,39 @@ abstract class GeologyDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_13_14 = object : androidx.room.migration.Migration(13, 14) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `soil_grid_samples` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`projectId` INTEGER NOT NULL, " +
+                        "`gridName` TEXT NOT NULL, " +
+                        "`sampleCode` TEXT NOT NULL, " +
+                        "`rowLabel` TEXT NOT NULL, " +
+                        "`colIndex` INTEGER NOT NULL, " +
+                        "`latitude` REAL NOT NULL, " +
+                        "`longitude` REAL NOT NULL, " +
+                        "`elevation` REAL NOT NULL, " +
+                        "`utmEasting` REAL NOT NULL, " +
+                        "`utmNorthing` REAL NOT NULL, " +
+                        "`utmZone` TEXT NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`horizon` TEXT NOT NULL, " +
+                        "`soilColor` TEXT NOT NULL, " +
+                        "`moisture` TEXT NOT NULL, " +
+                        "`weightKg` REAL NOT NULL, " +
+                        "`assayAuPpm` REAL, " +
+                        "`assayCuPpm` REAL, " +
+                        "`notes` TEXT NOT NULL, " +
+                        "`collectedAt` INTEGER, " +
+                        "`createdAt` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`projectId`) REFERENCES `projects`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE" +
+                    ")"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_soil_grid_samples_projectId` ON `soil_grid_samples` (`projectId`)")
+            }
+        }
+
         fun getInstance(context: android.content.Context): GeologyDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: androidx.room.Room.databaseBuilder(
@@ -829,7 +922,7 @@ abstract class GeologyDatabase : RoomDatabase() {
                         } catch (_: Exception) {}
                     }
                 })
-                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .build()

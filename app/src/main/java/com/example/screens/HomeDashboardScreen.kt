@@ -109,6 +109,8 @@ fun HomeDashboardContent(
     var homeSubTab by remember { mutableIntStateOf(0) } // 0: Guided Assistant, 1: Active Workspaces, 2: Reference & Links
     val projectList by viewModel.projects.collectAsStateWithLifecycle()
     val existingSampleProj = remember(projectList) { SampleProjectSeeder.findExistingSampleProject(projectList) }
+    val commodityMode by viewModel.commodityMode.collectAsStateWithLifecycle()
+    val soilSamples by viewModel.activeProjectSoilGridSamples.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -407,6 +409,75 @@ fun HomeDashboardContent(
                                         textAlign = TextAlign.Center,
                                         maxLines = 1
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Exploration Intelligence & Soil Geochem Quick Card
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Exploration Intelligence",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(6.dp)
+                                ) {
+                                    Text(
+                                        text = commodityMode.shortLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { viewModel.openToolTab(13) },
+                                    modifier = Modifier
+                                        .weight(1.1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_open_exploration_hub_btn"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(Icons.Default.TrackChanges, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Targets & Analytics", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { viewModel.openToolTab(14) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("home_open_soil_grid_btn"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp)
+                                ) {
+                                    Icon(Icons.Default.GridOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Soil Grid (${soilSamples.size})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

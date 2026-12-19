@@ -496,6 +496,8 @@ fun ProjectDashboardScreen(
     val coordSystemSetting by viewModel.coordSystemSetting.collectAsStateWithLifecycle()
     val customEpsgCode by viewModel.customEpsgCode.collectAsStateWithLifecycle()
     val projectPicklists by viewModel.activeProjectPicklists.collectAsStateWithLifecycle()
+    val soilGridSamples by viewModel.activeProjectSoilGridSamples.collectAsStateWithLifecycle()
+    val commodityMode by viewModel.commodityMode.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize()) {
     Column(
@@ -722,6 +724,42 @@ fun ProjectDashboardScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Export / GIS",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { viewModel.openToolTab(13) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1.1f).heightIn(min = 48.dp).testTag("project_exploration_hub_btn"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.TrackChanges, contentDescription = "Target Ranking and Analytics", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Targets (${commodityMode.shortLabel})",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.openToolTab(14) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("project_soil_grid_btn"),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.GridOn, contentDescription = "Soil Sampling Grid", modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Soil Grid (${soilGridSamples.size})",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1

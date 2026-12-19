@@ -551,6 +551,7 @@ fun OutcropPhotoAnnotatorScreen(
                                 val outPath = withContext(Dispatchers.IO) {
                                     renderAnnotatedOutcropBitmap(
                                         context = context,
+                                        sourcePhotoPath = photoPath,
                                         source = bmp,
                                         strokes = strokes,
                                         pins = textPins,
@@ -593,6 +594,7 @@ fun OutcropPhotoAnnotatorScreen(
 
 private fun renderAnnotatedOutcropBitmap(
     context: Context,
+    sourcePhotoPath: String,
     source: Bitmap,
     strokes: List<SketchStroke>,
     pins: List<SketchTextPin>,
@@ -686,6 +688,16 @@ private fun renderAnnotatedOutcropBitmap(
             out.compress(Bitmap.CompressFormat.JPEG, 92, fos)
         }
         out.recycle()
+        val sourceExif = PhotoProcessor.readImageExif(context, android.net.Uri.fromFile(File(sourcePhotoPath)))
+        PhotoProcessor.writeExifGeotagAndDirection(
+            filePath = destFile.absolutePath,
+            lat = sourceExif.latitude,
+            lon = sourceExif.longitude,
+            elevation = sourceExif.elevation,
+            azimuthDeg = azimuthDeg,
+            timestamp = sourceExif.timestamp ?: System.currentTimeMillis(),
+            description = "GeoField Pro Annotated Outcrop | Look Azimuth $azimuthDeg° (${PhotoProcessor.getCompassDirection(azimuthDeg)})"
+        )
         destFile.absolutePath
     } catch (e: Exception) {
         e.printStackTrace()
