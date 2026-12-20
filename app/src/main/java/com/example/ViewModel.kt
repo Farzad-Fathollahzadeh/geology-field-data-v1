@@ -221,8 +221,19 @@ class GeologyViewModel(
         CommodityMode.fromId(prefs.getString("commodity_mode", CommodityMode.GENERAL.id))
     )
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val activeProjectRockMechanics: StateFlow<List<RockMechanicsEvaluation>> = _activeProject
+        .flatMapLatest { proj ->
+            if (proj != null) repository.getRockMechanicsEvaluationsForProject(proj.id) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val showSoilGridOnMap = MutableStateFlow(prefs.getBoolean("show_soil_grid_on_map", true))
     val showTargetPriorityRingsOnMap = MutableStateFlow(prefs.getBoolean("show_target_rings_on_map", true))
+    val showBoreholesOnMap = MutableStateFlow(prefs.getBoolean("show_boreholes_on_map", true))
+    val showSamplesOnMap = MutableStateFlow(prefs.getBoolean("show_samples_on_map", true))
+    val showCompassLogsOnMap = MutableStateFlow(prefs.getBoolean("show_compass_logs_on_map", true))
+    val showRockMechOnMap = MutableStateFlow(prefs.getBoolean("show_rock_mech_on_map", true))
 
     private val _pendingElevationProfile = MutableStateFlow<ElevationProfileReport?>(null)
     val pendingElevationProfile: StateFlow<ElevationProfileReport?> = _pendingElevationProfile
@@ -355,6 +366,26 @@ class GeologyViewModel(
     fun setShowTargetPriorityRingsOnMap(show: Boolean) {
         showTargetPriorityRingsOnMap.value = show
         prefs.edit().putBoolean("show_target_rings_on_map", show).apply()
+    }
+
+    fun setShowBoreholesOnMap(show: Boolean) {
+        showBoreholesOnMap.value = show
+        prefs.edit().putBoolean("show_boreholes_on_map", show).apply()
+    }
+
+    fun setShowSamplesOnMap(show: Boolean) {
+        showSamplesOnMap.value = show
+        prefs.edit().putBoolean("show_samples_on_map", show).apply()
+    }
+
+    fun setShowCompassLogsOnMap(show: Boolean) {
+        showCompassLogsOnMap.value = show
+        prefs.edit().putBoolean("show_compass_logs_on_map", show).apply()
+    }
+
+    fun setShowRockMechOnMap(show: Boolean) {
+        showRockMechOnMap.value = show
+        prefs.edit().putBoolean("show_rock_mech_on_map", show).apply()
     }
 
     fun openCorridorElevationProfile(

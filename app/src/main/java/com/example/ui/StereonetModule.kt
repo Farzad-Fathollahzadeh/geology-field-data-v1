@@ -263,42 +263,74 @@ fun StereonetWorkspace(
 ) {
     val allObservations by viewModel.allObservations.collectAsStateWithLifecycle()
     val stations by viewModel.activeProjectStations.collectAsStateWithLifecycle()
+    val compassLogs by viewModel.compassLogs.collectAsStateWithLifecycle()
     val pendingStereonetFilter by viewModel.pendingStereonetFilter.collectAsStateWithLifecycle()
 
     val activeMapFilter = remember(pendingStereonetFilter, projectId) {
         pendingStereonetFilter?.takeIf { it.projectId <= 0 || it.projectId == projectId }
     }
 
-    // Filter project observations with valid structural measurements (dip and dipDirection)
+    // Filter project observations with valid structural measurements (supporting strike->dipDir RHR derivation)
     val projectStationIds = remember(stations) { stations.map { it.id }.toSet() }
+    val stationCodeMap = remember(stations) { stations.associate { it.id to it.stationCode } }
     val effectiveStationIds = remember(projectStationIds, activeMapFilter) {
         activeMapFilter?.stationIds ?: projectStationIds
     }
-    val databaseJoints = remember(allObservations, effectiveStationIds) {
-        allObservations.filter { it.stationId in effectiveStationIds && it.dip != null && it.dipDirection != null }
-            .mapIndexed { idx, obs ->
-                val type = when (obs.observationType.lowercase()) {
-                    "fault" -> StereonetFeatureType.FAULT
-                    "lineation", "line" -> StereonetFeatureType.LINE
-                    "bedding", "foliation" -> StereonetFeatureType.PLANE
-                    else -> StereonetFeatureType.JOINT
-                }
-                StereonetJoint(
-                    id = "db_${obs.id}",
-                    name = obs.observationType + " #${obs.id} (${obs.notes?.take(15) ?: "Obs"})",
-                    dip = obs.dip ?: 0,
-                    dipDirection = obs.dipDirection ?: 0,
-                    color = when (type) {
-                        StereonetFeatureType.JOINT -> Color(0xFF15803D)
-                        StereonetFeatureType.FAULT -> Color(0xFFC62828)
-                        StereonetFeatureType.PLANE -> Color(0xFF0D47A1)
-                        StereonetFeatureType.LINE -> Color(0xFF7B1FA2)
-                    },
-                    notes = obs.notes ?: "",
-                    isFromProject = true,
-                    type = type
-                )
+    val databaseJoints = remember(allObservations, effectiveStationIds, stationCodeMap) {
+        allObservations.mapNotNull { obs ->
+            if (obs.stationId !in effectiveStationIds) return@mapNotNull null
+            val dipVal = obs.dip ?: return@mapNotNull null
+            val dipDirVal = obs.dipDirection ?: obs.strike?.let { (it + 90) % 360 } ?: return@mapNotNull null
+            val typeStr = "${obs.observationType} ${obs.structureType.orEmpty()}".lowercase()
+            val type = when {
+                typeStr.contains("fault") || typeStr.contains("shear") -> StereonetFeatureType.FAULT
+                typeStr.contains("lineat") || typeStr.contains("slicken") || typeStr.contains("line") -> StereonetFeatureType.LINE
+                typeStr.contains("bedding") || typeStr.contains("foliat") || typeStr.contains("cleav") -> StereonetFeatureType.PLANE
+                else -> StereonetFeatureType.JOINT
             }
+            val stCode = stationCodeMap[obs.stationId]?.let { "[$it] " } ?: ""
+            StereonetJoint(
+                id = "db_${obs.id}",
+                name = "$stCode${obs.structureType?.takeIf { it.isNotBlank() } ?: obs.observationType} #${obs.id}",
+                dip = dipVal.coerceIn(0, 90),
+                dipDirection = ((dipDirVal % 360) + 360) % 360,
+                color = when (type) {
+                    StereonetFeatureType.JOINT -> Color(0xFF15803D)
+                    StereonetFeatureType.FAULT -> Color(0xFFC62828)
+                    StereonetFeatureType.PLANE -> Color(0xFF0D47A1)
+                    StereonetFeatureType.LINE -> Color(0xFF7B1FA2)
+                },
+                notes = obs.notes ?: "",
+                isFromProject = true,
+                type = type
+            )
+        }
+    }
+
+    val compassJoints = remember(compassLogs, projectId, effectiveStationIds, activeMapFilter) {
+        compassLogs.mapNotNull { log ->
+            val matchesProj = log.projectId == null || log.projectId == projectId
+            if (!matchesProj) return@mapNotNull null
+            if (activeMapFilter != null && (log.stationId == null || log.stationId !in effectiveStationIds)) return@mapNotNull null
+            val sLower = log.structureType.lowercase()
+            val type = when {
+                sLower.contains("fault") || sLower.contains("shear") -> StereonetFeatureType.FAULT
+                sLower.contains("line") || sLower.contains("slicken") -> StereonetFeatureType.LINE
+                sLower.contains("bed") || sLower.contains("foli") || sLower.contains("cleav") -> StereonetFeatureType.PLANE
+                else -> StereonetFeatureType.JOINT
+            }
+            val labelPrefix = log.stationCode?.takeIf { it.isNotBlank() }?.let { "[$it] " } ?: "[Compass] "
+            StereonetJoint(
+                id = "cmp_${log.id}",
+                name = "$labelPrefix${log.structureType.ifBlank { "Reading" }} #${log.id}",
+                dip = log.dipAngle.toInt().coerceIn(0, 90),
+                dipDirection = ((log.dipDirection.toInt() % 360) + 360) % 360,
+                color = Color(0xFF0891B2),
+                notes = listOfNotNull(log.formation.takeIf { it.isNotBlank() }, log.notes.takeIf { it.isNotBlank() }).joinToString(" | "),
+                isFromProject = true,
+                type = type
+            )
+        }
     }
 
     // Interactive slope parameters state
@@ -314,58 +346,91 @@ fun StereonetWorkspace(
     }
     var isEqualArea by remember { mutableStateOf(true) } // Schmidt (true) vs Wulff (false)
     var isUpperHemisphere by remember { mutableStateOf(false) } // Default lower hemisphere
+    var displayMode by remember { mutableStateOf(StereonetDisplayMode.BOTH) }
+    var showDensityOverlay by remember { mutableStateOf(false) }
+    var showMeanAndGirdle by remember { mutableStateOf(true) }
+    var showWedgeZone by remember { mutableStateOf(true) }
+    var dragToRotate by remember { mutableStateOf(false) }
 
-    // Interactive custom joints list
-    var customJoints by remember {
-        mutableStateOf(
-            listOf(
-                StereonetJoint(
-                    name = "East Wall Joint - Set A",
-                    dip = 45,
-                    dipDirection = 120,
-                    color = Color(0xFF0D47A1),
-                    type = StereonetFeatureType.JOINT
-                ),
-                StereonetJoint(
-                    name = "Main Fault Slip Plane",
-                    dip = 70,
-                    dipDirection = 145,
-                    color = Color(0xFFC62828),
-                    type = StereonetFeatureType.FAULT
-                ),
-                StereonetJoint(
-                    name = "Limestone Bedding Plane",
-                    dip = 30,
-                    dipDirection = 220,
-                    color = Color(0xFF0284C7),
-                    type = StereonetFeatureType.PLANE
-                ),
-                StereonetJoint(
-                    name = "Fault Slickensides (Line)",
-                    dip = 25, // Plunge
-                    dipDirection = 135, // Trend
-                    color = Color(0xFF7B1FA2),
-                    type = StereonetFeatureType.LINE
-                )
-            )
-        )
-    }
+    // Start clean so real projects are never polluted by sample joints
+    var customJoints by remember { mutableStateOf<List<StereonetJoint>>(emptyList()) }
 
-    // Toggle showing database joints vs custom joints
+    // Toggle showing database joints and compass logs
     var showDatabaseJoints by remember { mutableStateOf(true) }
-    val activeJointsList = remember(customJoints, databaseJoints, showDatabaseJoints) {
-        if (showDatabaseJoints) customJoints + databaseJoints else customJoints
+    var showCompassLogs by remember { mutableStateOf(true) }
+    val activeJointsList = remember(customJoints, databaseJoints, compassJoints, showDatabaseJoints, showCompassLogs) {
+        buildList {
+            addAll(customJoints)
+            if (showDatabaseJoints) addAll(databaseJoints)
+            if (showCompassLogs) addAll(compassJoints)
+        }
     }
 
     // Highlighting & selection
     var selectedJointId by remember { mutableStateOf<String?>(null) }
     val highlightedJoint = activeJointsList.find { it.id == selectedJointId }
 
-    // Offload O(N^2) 3D plane-plane cross products to Dispatchers.Default; only recompute when joints change
-    val rawWedgePairs by produceState<List<RawWedgePair>>(initialValue = emptyList(), activeJointsList) {
+    // Tab Workspace configuration state
+    var selectedTab by remember { mutableStateOf(0) }
+
+    // Layout configuration states for zooming and custom styles
+    var pointSize by remember { mutableStateOf(5f) }
+    var showLabels by remember { mutableStateOf(false) }
+    var visibleLayers by remember {
+        mutableStateOf(
+            mapOf(
+                StereonetFeatureType.JOINT to true,
+                StereonetFeatureType.PLANE to true,
+                StereonetFeatureType.FAULT to true,
+                StereonetFeatureType.LINE to true
+            )
+        )
+    }
+    var rotX by remember { mutableStateOf(0f) }
+    var rotY by remember { mutableStateOf(0f) }
+    var rotZ by remember { mutableStateOf(0f) }
+    var zoomScale by remember { mutableStateOf(1.0f) }
+    var targetDip by remember { mutableStateOf<Int?>(null) }
+    var targetDipDir by remember { mutableStateOf<Int?>(null) }
+
+    val visibleActiveJoints = remember(activeJointsList, visibleLayers) {
+        activeJointsList.filter { visibleLayers[it.type] != false }
+    }
+
+    val fisherStats = remember(visibleActiveJoints) { computeFisherStats(visibleActiveJoints) }
+    val foldAxisResult = remember(visibleActiveJoints) { computeFoldAxis(visibleActiveJoints) }
+
+    val densityGrid by produceState<DensityGrid?>(
+        initialValue = null,
+        visibleActiveJoints,
+        displayMode,
+        showDensityOverlay,
+        isEqualArea,
+        isUpperHemisphere,
+        rotX,
+        rotY,
+        rotZ
+    ) {
+        value = if (showDensityOverlay || displayMode == StereonetDisplayMode.CONTOURS) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                computeDensityGrid(
+                    joints = visibleActiveJoints,
+                    cells = 34,
+                    isEqualArea = isEqualArea,
+                    isUpperHemisphere = isUpperHemisphere,
+                    rotX = rotX.toDouble(),
+                    rotY = rotY.toDouble(),
+                    rotZ = rotZ.toDouble()
+                )
+            }
+        } else null
+    }
+
+    // Offload O(N^2) 3D plane-plane cross products to Dispatchers.Default; only recompute when visible joints change
+    val rawWedgePairs by produceState<List<RawWedgePair>>(initialValue = emptyList(), visibleActiveJoints) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val list = ArrayList<RawWedgePair>()
-            val planesOnly = activeJointsList.filter { it.type != StereonetFeatureType.LINE }
+            val planesOnly = visibleActiveJoints.filter { it.type != StereonetFeatureType.LINE }
             for (i in 0 until planesOnly.size) {
                 val ja = planesOnly[i]
                 for (j in i + 1 until planesOnly.size) {
@@ -427,29 +492,6 @@ fun StereonetWorkspace(
     var newJointTrend by remember { mutableStateOf("135") } // for LINE
     var newJointColor by remember { mutableStateOf(Color(0xFF0D47A1)) }
 
-    // Tab Workspace configuration state
-    var selectedTab by remember { mutableStateOf(0) }
-
-    // Layout configuration states for zooming and custom styles
-    var pointSize by remember { mutableStateOf(5f) }
-    var showLabels by remember { mutableStateOf(false) }
-    var visibleLayers by remember {
-        mutableStateOf(
-            mapOf(
-                StereonetFeatureType.JOINT to true,
-                StereonetFeatureType.PLANE to true,
-                StereonetFeatureType.FAULT to true,
-                StereonetFeatureType.LINE to true
-            )
-        )
-    }
-    var rotX by remember { mutableStateOf(0f) }
-    var rotY by remember { mutableStateOf(0f) }
-    var rotZ by remember { mutableStateOf(0f) }
-    var zoomScale by remember { mutableStateOf(1.0f) }
-    var targetDip by remember { mutableStateOf<Int?>(null) }
-    var targetDipDir by remember { mutableStateOf<Int?>(null) }
-
     // Real-time geological converter states in the sidebar
     var converterInputStandard by remember { mutableStateOf(0) } // 0: DipDirection, 1: Strike
     var convDip by remember { mutableStateOf("45") }
@@ -463,6 +505,7 @@ fun StereonetWorkspace(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(scrollState)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -494,7 +537,7 @@ fun StereonetWorkspace(
                                 slopeDipDir = slopeDipDir.toDouble(),
                                 frictionAngle = frictionAngle.toDouble(),
                                 lateralLimit = lateralLimit.toDouble(),
-                                joints = activeJointsList,
+                                joints = visibleActiveJoints,
                                 wedgeIntersections = wedgeIntersections,
                                 isEqualArea = isEqualArea,
                                 isUpperHemisphere = isUpperHemisphere
@@ -578,331 +621,364 @@ fun StereonetWorkspace(
                 }
             }
 
+            // Display Mode quick chips
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Stereonet Canvas Card
-                Card(
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .aspectRatio(1f)
-                        .align(Alignment.CenterVertically),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                when (selectedTheme) {
-                                    StereonetTheme.OBSIDIAN -> Color(0xFF0F172A)
-                                    StereonetTheme.SLATE -> Color(0xFF1E293B)
-                                    StereonetTheme.PAPER -> Color(0xFFFFFFFF)
-                                    StereonetTheme.TERMINAL -> Color(0xFF0B1120)
-                                }
-                            )
-                    ) {
-                    StereonetCanvas(
-                        slopeDip = slopeDip.toDouble(),
-                        slopeDipDir = slopeDipDir.toDouble(),
-                        frictionAngle = frictionAngle.toDouble(),
-                        lateralLimit = lateralLimit.toDouble(),
-                        joints = activeJointsList,
-                        highlightedJoint = highlightedJoint,
-                        wedgeIntersections = wedgeIntersections,
-                        selectedJointId = selectedJointId,
-                        isEqualArea = isEqualArea,
-                        isUpperHemisphere = isUpperHemisphere,
-                        theme = selectedTheme,
-                        pointSize = pointSize,
-                        showLabels = showLabels,
-                        visibleLayers = visibleLayers,
-                        rotX = rotX.toDouble(),
-                        rotY = rotY.toDouble(),
-                        rotZ = rotZ.toDouble(),
-                        zoomScale = zoomScale,
-                        targetDip = targetDip,
-                        targetDipDir = targetDipDir,
-                        onTap = { dip, dipDir ->
-                            targetDip = dip
-                            targetDipDir = dipDir
-                            newJointDip = dip.toString()
-                            newJointDipDir = dipDir.toString()
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp)
-                    )
-
-                    // Overlay labels
-                    val isPaperNet = selectedTheme == StereonetTheme.PAPER
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(8.dp)
-                            .background(
-                                if (isPaperNet) Color(0xF0FFFFFF) else Color.Black.copy(alpha = 0.65f),
-                                RoundedCornerShape(6.dp)
-                            )
-                            .border(
-                                0.8.dp,
-                                if (isPaperNet) Color(0xFFCBD5E1) else Color.Transparent,
-                                RoundedCornerShape(6.dp)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Slope Face: ${slopeDip.toInt()}° / ${slopeDipDir.toInt()}°",
-                            color = if (isPaperNet) Color(0xFF0F172A) else Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = "Friction Circle: ${frictionAngle.toInt()}°",
-                            color = if (isPaperNet) Color(0xFFB45309) else Color(0xFFFFB74D),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = "Tap canvas: Target structural point",
-                            color = if (isPaperNet) Color(0xFF0D47A1) else Color(0xFF60A5FA),
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    // Interactive target coordinate HUD control pill
-                    if (targetDip != null && targetDipDir != null) {
-                        Card(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp)
-                                .fillMaxWidth(0.92f),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(12.dp).copy(alpha = 0.96f)
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.MyLocation,
-                                            contentDescription = null,
-                                            tint = Color(0xFFFF1744),
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = "Target: Dip ${targetDip}° / Dip Dir ${targetDipDir}°",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            targetDip = null
-                                            targetDipDir = null
-                                        },
-                                        modifier = Modifier.size(22.dp)
-                                    ) {
-                                        Icon(Icons.Default.Close, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.error)
-                                    }
-                                }
-                                
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    // 1. Quick Plot
-                                    Button(
-                                        onClick = {
-                                            val tDip = targetDip ?: return@Button
-                                            val tDir = targetDipDir ?: return@Button
-                                            val newJoint = StereonetJoint(
-                                                name = "Quick Plot #${customJoints.size + 1}",
-                                                dip = tDip,
-                                                dipDirection = tDir,
-                                                color = Color(0xFF0D47A1),
-                                                type = StereonetFeatureType.JOINT
-                                            )
-                                            customJoints = customJoints + newJoint
-                                            selectedJointId = newJoint.id
-                                            targetDip = null
-                                            targetDipDir = null
-                                            Toast.makeText(context, "Successfully plotted!", Toast.LENGTH_SHORT).show()
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
-                                        modifier = Modifier.weight(1f).height(26.dp),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text("Quick Plot", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
-                                    }
-                                    
-                                    // 2. Add with details
-                                    Button(
-                                        onClick = {
-                                            showAddJointDialog = true
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 1.dp),
-                                        modifier = Modifier.weight(1f).height(26.dp),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text("Plot Feature", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Theme selector floating bubble
-                    IconButton(
-                        onClick = {
-                            val nextTheme = when (selectedTheme) {
-                                StereonetTheme.OBSIDIAN -> StereonetTheme.SLATE
-                                StereonetTheme.SLATE -> StereonetTheme.PAPER
-                                StereonetTheme.PAPER -> StereonetTheme.TERMINAL
-                                StereonetTheme.TERMINAL -> StereonetTheme.OBSIDIAN
-                            }
-                            selectedTheme = nextTheme
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(28.dp)
-                            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
-                    ) {
-                        Icon(Icons.Default.Palette, contentDescription = "Switch Theme", tint = Color.White, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-
-            // Quick Info & Projection toggles panel
-            Column(
                 modifier = Modifier
-                    .weight(0.8f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                StereonetDisplayMode.values().forEach { mode ->
+                    FilterChip(
+                        selected = displayMode == mode,
+                        onClick = { displayMode = mode },
+                        label = { Text(mode.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.testTag("stereonet_mode_${mode.name.lowercase()}")
+                    )
+                }
+                FilterChip(
+                    selected = showDensityOverlay,
+                    onClick = { showDensityOverlay = !showDensityOverlay },
+                    label = { Text("Density", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = showMeanAndGirdle,
+                    onClick = { showMeanAndGirdle = !showMeanAndGirdle },
+                    label = { Text("Mean/β", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = showWedgeZone,
+                    onClick = { showWedgeZone = !showWedgeZone },
+                    label = { Text("Wedge Zone", fontSize = 11.sp) }
+                )
+                FilterChip(
+                    selected = dragToRotate,
+                    onClick = { dragToRotate = !dragToRotate },
+                    label = { Text(if (dragToRotate) "Rotate ON" else "Tap Mode", fontSize = 11.sp) }
+                )
+            }
+
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isWide = maxWidth >= 600.dp
+
+                val canvasCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                    Card(
+                        modifier = cardModifier.aspectRatio(1f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                     ) {
-                        Text(
-                            text = "Projection Engine",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-
-                        // Schmidt vs Wulff switches
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    when (selectedTheme) {
+                                        StereonetTheme.OBSIDIAN -> Color(0xFF0F172A)
+                                        StereonetTheme.SLATE -> Color(0xFF1E293B)
+                                        StereonetTheme.PAPER -> Color(0xFFFFFFFF)
+                                        StereonetTheme.TERMINAL -> Color(0xFF0B1120)
+                                    }
+                                )
                         ) {
-                            Text("Equal Area (Schmidt)", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Switch(
-                                checked = isEqualArea,
-                                onCheckedChange = { isEqualArea = it },
-                                modifier = Modifier.scale(0.6f)
+                            StereonetCanvas(
+                                slopeDip = slopeDip.toDouble(),
+                                slopeDipDir = slopeDipDir.toDouble(),
+                                frictionAngle = frictionAngle.toDouble(),
+                                lateralLimit = lateralLimit.toDouble(),
+                                joints = activeJointsList,
+                                highlightedJoint = highlightedJoint,
+                                wedgeIntersections = wedgeIntersections,
+                                selectedJointId = selectedJointId,
+                                isEqualArea = isEqualArea,
+                                isUpperHemisphere = isUpperHemisphere,
+                                theme = selectedTheme,
+                                pointSize = pointSize,
+                                showLabels = showLabels,
+                                visibleLayers = visibleLayers,
+                                rotX = rotX.toDouble(),
+                                rotY = rotY.toDouble(),
+                                rotZ = rotZ.toDouble(),
+                                zoomScale = zoomScale,
+                                displayMode = displayMode,
+                                densityGrid = densityGrid,
+                                fisherStats = if (showMeanAndGirdle) fisherStats else null,
+                                foldAxis = if (showMeanAndGirdle) foldAxisResult else null,
+                                showWedgeZone = showWedgeZone,
+                                dragToRotate = dragToRotate,
+                                onRotateDelta = { dx, dy ->
+                                    rotZ = (rotZ + dx * 0.4f + 360f) % 360f
+                                    rotX = (rotX + dy * 0.4f + 360f) % 360f
+                                },
+                                onTap = { dip, dipDir ->
+                                    targetDip = dip
+                                    targetDipDir = dipDir
+                                    newJointDip = dip.toString()
+                                    newJointDipDir = dipDir.toString()
+                                },
+                                targetDip = targetDip,
+                                targetDipDir = targetDipDir,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(14.dp)
                             )
-                        }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Upper Hemisphere", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Switch(
-                                checked = isUpperHemisphere,
-                                onCheckedChange = { isUpperHemisphere = it },
-                                modifier = Modifier.scale(0.6f)
-                            )
-                        }
+                            val isPaperNet = selectedTheme == StereonetTheme.PAPER
+                            // Compact projection legend HUD
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .padding(8.dp)
+                                    .background(
+                                        if (isPaperNet) Color(0xF0FFFFFF) else Color.Black.copy(alpha = 0.68f),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        if (isPaperNet) Color(0xFFCBD5E1) else Color.Transparent,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = "${if (isEqualArea) "Schmidt" else "Wulff"} • ${if (isUpperHemisphere) "Upper" else "Lower"} (${visibleActiveJoints.size})",
+                                    color = if (isPaperNet) Color(0xFF0D47A1) else Color(0xFF60A5FA),
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = "Slope ${slopeDip.toInt()}°/${slopeDipDir.toInt()}° • φ ${frictionAngle.toInt()}°",
+                                    color = if (isPaperNet) Color(0xFF0F172A) else Color.White,
+                                    fontSize = 8.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("■ Planar", color = Color(0xFFDC2626), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Text("■ Topple", color = Color(0xFFD97706), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Text("■ Wedge", color = Color(0xFF0284C7), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                            // Interactive target coordinate HUD control pill
+                            if (targetDip != null && targetDipDir != null) {
+                                Card(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(bottom = 8.dp)
+                                        .fillMaxWidth(0.94f),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(12.dp).copy(alpha = 0.96f)
+                                    ),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.MyLocation,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFFFF1744),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    text = "Target: ${targetDip}° / ${targetDipDir}°",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = {
+                                                    targetDip = null
+                                                    targetDipDir = null
+                                                },
+                                                modifier = Modifier.minimumInteractiveComponentSize()
+                                            ) {
+                                                Icon(Icons.Default.Close, contentDescription = "Clear target", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    val tDip = targetDip ?: return@Button
+                                                    val tDir = targetDipDir ?: return@Button
+                                                    val newJoint = StereonetJoint(
+                                                        name = "Quick Plot #${customJoints.size + 1}",
+                                                        dip = tDip,
+                                                        dipDirection = tDir,
+                                                        color = Color(0xFF0D47A1),
+                                                        type = StereonetFeatureType.JOINT
+                                                    )
+                                                    customJoints = customJoints + newJoint
+                                                    selectedJointId = newJoint.id
+                                                    targetDip = null
+                                                    targetDipDir = null
+                                                    Toast.makeText(context, "Successfully plotted!", Toast.LENGTH_SHORT).show()
+                                                },
+                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text("Quick Plot", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                            }
+                                            Button(
+                                                onClick = { showAddJointDialog = true },
+                                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                                modifier = Modifier.weight(1f).heightIn(min = 40.dp),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Text("Plot Details", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
 
-                        // Toggle project database joints integration
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("Plot GIS Project Joints", fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                            Switch(
-                                checked = showDatabaseJoints,
-                                onCheckedChange = { showDatabaseJoints = it },
-                                modifier = Modifier.scale(0.6f)
-                            )
-                        }
-
-                        if (showDatabaseJoints) {
-                            Text(
-                                text = "Loaded ${databaseJoints.size} database joints",
-                                fontSize = 8.5.sp,
-                                color = MaterialTheme.colorScheme.secondary,
-                                fontWeight = FontWeight.Bold
-                            )
+                            // Top-right floating action buttons (Theme & Reset View)
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (rotX != 0f || rotY != 0f || rotZ != 0f || zoomScale != 1f) {
+                                    IconButton(
+                                        onClick = { rotX = 0f; rotY = 0f; rotZ = 0f; zoomScale = 1f },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                                    ) {
+                                        Icon(Icons.Default.RestartAlt, contentDescription = "Reset View", tint = Color.White, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        selectedTheme = when (selectedTheme) {
+                                            StereonetTheme.OBSIDIAN -> StereonetTheme.SLATE
+                                            StereonetTheme.SLATE -> StereonetTheme.PAPER
+                                            StereonetTheme.PAPER -> StereonetTheme.TERMINAL
+                                            StereonetTheme.TERMINAL -> StereonetTheme.OBSIDIAN
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                                ) {
+                                    Icon(Icons.Default.Palette, contentDescription = "Switch Theme", tint = Color.White, modifier = Modifier.size(18.dp))
+                                }
+                            }
                         }
                     }
                 }
 
-                // Help hint card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+                    Card(
+                        modifier = panelModifier,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Icon(Icons.Default.Gesture, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = "Tip: Drag or tap stereonet to inspect structural dips and intersections.",
-                            fontSize = 8.sp,
-                            lineHeight = 11.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Projection & Sources",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = isEqualArea,
+                                    onClick = { isEqualArea = true },
+                                    label = { Text("Schmidt", fontSize = 10.sp) }
+                                )
+                                FilterChip(
+                                    selected = !isEqualArea,
+                                    onClick = { isEqualArea = false },
+                                    label = { Text("Wulff", fontSize = 10.sp) }
+                                )
+                                FilterChip(
+                                    selected = !isUpperHemisphere,
+                                    onClick = { isUpperHemisphere = false },
+                                    label = { Text("Lower H.", fontSize = 10.sp) }
+                                )
+                                FilterChip(
+                                    selected = isUpperHemisphere,
+                                    onClick = { isUpperHemisphere = true },
+                                    label = { Text("Upper H.", fontSize = 10.sp) }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = showDatabaseJoints,
+                                    onClick = { showDatabaseJoints = !showDatabaseJoints },
+                                    label = { Text("Stations (${databaseJoints.size})", fontSize = 10.sp) }
+                                )
+                                FilterChip(
+                                    selected = showCompassLogs,
+                                    onClick = { showCompassLogs = !showCompassLogs },
+                                    label = { Text("Compass (${compassJoints.size})", fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isWide) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        canvasCard(Modifier.weight(1.25f))
+                        controlsPanel(Modifier.weight(0.95f))
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        canvasCard(Modifier.fillMaxWidth().heightIn(max = 360.dp))
+                        controlsPanel(Modifier.fillMaxWidth())
                     }
                 }
             }
-        }
 
-        // Kinematic Safety Verdict Card
-        KinematicStabilityReport(
-            slopeDip = slopeDip.toDouble(),
-            slopeDipDir = slopeDipDir.toDouble(),
-            frictionAngle = frictionAngle.toDouble(),
-            lateralLimit = lateralLimit.toDouble(),
-            joints = activeJointsList,
-            wedgeIntersections = wedgeIntersections
-        )
+            // Kinematic Safety Verdict Card (synced with visible layers)
+            KinematicStabilityReport(
+                slopeDip = slopeDip.toDouble(),
+                slopeDipDir = slopeDipDir.toDouble(),
+                frictionAngle = frictionAngle.toDouble(),
+                lateralLimit = lateralLimit.toDouble(),
+                joints = visibleActiveJoints,
+                wedgeIntersections = wedgeIntersections
+            )
 
         // Tab selection row above scrollable content
         TabRow(
@@ -969,9 +1045,7 @@ fun StereonetWorkspace(
 
         // Main Tab Content Panel
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(scrollState),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (selectedTab) {
@@ -1208,17 +1282,37 @@ fun StereonetWorkspace(
                             }
 
                             if (activeJointsList.isEmpty()) {
-                                Box(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(60.dp),
-                                    contentAlignment = Alignment.Center
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "No discontinuities to plot.",
-                                        fontSize = 11.sp,
-                                        color = Color.Gray
+                                        text = "No discontinuities recorded yet.",
+                                        fontSize = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    Text(
+                                        text = "Record Dip/DipDir in Stations or Compass, tap Add Plane, or load an example set to explore.",
+                                        fontSize = 10.sp,
+                                        color = Color.Gray,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            customJoints = listOf(
+                                                StereonetJoint(name = "Example Joint Set A", dip = 45, dipDirection = 125, color = Color(0xFF15803D), type = StereonetFeatureType.JOINT),
+                                                StereonetJoint(name = "Example Fault Plane", dip = 70, dipDirection = 145, color = Color(0xFFC62828), type = StereonetFeatureType.FAULT),
+                                                StereonetJoint(name = "Example Bedding Plane", dip = 32, dipDirection = 220, color = Color(0xFF0D47A1), type = StereonetFeatureType.PLANE),
+                                                StereonetJoint(name = "Example Slickenside", dip = 25, dipDirection = 135, color = Color(0xFF7B1FA2), type = StereonetFeatureType.LINE)
+                                            )
+                                        },
+                                        modifier = Modifier.heightIn(min = 42.dp)
+                                    ) {
+                                        Text("Load Example Set", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             } else {
                                 activeJointsList.forEach { joint ->
@@ -1483,9 +1577,13 @@ fun StereonetWorkspace(
                 }
                 
                 2 -> {
-                    // TAB 2: STATISTICAL ANALYSIS (Mean Vector, Fisher, Eigenvalues)
-                    val meanVec = calculateMeanVector(activeJointsList)
-                    val eigenResult = calculateOrientationTensor(activeJointsList)
+                    // TAB 2: STATISTICAL ANALYSIS (Mean Vector, Fisher, Eigenvalues, Strike Rose Diagram)
+                    val eigenResult = remember(visibleActiveJoints) { calculateOrientationTensor(visibleActiveJoints) }
+
+                    StrikeRoseDiagram(
+                        joints = visibleActiveJoints,
+                        theme = selectedTheme
+                    )
 
                     Card(
                         shape = RoundedCornerShape(12.dp),
@@ -1502,12 +1600,7 @@ fun StereonetWorkspace(
                                 color = MaterialTheme.colorScheme.primary
                             )
 
-                            if (meanVec != null) {
-                                val meanPlunge = meanVec.first
-                                val meanTrend = meanVec.second
-                                val meanDip = 90.0 - meanPlunge
-                                val meanDipDir = (meanTrend + 180.0) % 360.0
-
+                            if (fisherStats != null) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1515,43 +1608,19 @@ fun StereonetWorkspace(
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text("Mean Poles Vector:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Text("• Plunge: ${String.format("%.1f", meanPlunge)}° / Trend: ${String.format("%.1f", meanTrend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                    
+                                    Text("Mean Pole Vector (antipodal-safe):", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                    Text("• Plunge: ${String.format("%.1f", fisherStats.meanPlunge)}° / Trend: ${String.format("%.1f", fisherStats.meanTrend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                                    
+
                                     Text("Representative Mean Plane Orientation:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Text("• Clar (Dip/DipDir): ${String.format("%.1f", meanDip)}°/${String.format("%.1f", meanDipDir)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                    
-                                    val rhrStrike = (meanDipDir - 90.0 + 360.0) % 360.0
-                                    Text("• RHR Strike: ${String.format("%.1f", rhrStrike)}° / Dip: ${String.format("%.1f", meanDip)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                    Text("• Clar (Dip/DipDir): ${String.format("%.1f", fisherStats.meanDip)}°/${String.format("%.1f", fisherStats.meanDipDir)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+
+                                    val rhrStrike = (fisherStats.meanDipDir - 90.0 + 360.0) % 360.0
+                                    Text("• RHR Strike: ${String.format("%.1f", rhrStrike)}° / Dip: ${String.format("%.1f", fisherStats.meanDip)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }
 
-                                // Fisher statistics Calculations
-                                val N = activeJointsList.filter { it.type != StereonetFeatureType.LINE }.size
-                                if (N > 1) {
-                                    // Calculate Fisher k
-                                    var sumX = 0.0
-                                    var sumY = 0.0
-                                    var sumZ = 0.0
-                                    activeJointsList.filter { it.type != StereonetFeatureType.LINE }.forEach { j ->
-                                        val dipRad = Math.toRadians(j.dip.toDouble())
-                                        val dipDirRad = Math.toRadians(j.dipDirection.toDouble())
-                                        sumX += -Math.sin(dipRad) * Math.sin(dipDirRad)
-                                        sumY += -Math.sin(dipRad) * Math.cos(dipDirRad)
-                                        sumZ += -Math.cos(dipRad)
-                                    }
-                                    val R = Math.sqrt(sumX*sumX + sumY*sumY + sumZ*sumZ)
-                                    val k = (N - 1.0) / (N - R).coerceAtLeast(1e-4)
-
-                                    var alpha95 = 0.0
-                                    val temp = 1.0 - ((N - R) / R) * (Math.pow(20.0, 1.0 / (N - 1)) - 1.0)
-                                    if (temp in 0.0..1.0) {
-                                        alpha95 = Math.toDegrees(Math.acos(temp))
-                                    } else {
-                                        alpha95 = 139.5 / Math.sqrt((k * N).coerceAtLeast(1e-4))
-                                    }
-
+                                if (fisherStats.n > 1) {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1560,10 +1629,10 @@ fun StereonetWorkspace(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Text("Fisher Dispersion Parameters:", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
-                                        Text("• Population size (N): $N", fontSize = 10.sp)
-                                        Text("• Resultant Vector Length (R): ${String.format("%.4f", R)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                        Text("• Precision Parameter (k): ${String.format("%.1f", k)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                        Text("• 95% Confidence Cone (α95): ${String.format("%.2f", alpha95)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                        Text("• Population size (N): ${fisherStats.n}", fontSize = 10.sp)
+                                        Text("• Resultant Vector Length (R): ${String.format("%.4f", fisherStats.rLength)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• Precision Parameter (k): ${String.format("%.1f", fisherStats.k)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                                        Text("• 95% Confidence Cone (α95): ${String.format("%.2f", fisherStats.alpha95)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             } else {
@@ -1575,18 +1644,15 @@ fun StereonetWorkspace(
                                 )
                             }
 
-                            // Eigenvalues / Orientation Tensor report
                             if (eigenResult != null) {
                                 val s1 = eigenResult.eigenvalues[0]
                                 val s2 = eigenResult.eigenvalues[1]
                                 val s3 = eigenResult.eigenvalues[2]
 
-                                val shapeDesc = if (s1 > 0.75 && s2 < 0.15) {
-                                    "Tight cluster (Highly uniform joints)"
-                                } else if (s1 > 0.45 && s2 > 0.35 && s3 < 0.12) {
-                                    "Bedding girdle (Girdle distribution/Folded)"
-                                } else {
-                                    "Randomly scattered / Isotropic"
+                                val shapeDesc = when {
+                                    s1 > 0.75 && s2 < 0.15 -> "Tight cluster (Highly uniform joints)"
+                                    s1 > 0.45 && s2 > 0.35 && s3 < 0.12 -> "Girdle distribution (Folded planes)"
+                                    else -> "Randomly scattered / Multi-set"
                                 }
 
                                 Column(
@@ -1600,9 +1666,9 @@ fun StereonetWorkspace(
                                     Text("• S1 (Maximum cluster): ${String.format("%.4f", s1)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                     Text("• S2 (Intermediate): ${String.format("%.4f", s2)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                     Text("• S3 (Minimum pole normal): ${String.format("%.4f", s3)}", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                                    
+
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                                    
+
                                     Text(
                                         text = "Interpretation: $shapeDesc",
                                         fontWeight = FontWeight.Bold,
@@ -1613,11 +1679,9 @@ fun StereonetWorkspace(
                         }
                     }
                 }
-                
+
                 3 -> {
                     // TAB 3: STRUCTURAL ANALYSIS (Fold Axis, Cylindrical fold, Paleostress inversion)
-                    val eigenResult = calculateOrientationTensor(activeJointsList)
-
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.12f))
@@ -1633,25 +1697,7 @@ fun StereonetWorkspace(
                                 color = MaterialTheme.colorScheme.primary
                             )
 
-                            if (eigenResult != null) {
-                                // Fold axis is normal to girdle (eigenvector corresponding to S3)
-                                val s3 = eigenResult.eigenvalues[2]
-                                val s2 = eigenResult.eigenvalues[1]
-                                val s1 = eigenResult.eigenvalues[0]
-                                val e3 = eigenResult.eigenvectors[2]
-
-                                var tx = e3[0]
-                                var ty = e3[1]
-                                var tz = e3[2]
-                                if (tz > 0) {
-                                    tx = -tx
-                                    ty = -ty
-                                    tz = -tz
-                                }
-                                val foldPlunge = Math.toDegrees(Math.asin(Math.abs(tz)))
-                                var foldTrend = Math.toDegrees(Math.atan2(tx, ty))
-                                foldTrend = (foldTrend + 360.0) % 360.0
-
+                            if (foldAxisResult != null) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1660,23 +1706,21 @@ fun StereonetWorkspace(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text("Computed Fold Axis (β-Axis):", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                    Text("• Plunge: ${String.format("%.1f", foldPlunge)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                                    Text("• Trend (Azimuth): ${String.format("%.1f", foldTrend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                    Text("• Plunge: ${String.format("%.1f", foldAxisResult.plunge)}° / Trend: ${String.format("%.1f", foldAxisResult.trend)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                                    Text("• Best-Fit Girdle: ${String.format("%.1f", foldAxisResult.girdleDip)}° / ${String.format("%.1f", foldAxisResult.girdleDipDir)}°", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
 
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
-                                    // Cylindrical fold criteria: S1 ~= S2 >> S3
-                                    val cylPercent = ((s2 - s3) / s1 * 100.0).coerceIn(0.0, 100.0)
                                     Text(
-                                        text = "Folding Cylindricity Index: ${String.format("%.1f", cylPercent)}%",
+                                        text = "Folding Cylindricity Index: ${String.format("%.1f", foldAxisResult.cylindricityPercent)}%",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (cylPercent > 60) Color(0xFF15803D) else Color(0xFFD97706)
+                                        color = if (foldAxisResult.cylindricityPercent > 60) Color(0xFF15803D) else Color(0xFFD97706)
                                     )
                                 }
                             } else {
                                 Text(
-                                    text = "Please plot at least 2 distinct Beddings to compute Fold β-axis.",
+                                    text = "Please plot at least 2 distinct planes to compute Fold β-axis.",
                                     fontSize = 11.sp,
                                     fontStyle = FontStyle.Italic,
                                     color = Color.Gray
@@ -2643,6 +2687,13 @@ fun StereonetCanvas(
     rotY: Double = 0.0,
     rotZ: Double = 0.0,
     zoomScale: Float = 1.0f,
+    displayMode: StereonetDisplayMode = StereonetDisplayMode.BOTH,
+    densityGrid: DensityGrid? = null,
+    fisherStats: FisherStats? = null,
+    foldAxis: FoldAxisResult? = null,
+    showWedgeZone: Boolean = true,
+    dragToRotate: Boolean = false,
+    onRotateDelta: ((Float, Float) -> Unit)? = null,
     onTap: ((dip: Int, dipDir: Int) -> Unit)? = null,
     targetDip: Int? = null,
     targetDipDir: Int? = null,
@@ -2669,42 +2720,43 @@ fun StereonetCanvas(
     val frictionDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f) }
     val faultThinDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) }
     val faultBoldDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f) }
+    val girdleDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(14f, 6f), 0f) }
     val planarZonePath = remember { Path() }
-    val slopePath = remember { Path() }
+    val toppleZonePath = remember { Path() }
+    val wedgeZonePath = remember { Path() }
+    val segPath = remember { Path() }
     val triPath = remember { Path() }
-    val jointPath = remember { Path() }
-    val highlightPath = remember { Path() }
     val diamondPath = remember { Path() }
+
+    val drawPoles = displayMode == StereonetDisplayMode.BOTH || displayMode == StereonetDisplayMode.POLES || displayMode == StereonetDisplayMode.CONTOURS
+    val drawPlanes = displayMode == StereonetDisplayMode.BOTH || displayMode == StereonetDisplayMode.PLANES
 
     Canvas(
         modifier = modifier
             .clip(androidx.compose.ui.graphics.RectangleShape)
-            .pointerInput(isEqualArea, zoomScale) {
-                detectTapGestures { tapOffset ->
-                    val cx = size.width / 2f
-                    val cy = size.height / 2f
-                    val baseR = (Math.min(size.width, size.height) / 2f) - 10f
-                    val r = baseR * zoomScale
-                    if (r > 0 && onTap != null) {
-                        val dx = tapOffset.x - cx
-                        val dy = cy - tapOffset.y
-                        val R = Math.sqrt((dx * dx + dy * dy).toDouble())
-                        if (R <= r) {
-                            val dipDeg: Double
-                            if (isEqualArea) {
-                                val arg = (R / (r * Math.sqrt(2.0))).coerceIn(0.0, 1.0)
-                                dipDeg = 2.0 * Math.toDegrees(Math.asin(arg))
-                            } else {
-                                val arg = (R / r).coerceIn(0.0, 1.0)
-                                dipDeg = 2.0 * Math.toDegrees(Math.atan(arg))
+            .pointerInput(isEqualArea, isUpperHemisphere, zoomScale, dragToRotate) {
+                if (dragToRotate) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onRotateDelta?.invoke(dragAmount.x, dragAmount.y)
+                    }
+                } else {
+                    detectTapGestures { tapOffset ->
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val baseR = (Math.min(size.width, size.height) / 2f) - 10f
+                        val r = baseR * zoomScale
+                        if (r > 0f && onTap != null) {
+                            val result = screenToPoleOrientation(
+                                dx = tapOffset.x - cx,
+                                dy = cy - tapOffset.y,
+                                r = r,
+                                isEqualArea = isEqualArea,
+                                isUpperHemisphere = isUpperHemisphere
+                            )
+                            if (result != null) {
+                                onTap(result.first, result.second)
                             }
-                            val clampedDip = dipDeg.coerceIn(0.0, 90.0)
-                            val trendRad = Math.atan2(dx.toDouble(), dy.toDouble())
-                            var trendDeg = Math.toDegrees(trendRad)
-                            if (trendDeg < 0.0) trendDeg += 360.0
-
-                            val dipDir = (trendDeg + 180.0) % 360.0
-                            onTap(clampedDip.toInt(), dipDir.toInt())
                         }
                     }
                 }
@@ -2714,10 +2766,8 @@ fun StereonetCanvas(
         val cy = size.height / 2f
         val baseR = (Math.min(size.width, size.height) / 2f) - 10f
         val r = baseR * zoomScale
+        if (r <= 0f) return@Canvas
 
-        if (r <= 0) return@Canvas
-
-        // Retrieve theme colors
         val gridColor = when (theme) {
             StereonetTheme.OBSIDIAN -> Color(0xFF38BDF8).copy(alpha = 0.22f)
             StereonetTheme.SLATE -> Color(0xFFE2E8F0).copy(alpha = 0.25f)
@@ -2737,394 +2787,289 @@ fun StereonetCanvas(
             StereonetTheme.TERMINAL -> Color(0xFF60A5FA)
         }
 
-        // Draw concentric dip grid circles at 10°, 20°, 40°, 60°, 80°
-        listOf(10.0, 20.0, 40.0, 60.0, 80.0).forEach { dipDeg ->
+        // 1. Kamb/Schmidt Pole Density Contour Heatmap (underneath grid & symbols)
+        if (densityGrid != null && densityGrid.maxCount > 0f) {
+            val cells = densityGrid.cells
+            val cellSize = (2f * r) / cells
+            for (gy in 0 until cells) {
+                val py = cy - r + gy * cellSize
+                for (gx in 0 until cells) {
+                    val v = densityGrid.values[gy * cells + gx]
+                    if (v <= 0.08f * densityGrid.maxCount) continue
+                    val px = cx - r + gx * cellSize
+                    val dx = (px + cellSize / 2f) - cx
+                    val dy = (py + cellSize / 2f) - cy
+                    if (dx * dx + dy * dy > r * r) continue
+                    val norm = v / densityGrid.maxCount
+                    drawRect(
+                        color = densityColorForNormalized(norm),
+                        topLeft = Offset(px, py),
+                        size = Size(cellSize + 0.6f, cellSize + 0.6f)
+                    )
+                }
+            }
+        }
+
+        // 2. Concentric dip grid circles & trend rays
+        listOf(10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0).forEach { dipDeg ->
             val radRadius = getProjectionRadius(dipDeg, r, isEqualArea)
             drawCircle(
-                color = gridColor,
+                color = gridColor.copy(alpha = if (dipDeg % 20.0 == 0.0) gridColor.alpha * 1.25f else gridColor.alpha * 0.6f),
                 radius = radRadius,
                 center = Offset(cx, cy),
                 style = Stroke(width = 0.5.dp.toPx())
             )
         }
-
-        // Draw radiating dip-direction grid lines at 30° intervals
         for (angleDeg in 0 until 360 step 30) {
             val angleRad = Math.toRadians(angleDeg.toDouble())
-            val px = cx + r * Math.sin(angleRad).toFloat()
-            val py = cy - r * Math.cos(angleRad).toFloat()
             drawLine(
                 color = gridColor,
                 start = Offset(cx, cy),
-                end = Offset(px, py),
+                end = Offset(cx + r * Math.sin(angleRad).toFloat(), cy - r * Math.cos(angleRad).toFloat()),
                 strokeWidth = 0.5.dp.toPx()
             )
         }
-
-        // Draw the outer boundary circle
         drawCircle(
             color = boundaryColor,
             radius = r,
             center = Offset(cx, cy),
-            style = Stroke(width = 1.5.dp.toPx())
+            style = Stroke(width = 1.6.dp.toPx())
         )
 
-        // Draw Cardinal labels (N, E, S, W) using cached Paint
+        // Cardinal Labels
         textPaint.color = labelColor.toArgb()
         textPaint.textSize = 10.dp.toPx()
         textPaint.textAlign = android.graphics.Paint.Align.CENTER
         drawContext.canvas.nativeCanvas.drawText("N", cx, cy - r - 6f, textPaint)
         drawContext.canvas.nativeCanvas.drawText("S", cx, cy + r + 14f, textPaint)
-
         textPaint.textAlign = android.graphics.Paint.Align.LEFT
         drawContext.canvas.nativeCanvas.drawText("E", cx + r + 6f, cy + 4f, textPaint)
-
         textPaint.textAlign = android.graphics.Paint.Align.RIGHT
         drawContext.canvas.nativeCanvas.drawText("W", cx - r - 6f, cy + 4f, textPaint)
 
-        // ----------------- DRAW BASAL FRICTION CIRCLE -----------------
-        val fRadius = getProjectionRadius(frictionAngle, r, isEqualArea)
-        drawCircle(
-            color = Color(0xFFFFB74D).copy(alpha = 0.4f),
-            radius = fRadius,
-            center = Offset(cx, cy),
-            style = Stroke(width = 1.dp.toPx(), pathEffect = frictionDashEffect)
-        )
-
-        // ----------------- DRAW PLANAR SLIDING DANGER AREA -----------------
-        planarZonePath.reset()
-        val numSteps = 24
-        val limitAngleMin = slopeDipDir - lateralLimit
-        val limitAngleMax = slopeDipDir + lateralLimit
-
-        val slopeEnvelopePoints = getPlaneGreatCirclePoints(slopeDip, slopeDipDir, cx, cy, r, isEqualArea)
-        val filteredEnvelopePoints = slopeEnvelopePoints.filter { p ->
-            val angleFromCenter = Math.toDegrees(Math.atan2((p.x - cx).toDouble(), (cy - p.y).toDouble()))
-            val angle360 = (angleFromCenter + 360.0) % 360.0
-            val diff = Math.abs(angle360 - slopeDipDir)
-            val cleanDiff = if (diff > 180) 360 - diff else diff
-            cleanDiff <= lateralLimit
-        }
-
-        if (filteredEnvelopePoints.isNotEmpty()) {
-            planarZonePath.moveTo(filteredEnvelopePoints.first().x, filteredEnvelopePoints.first().y)
-            for (i in 1 until filteredEnvelopePoints.size) {
-                planarZonePath.lineTo(filteredEnvelopePoints[i].x, filteredEnvelopePoints[i].y)
-            }
-
-            for (step in 0..numSteps) {
-                val alpha = step.toDouble() / numSteps
-                val ang = Math.toRadians(limitAngleMax - alpha * (2 * lateralLimit))
-                val px = cx + fRadius * Math.sin(ang).toFloat()
-                val py = cy - fRadius * Math.cos(ang).toFloat()
-                planarZonePath.lineTo(px, py)
-            }
-            planarZonePath.close()
-
-            drawPath(
-                path = planarZonePath,
-                color = Color(0xFFFF5252).copy(alpha = 0.12f)
+        // 3. Kinematic Failure Zones (unrotated net only for exact Markland correspondence)
+        val isUnrotated = rotX == 0.0 && rotY == 0.0 && rotZ == 0.0
+        if (isUnrotated) {
+            // Basal friction cone circle (for poles: radius = frictionAngle)
+            val fRadius = getProjectionRadius(frictionAngle, r, isEqualArea)
+            drawCircle(
+                color = Color(0xFFD97706).copy(alpha = 0.55f),
+                radius = fRadius,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.dp.toPx(), pathEffect = frictionDashEffect)
             )
-        }
 
-        // ----------------- DRAW DAYLIGHT ENVELOPE (GREAT CIRCLE OF SLOPE FACE) -----------------
-        if (slopeEnvelopePoints.size > 1) {
-            slopePath.reset()
-            slopePath.moveTo(slopeEnvelopePoints.first().x, slopeEnvelopePoints.first().y)
-            for (i in 1 until slopeEnvelopePoints.size) {
-                slopePath.lineTo(slopeEnvelopePoints[i].x, slopeEnvelopePoints[i].y)
+            // TRUE PLANAR SLIDING ZONE (poles plot at (slopeDipDir + 180) on lower hemisphere, slopeDipDir on upper)
+            val poleSideCenter = if (isUpperHemisphere) slopeDipDir else (slopeDipDir + 180.0) % 360.0
+            if (buildAnnularSectorPath(frictionAngle, slopeDip, poleSideCenter, lateralLimit, cx, cy, r, isEqualArea, planarZonePath)) {
+                drawPath(path = planarZonePath, color = Color(0xFFDC2626).copy(alpha = 0.22f))
+                drawPath(path = planarZonePath, color = Color(0xFFDC2626).copy(alpha = 0.72f), style = Stroke(width = 1.2.dp.toPx()))
             }
-            drawPath(
-                path = slopePath,
-                color = Color(0xFF0284C7).copy(alpha = 0.9f),
-                style = Stroke(width = 1.8.dp.toPx())
-            )
+
+            // TRUE FLEXURAL TOPPLING ZONE (poles dipping into slope plot at slopeDipDir on lower hemisphere, opposite on upper)
+            val toppleInnerDip = (90.0 - slopeDip + frictionAngle).coerceIn(0.0, 90.0)
+            val toppleCenter = if (isUpperHemisphere) (slopeDipDir + 180.0) % 360.0 else slopeDipDir
+            if (toppleInnerDip < 90.0 && buildAnnularSectorPath(toppleInnerDip, 90.0, toppleCenter, lateralLimit, cx, cy, r, isEqualArea, toppleZonePath)) {
+                drawPath(path = toppleZonePath, color = Color(0xFFF59E0B).copy(alpha = 0.20f))
+                drawPath(path = toppleZonePath, color = Color(0xFFD97706).copy(alpha = 0.72f), style = Stroke(width = 1.2.dp.toPx()))
+            }
+
+            // TRUE WEDGE SLIDING CRESCENT (between friction circle & slope face great circle)
+            if (showWedgeZone && buildWedgeSlidingZonePath(slopeDip, slopeDipDir, frictionAngle, cx, cy, r, isEqualArea, isUpperHemisphere, wedgeZonePath)) {
+                drawPath(path = wedgeZonePath, color = Color(0xFF0284C7).copy(alpha = 0.16f))
+            }
         }
 
-        // ----------------- DRAW LATERAL BOUNDS -----------------
-        val latMinRad = Math.toRadians(limitAngleMin)
-        val latMaxRad = Math.toRadians(limitAngleMax)
-        drawLine(
-            color = Color(0xFFFFB74D).copy(alpha = 0.5f),
-            start = Offset(cx, cy),
-            end = Offset(cx + r * Math.sin(latMinRad).toFloat(), cy - r * Math.cos(latMinRad).toFloat()),
-            strokeWidth = 1.dp.toPx()
-        )
-        drawLine(
-            color = Color(0xFFFFB74D).copy(alpha = 0.5f),
-            start = Offset(cx, cy),
-            end = Offset(cx + r * Math.sin(latMaxRad).toFloat(), cy - r * Math.cos(latMaxRad).toFloat()),
-            strokeWidth = 1.dp.toPx()
-        )
+        // 4. Slope Face Great Circle (rotates cleanly with 3D view & hemisphere!)
+        val slopeSegments = projectPlaneGreatCircle(slopeDip, slopeDipDir, rotX, rotY, rotZ, cx, cy, r, isEqualArea, isUpperHemisphere)
+        slopeSegments.forEach { seg ->
+            if (seg.size > 1) {
+                segPath.reset()
+                segPath.moveTo(seg.first().x, seg.first().y)
+                for (i in 1 until seg.size) segPath.lineTo(seg[i].x, seg[i].y)
+                drawPath(path = segPath, color = Color(0xFF0284C7).copy(alpha = 0.92f), style = Stroke(width = 2.dp.toPx()))
+            }
+        }
 
-        // ----------------- PLOT INDIVIDUAL GEOLOGICAL FEATURES -----------------
+        // 5. Individual Features (Poles, Planes, Lineations)
         joints.forEach { joint ->
-            // Skip drawing if the layer is disabled
             if (visibleLayers[joint.type] == false) return@forEach
-
             val isHighlighted = joint.id == highlightedJoint?.id
-            val finalPointSize = if (isHighlighted) (pointSize + 4f) else pointSize
+            val finalPointSize = if (isHighlighted) (pointSize + 3.5f) else pointSize
 
             if (joint.type == StereonetFeatureType.LINE) {
-                // Plot Lineation using rotated plunge and trend
-                val plungeRad = Math.toRadians(joint.dip.toDouble())
-                val trendRad = Math.toRadians(joint.dipDirection.toDouble())
-                val l = Math.cos(plungeRad) * Math.sin(trendRad)
-                val m = Math.cos(plungeRad) * Math.cos(trendRad)
-                val n = -Math.sin(plungeRad)
-
-                // Apply rotation matrix transformations
-                val (rx, ry, rz) = rotateUnitVector(l, m, n, rotX, rotY, rotZ)
-
-                var xCoord = rx
-                var yCoord = ry
-                var zCoord = rz
-                if (zCoord > 0) {
-                    xCoord = -xCoord
-                    yCoord = -yCoord
-                    zCoord = -zCoord
-                }
-
-                val dipOnSphere = Math.toDegrees(Math.asin(Math.abs(zCoord)))
-                val rotatedTrend = Math.atan2(xCoord, yCoord)
-                val plungeRadius = getProjectionRadius(90.0 - dipOnSphere, r, isEqualArea)
-
-                val lineOffset = Offset(
-                    cx + plungeRadius * Math.sin(rotatedTrend).toFloat(),
-                    cy - plungeRadius * Math.cos(rotatedTrend).toFloat()
+                val lineOffset = projectLineationPoint(
+                    plunge = joint.dip.toDouble(),
+                    trend = joint.dipDirection.toDouble(),
+                    rotX = rotX, rotY = rotY, rotZ = rotZ,
+                    cx = cx, cy = cy, r = r,
+                    isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
                 )
-
-                // Optional trend direction ray (faint)
-                drawLine(
-                    color = joint.color.copy(alpha = 0.15f),
-                    start = Offset(cx, cy),
-                    end = lineOffset,
-                    strokeWidth = 0.8.dp.toPx()
-                )
-
-                // Draw X symbol for lineation
-                val sz = finalPointSize * 1.2f
-                drawLine(
-                    color = joint.color,
-                    start = Offset(lineOffset.x - sz, lineOffset.y - sz),
-                    end = Offset(lineOffset.x + sz, lineOffset.y + sz),
-                    strokeWidth = (if (isHighlighted) 2.5f else 1.5f).dp.toPx()
-                )
-                drawLine(
-                    color = joint.color,
-                    start = Offset(lineOffset.x - sz, lineOffset.y + sz),
-                    end = Offset(lineOffset.x + sz, lineOffset.y - sz),
-                    strokeWidth = (if (isHighlighted) 2.5f else 1.5f).dp.toPx()
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = if (isHighlighted) 2.5.dp.toPx() else 1.2.dp.toPx(),
-                    center = lineOffset
-                )
-
-                // Draw Point Label
+                drawLine(color = joint.color.copy(alpha = 0.18f), start = Offset(cx, cy), end = lineOffset, strokeWidth = 0.8.dp.toPx())
+                val sz = finalPointSize * 1.15f
+                drawLine(color = joint.color, start = Offset(lineOffset.x - sz, lineOffset.y - sz), end = Offset(lineOffset.x + sz, lineOffset.y + sz), strokeWidth = (if (isHighlighted) 2.5f else 1.5f).dp.toPx())
+                drawLine(color = joint.color, start = Offset(lineOffset.x - sz, lineOffset.y + sz), end = Offset(lineOffset.x + sz, lineOffset.y - sz), strokeWidth = (if (isHighlighted) 2.5f else 1.5f).dp.toPx())
+                drawCircle(color = Color.White, radius = if (isHighlighted) 2.2.dp.toPx() else 1.1.dp.toPx(), center = lineOffset)
                 if (showLabels) {
                     labelPaint.color = joint.color.toArgb()
                     labelPaint.textSize = 8.dp.toPx()
-                    drawContext.canvas.nativeCanvas.drawText(
-                        joint.name.take(15),
-                        lineOffset.x + sz + 4f,
-                        lineOffset.y + 3f,
-                        labelPaint
-                    )
+                    drawContext.canvas.nativeCanvas.drawText(joint.name.take(15), lineOffset.x + sz + 4f, lineOffset.y + 3f, labelPaint)
                 }
             } else {
-                // Plot Planar feature pole with 3D rotation
-                val poleOffset = getRotatedPoleCoords(
-                    joint.dip.toDouble(), joint.dipDirection.toDouble(),
-                    rotX, rotY, rotZ, cx, cy, r, isEqualArea
-                )
-
-                // Check if original joint pole is in planar/toppling risk zone
-                val inPlanarDanger = isJointPlanarSlidingHazard(
-                    joint.dip.toDouble(), joint.dipDirection.toDouble(),
-                    slopeDip, slopeDipDir, frictionAngle, lateralLimit
-                )
-                val inToppleDanger = isJointTopplingHazard(
-                    joint.dip.toDouble(), joint.dipDirection.toDouble(),
-                    slopeDip, slopeDipDir, frictionAngle, lateralLimit
-                )
-
-                if ((inPlanarDanger || inToppleDanger) && rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
-                    drawCircle(
-                        color = if (inPlanarDanger) Color(0xFFFF1744) else Color(0xFFFF9100),
-                        radius = finalPointSize + 4.dp.toPx(),
-                        center = poleOffset,
-                        style = Stroke(width = 1.5.dp.toPx())
+                // Draw great circle trace when Planes/Both mode is active (or highlighted)
+                if ((drawPlanes || isHighlighted) && !(drawPoles && joint.isFromProject && !isHighlighted && displayMode != StereonetDisplayMode.PLANES)) {
+                    val segs = projectPlaneGreatCircle(
+                        joint.dip.toDouble(), joint.dipDirection.toDouble(),
+                        rotX, rotY, rotZ, cx, cy, r, isEqualArea, isUpperHemisphere
                     )
-                }
-
-                // Draw type-specific symbol for plane pole
-                when (joint.type) {
-                    StereonetFeatureType.JOINT -> {
-                        drawCircle(
-                            color = joint.color,
-                            radius = finalPointSize,
-                            center = poleOffset
-                        )
-                    }
-                    StereonetFeatureType.PLANE -> {
-                        val sz = finalPointSize * 1.3f
-                        triPath.reset()
-                        triPath.moveTo(poleOffset.x, poleOffset.y - sz)
-                        triPath.lineTo(poleOffset.x + sz, poleOffset.y + sz)
-                        triPath.lineTo(poleOffset.x - sz, poleOffset.y + sz)
-                        triPath.close()
-                        drawPath(path = triPath, color = joint.color)
-                    }
-                    StereonetFeatureType.FAULT -> {
-                        val sz = finalPointSize * 2f
-                        drawRect(
-                            color = joint.color,
-                            topLeft = Offset(poleOffset.x - sz / 2f, poleOffset.y - sz / 2f),
-                            size = Size(sz, sz)
-                        )
-                    }
-                    else -> {}
-                }
-
-                // Inner high-contrast core
-                drawCircle(
-                    color = Color.White,
-                    radius = if (isHighlighted) 2.5.dp.toPx() else 1.2.dp.toPx(),
-                    center = poleOffset
-                )
-
-                // Draw Point Label
-                if (showLabels) {
-                    labelPaint.color = joint.color.toArgb()
-                    labelPaint.textSize = 8.dp.toPx()
-                    drawContext.canvas.nativeCanvas.drawText(
-                        joint.name.take(15),
-                        poleOffset.x + finalPointSize + 4f,
-                        poleOffset.y + 3f,
-                        labelPaint
-                    )
-                }
-
-                // Draw non-highlighted custom planar features with thin transparent great circles
-                if (!isHighlighted && !joint.isFromProject && rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
-                    val jCirclePoints = getPlaneGreatCirclePoints(joint.dip.toDouble(), joint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
-                    if (jCirclePoints.size > 1) {
-                        jointPath.reset()
-                        jointPath.moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
-                        for (i in 1 until jCirclePoints.size) {
-                            jointPath.lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
+                    val strokeW = if (isHighlighted) 2.2.dp.toPx() else 0.9.dp.toPx()
+                    val alpha = if (isHighlighted) 1f else if (displayMode == StereonetDisplayMode.PLANES) 0.72f else 0.32f
+                    val pe = if (joint.type == StereonetFeatureType.FAULT) (if (isHighlighted) faultBoldDashEffect else faultThinDashEffect) else null
+                    segs.forEach { seg ->
+                        if (seg.size > 1) {
+                            segPath.reset()
+                            segPath.moveTo(seg.first().x, seg.first().y)
+                            for (i in 1 until seg.size) segPath.lineTo(seg[i].x, seg[i].y)
+                            drawPath(path = segPath, color = joint.color.copy(alpha = alpha), style = Stroke(width = strokeW, pathEffect = pe))
                         }
-                        drawPath(
-                            path = jointPath,
-                            color = joint.color.copy(alpha = 0.25f),
-                            style = if (joint.type == StereonetFeatureType.FAULT) {
-                                Stroke(width = 0.8.dp.toPx(), pathEffect = faultThinDashEffect)
-                            } else {
-                                Stroke(width = 0.8.dp.toPx())
-                            }
+                    }
+                }
+
+                // Draw pole marker when Poles/Both/Contours mode is active (or highlighted)
+                if (drawPoles || isHighlighted) {
+                    val poleOffset = projectPlanePole(
+                        joint.dip.toDouble(), joint.dipDirection.toDouble(),
+                        rotX, rotY, rotZ, cx, cy, r, isEqualArea, isUpperHemisphere
+                    )
+                    val inPlanarDanger = isJointPlanarSlidingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+                    val inToppleDanger = isJointTopplingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+                    if ((inPlanarDanger || inToppleDanger) && isUnrotated) {
+                        drawCircle(
+                            color = if (inPlanarDanger) Color(0xFFDC2626) else Color(0xFFD97706),
+                            radius = finalPointSize + 4.dp.toPx(),
+                            center = poleOffset,
+                            style = Stroke(width = 1.6.dp.toPx())
                         )
                     }
-                }
-            }
-        }
-
-        // ----------------- PLOT HIGHLIGHTED FEATURE'S GREAT CIRCLE (BOLDED) -----------------
-        if (highlightedJoint != null && highlightedJoint.type != StereonetFeatureType.LINE && rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
-            val jCirclePoints = getPlaneGreatCirclePoints(highlightedJoint.dip.toDouble(), highlightedJoint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
-            if (jCirclePoints.size > 1) {
-                highlightPath.reset()
-                highlightPath.moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
-                for (i in 1 until jCirclePoints.size) {
-                    highlightPath.lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
-                }
-                drawPath(
-                    path = highlightPath,
-                    color = highlightedJoint.color,
-                    style = if (highlightedJoint.type == StereonetFeatureType.FAULT) {
-                        Stroke(width = 2.2.dp.toPx(), pathEffect = faultBoldDashEffect)
-                    } else {
-                        Stroke(width = 2.2.dp.toPx())
+                    when (joint.type) {
+                        StereonetFeatureType.JOINT -> drawCircle(color = joint.color, radius = finalPointSize, center = poleOffset)
+                        StereonetFeatureType.PLANE -> {
+                            val sz = finalPointSize * 1.25f
+                            triPath.reset()
+                            triPath.moveTo(poleOffset.x, poleOffset.y - sz)
+                            triPath.lineTo(poleOffset.x + sz, poleOffset.y + sz)
+                            triPath.lineTo(poleOffset.x - sz, poleOffset.y + sz)
+                            triPath.close()
+                            drawPath(path = triPath, color = joint.color)
+                        }
+                        StereonetFeatureType.FAULT -> {
+                            val sz = finalPointSize * 1.85f
+                            drawRect(color = joint.color, topLeft = Offset(poleOffset.x - sz / 2f, poleOffset.y - sz / 2f), size = Size(sz, sz))
+                        }
+                        else -> {}
                     }
-                )
+                    drawCircle(color = Color.White, radius = if (isHighlighted) 2.2.dp.toPx() else 1.1.dp.toPx(), center = poleOffset)
+                    if (showLabels) {
+                        labelPaint.color = joint.color.toArgb()
+                        labelPaint.textSize = 8.dp.toPx()
+                        drawContext.canvas.nativeCanvas.drawText(joint.name.take(15), poleOffset.x + finalPointSize + 4f, poleOffset.y + 3f, labelPaint)
+                    }
+                }
             }
         }
 
-        // ----------------- PLOT WEDGE INTERSECTIONS -----------------
-        if (rotX == 0.0 && rotY == 0.0 && rotZ == 0.0) {
-            val selectedDiamondSize = 8.dp.toPx()
-            val defaultDiamondSize = 5.dp.toPx()
-            wedgeIntersections.forEach { inter ->
-                // Skip if either joint is invisible
-                if (visibleLayers[inter.jointA.type] == false || visibleLayers[inter.jointB.type] == false) return@forEach
-
-                val R = getProjectionRadius(90.0 - inter.plunge, r, isEqualArea)
-                val ix = cx + R * Math.sin(Math.toRadians(inter.trend)).toFloat()
-                val iy = cy - R * Math.cos(Math.toRadians(inter.trend)).toFloat()
-                val offset = Offset(ix, iy)
-
-                val isSelectedJointInter = inter.jointA.id == selectedJointId || inter.jointB.id == selectedJointId
-
-                // Draw a diamond symbol for intersection using cached Path
-                val dSize = if (isSelectedJointInter) selectedDiamondSize else defaultDiamondSize
-                diamondPath.reset()
-                diamondPath.moveTo(ix, iy - dSize)
-                diamondPath.lineTo(ix + dSize, iy)
-                diamondPath.lineTo(ix, iy + dSize)
-                diamondPath.lineTo(ix - dSize, iy)
-                diamondPath.close()
-
-                drawPath(
-                    path = diamondPath,
-                    color = if (inter.isHazard) Color(0xFFFF1744) else Color(0xFF2979FF)
+        // 6. Mean Pole Vector + α95 Confidence Cone + Fold β-Axis & Best-Fit Girdle
+        if (fisherStats != null) {
+            val meanPt = projectLineationPoint(
+                plunge = fisherStats.meanPlunge,
+                trend = fisherStats.meanTrend,
+                rotX = rotX, rotY = rotY, rotZ = rotZ,
+                cx = cx, cy = cy, r = r,
+                isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
+            )
+            if (fisherStats.n > 1 && fisherStats.alpha95 > 0.5 && fisherStats.alpha95 < 85.0) {
+                val coneSegs = buildSmallCircleSegments(
+                    centerPlunge = fisherStats.meanPlunge,
+                    centerTrend = fisherStats.meanTrend,
+                    coneAngleDeg = fisherStats.alpha95,
+                    rotX = rotX, rotY = rotY, rotZ = rotZ,
+                    cx = cx, cy = cy, r = r,
+                    isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
                 )
-
-                // Add white dot in center for high contrast
-                drawCircle(
-                    color = Color.White,
-                    radius = if (isSelectedJointInter) 2.5.dp.toPx() else 1.5.dp.toPx(),
-                    center = offset
-                )
-
-                // Outline of the diamond
-                drawPath(
-                    path = diamondPath,
-                    color = Color.White,
-                    style = Stroke(width = 1.dp.toPx())
-                )
+                coneSegs.forEach { seg ->
+                    if (seg.size > 1) {
+                        segPath.reset()
+                        segPath.moveTo(seg.first().x, seg.first().y)
+                        for (i in 1 until seg.size) segPath.lineTo(seg[i].x, seg[i].y)
+                        drawPath(path = segPath, color = Color(0xFF059669).copy(alpha = 0.85f), style = Stroke(width = 1.4.dp.toPx()))
+                    }
+                }
             }
+            // Star / Cross marker for Mean Pole
+            drawCircle(color = Color(0xFF059669), radius = 6.dp.toPx(), center = meanPt, style = Stroke(width = 2.dp.toPx()))
+            drawCircle(color = Color(0xFF059669), radius = 2.4.dp.toPx(), center = meanPt)
         }
 
-        // Draw a dynamic CAD-style targeting reticle
+        if (foldAxis != null) {
+            val girdleSegs = projectPlaneGreatCircle(
+                dip = foldAxis.girdleDip, dipDir = foldAxis.girdleDipDir,
+                rotX = rotX, rotY = rotY, rotZ = rotZ,
+                cx = cx, cy = cy, r = r, isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
+            )
+            girdleSegs.forEach { seg ->
+                if (seg.size > 1) {
+                    segPath.reset()
+                    segPath.moveTo(seg.first().x, seg.first().y)
+                    for (i in 1 until seg.size) segPath.lineTo(seg[i].x, seg[i].y)
+                    drawPath(path = segPath, color = Color(0xFF9333EA).copy(alpha = 0.78f), style = Stroke(width = 1.6.dp.toPx(), pathEffect = girdleDashEffect))
+                }
+            }
+            val betaPt = projectLineationPoint(
+                plunge = foldAxis.plunge, trend = foldAxis.trend,
+                rotX = rotX, rotY = rotY, rotZ = rotZ,
+                cx = cx, cy = cy, r = r, isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
+            )
+            drawCircle(color = Color(0xFF9333EA), radius = 5.5.dp.toPx(), center = betaPt)
+            drawCircle(color = Color.White, radius = 2.2.dp.toPx(), center = betaPt)
+            textPaint.color = Color(0xFF9333EA).toArgb()
+            textPaint.textSize = 9.dp.toPx()
+            textPaint.textAlign = android.graphics.Paint.Align.LEFT
+            drawContext.canvas.nativeCanvas.drawText("β", betaPt.x + 8f, betaPt.y + 3f, textPaint)
+        }
+
+        // 7. Wedge Intersections (Diamonds)
+        val selectedDiamondSize = 8.dp.toPx()
+        val defaultDiamondSize = 5.dp.toPx()
+        wedgeIntersections.forEach { inter ->
+            if (visibleLayers[inter.jointA.type] == false || visibleLayers[inter.jointB.type] == false) return@forEach
+            val offset = projectLineationPoint(
+                plunge = inter.plunge, trend = inter.trend,
+                rotX = rotX, rotY = rotY, rotZ = rotZ,
+                cx = cx, cy = cy, r = r, isEqualArea = isEqualArea, isUpperHemisphere = isUpperHemisphere
+            )
+            val isSelectedJointInter = inter.jointA.id == selectedJointId || inter.jointB.id == selectedJointId
+            val dSize = if (isSelectedJointInter) selectedDiamondSize else defaultDiamondSize
+            diamondPath.reset()
+            diamondPath.moveTo(offset.x, offset.y - dSize)
+            diamondPath.lineTo(offset.x + dSize, offset.y)
+            diamondPath.lineTo(offset.x, offset.y + dSize)
+            diamondPath.lineTo(offset.x - dSize, offset.y)
+            diamondPath.close()
+            drawPath(path = diamondPath, color = if (inter.isHazard) Color(0xFFFF1744) else Color(0xFF2979FF))
+            drawCircle(color = Color.White, radius = if (isSelectedJointInter) 2.2.dp.toPx() else 1.2.dp.toPx(), center = offset)
+            drawPath(path = diamondPath, color = Color.White, style = Stroke(width = 0.9.dp.toPx()))
+        }
+
+        // 8. Dynamic CAD-style targeting reticle (hemisphere & rotation aware!)
         if (targetDip != null && targetDipDir != null) {
-            val targetOffset = getRotatedPoleCoords(
+            val targetOffset = projectPlanePole(
                 targetDip.toDouble(), targetDipDir.toDouble(),
-                rotX, rotY, rotZ, cx, cy, r, isEqualArea
+                rotX, rotY, rotZ, cx, cy, r, isEqualArea, isUpperHemisphere
             )
-            drawCircle(
-                color = Color(0xFFFF1744),
-                radius = 8.dp.toPx(),
-                center = targetOffset,
-                style = Stroke(width = 1.5.dp.toPx())
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 2.dp.toPx(),
-                center = targetOffset
-            )
-            drawLine(
-                color = Color(0xFFFF1744),
-                start = Offset(targetOffset.x - 12.dp.toPx(), targetOffset.y),
-                end = Offset(targetOffset.x + 12.dp.toPx(), targetOffset.y),
-                strokeWidth = 1.dp.toPx()
-            )
-            drawLine(
-                color = Color(0xFFFF1744),
-                start = Offset(targetOffset.x, targetOffset.y - 12.dp.toPx()),
-                end = Offset(targetOffset.x, targetOffset.y + 12.dp.toPx()),
-                strokeWidth = 1.dp.toPx()
-            )
+            drawCircle(color = Color(0xFFFF1744), radius = 8.dp.toPx(), center = targetOffset, style = Stroke(width = 1.5.dp.toPx()))
+            drawCircle(color = Color.White, radius = 2.dp.toPx(), center = targetOffset)
+            drawLine(color = Color(0xFFFF1744), start = Offset(targetOffset.x - 12.dp.toPx(), targetOffset.y), end = Offset(targetOffset.x + 12.dp.toPx(), targetOffset.y), strokeWidth = 1.dp.toPx())
+            drawLine(color = Color(0xFFFF1744), start = Offset(targetOffset.x, targetOffset.y - 12.dp.toPx()), end = Offset(targetOffset.x, targetOffset.y + 12.dp.toPx()), strokeWidth = 1.dp.toPx())
         }
     }
 }
@@ -3957,99 +3902,74 @@ fun exportStereonetToPdf(
         }
         canvas.drawCircle(cx, cy, fRadius, frictionPaint)
 
-        // Planar sliding hazard danger envelope zone
-        val limitAngleMin = slopeDipDir - lateralLimit
-        val limitAngleMax = slopeDipDir + lateralLimit
+        // Exact Markland Planar Sliding Zone (pole side) & Toppling Zone (slope side)
+        fun drawAndroidAnnularSector(innerDip: Double, outerDip: Double, centerAz: Double, halfW: Double, fillHex: String, strokeHex: String) {
+            if (outerDip <= innerDip || halfW <= 0.0) return
+            val inR = getProjectionRadius(innerDip.coerceIn(0.0, 90.0), r, isEqualArea)
+            val outR = getProjectionRadius(outerDip.coerceIn(0.0, 90.0), r, isEqualArea)
+            val p = android.graphics.Path()
+            val steps = 28
+            for (i in 0..steps) {
+                val ang = Math.toRadians((centerAz - halfW) + (2.0 * halfW) * i / steps)
+                val px = cx + outR * Math.sin(ang).toFloat()
+                val py = cy - outR * Math.cos(ang).toFloat()
+                if (i == 0) p.moveTo(px, py) else p.lineTo(px, py)
+            }
+            for (i in steps downTo 0) {
+                val ang = Math.toRadians((centerAz - halfW) + (2.0 * halfW) * i / steps)
+                p.lineTo(cx + inR * Math.sin(ang).toFloat(), cy - inR * Math.cos(ang).toFloat())
+            }
+            p.close()
+            canvas.drawPath(p, android.graphics.Paint().apply { color = android.graphics.Color.parseColor(fillHex); style = android.graphics.Paint.Style.FILL; isAntiAlias = true })
+            canvas.drawPath(p, android.graphics.Paint().apply { color = android.graphics.Color.parseColor(strokeHex); style = android.graphics.Paint.Style.STROKE; strokeWidth = 0.8f; isAntiAlias = true })
+        }
 
-        val pZonePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#26DC2626")
-            style = android.graphics.Paint.Style.FILL
+        val poleSideCenter = if (isUpperHemisphere) slopeDipDir else (slopeDipDir + 180.0) % 360.0
+        drawAndroidAnnularSector(frictionAngle, slopeDip, poleSideCenter, lateralLimit, "#33DC2626", "#99DC2626")
+
+        val toppleInnerDip = (90.0 - slopeDip + frictionAngle).coerceIn(0.0, 90.0)
+        val toppleCenter = if (isUpperHemisphere) (slopeDipDir + 180.0) % 360.0 else slopeDipDir
+        if (toppleInnerDip < 90.0) {
+            drawAndroidAnnularSector(toppleInnerDip, 90.0, toppleCenter, lateralLimit, "#2EF59E0B", "#99D97706")
+        }
+
+        // Slope Face Great Circle (hemisphere-aware)
+        val slopeSegments = projectPlaneGreatCircle(slopeDip, slopeDipDir, 0.0, 0.0, 0.0, cx, cy, r, isEqualArea, isUpperHemisphere)
+        val slopeEnvelopePaint = android.graphics.Paint().apply {
+            color = android.graphics.Color.parseColor("#0284C7")
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1.6f
             isAntiAlias = true
         }
-
-        val envelopePoints = getPlaneGreatCirclePoints(slopeDip, slopeDipDir, cx, cy, r, isEqualArea)
-        val filteredEnvelopePoints = envelopePoints.filter { p ->
-            val angleFromCenter = Math.toDegrees(Math.atan2((p.x - cx).toDouble(), (cy - p.y).toDouble()))
-            val angle360 = (angleFromCenter + 360.0) % 360.0
-            val diff = Math.abs(angle360 - slopeDipDir)
-            val cleanDiff = if (diff > 180) 360 - diff else diff
-            cleanDiff <= lateralLimit
-        }
-
-        if (filteredEnvelopePoints.isNotEmpty()) {
-            val planarPath = android.graphics.Path()
-            planarPath.moveTo(filteredEnvelopePoints.first().x, filteredEnvelopePoints.first().y)
-            for (i in 1 until filteredEnvelopePoints.size) {
-                planarPath.lineTo(filteredEnvelopePoints[i].x, filteredEnvelopePoints[i].y)
-            }
-            val numSteps = 24
-            for (step in 0..numSteps) {
-                val alpha = step.toDouble() / numSteps
-                val ang = Math.toRadians(limitAngleMax - alpha * (2 * lateralLimit))
-                val px = cx + fRadius * Math.sin(ang).toFloat()
-                val py = cy - fRadius * Math.cos(ang).toFloat()
-                planarPath.lineTo(px, py)
-            }
-            planarPath.close()
-            canvas.drawPath(planarPath, pZonePaint)
-        }
-
-        // Daylight Envelope of Slope Face (Sky Blue line)
-        if (envelopePoints.size > 1) {
-            val slopePath = android.graphics.Path().apply {
-                moveTo(envelopePoints.first().x, envelopePoints.first().y)
-                for (i in 1 until envelopePoints.size) {
-                    lineTo(envelopePoints[i].x, envelopePoints[i].y)
+        slopeSegments.forEach { seg ->
+            if (seg.size > 1) {
+                val sp = android.graphics.Path().apply {
+                    moveTo(seg.first().x, seg.first().y)
+                    for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y)
                 }
+                canvas.drawPath(sp, slopeEnvelopePaint)
             }
-            val slopeEnvelopePaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.parseColor("#0284C7")
-                style = android.graphics.Paint.Style.STROKE
-                strokeWidth = 1.6f
-                isAntiAlias = true
-            }
-            canvas.drawPath(slopePath, slopeEnvelopePaint)
         }
 
-        // Lateral Limits Bound Lines (Dashed amber)
-        val latBoundPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#D97706")
-            strokeWidth = 0.8f
-            pathEffect = android.graphics.DashPathEffect(floatArrayOf(4f, 4f), 0f)
-            isAntiAlias = true
-        }
-        val latMinRad = Math.toRadians(limitAngleMin)
-        val latMaxRad = Math.toRadians(limitAngleMax)
-        canvas.drawLine(cx, cy, cx + r * Math.sin(latMinRad).toFloat(), cy - r * Math.cos(latMinRad).toFloat(), latBoundPaint)
-        canvas.drawLine(cx, cy, cx + r * Math.sin(latMaxRad).toFloat(), cy - r * Math.cos(latMaxRad).toFloat(), latBoundPaint)
-
-        // Plot Individual Features
+        // Plot Individual Features (hemisphere-aware!)
         joints.forEach { joint ->
-            val isPlanarDanger = isJointPlanarSlidingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
-            val isToppleDanger = isJointTopplingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+            val isPlane = joint.type != StereonetFeatureType.LINE
+            val isPlanarDanger = isPlane && isJointPlanarSlidingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+            val isToppleDanger = isPlane && isJointTopplingHazard(joint.dip.toDouble(), joint.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
 
             val jPaint = android.graphics.Paint().apply {
                 color = joint.color.toArgb()
                 isAntiAlias = true
             }
 
-            if (joint.type == StereonetFeatureType.LINE) {
-                val plungeRad = Math.toRadians(joint.dip.toDouble())
-                val trendRad = Math.toRadians(joint.dipDirection.toDouble())
-                val zCoord = -Math.sin(plungeRad)
-                val dipOnSphere = Math.toDegrees(Math.asin(Math.abs(zCoord)))
-                val plungeRadius = getProjectionRadius(90.0 - dipOnSphere, r, isEqualArea)
-
-                val lx = cx + plungeRadius * Math.sin(trendRad).toFloat()
-                val ly = cy - plungeRadius * Math.cos(trendRad).toFloat()
-
+            if (!isPlane) {
+                val lo = projectLineationPoint(joint.dip.toDouble(), joint.dipDirection.toDouble(), 0.0, 0.0, 0.0, cx, cy, r, isEqualArea, isUpperHemisphere)
                 jPaint.style = android.graphics.Paint.Style.STROKE
                 jPaint.strokeWidth = 1.2f
-                canvas.drawLine(lx - 3.5f, ly - 3.5f, lx + 3.5f, ly + 3.5f, jPaint)
-                canvas.drawLine(lx - 3.5f, ly + 3.5f, lx + 3.5f, ly - 3.5f, jPaint)
+                canvas.drawLine(lo.x - 3.5f, lo.y - 3.5f, lo.x + 3.5f, lo.y + 3.5f, jPaint)
+                canvas.drawLine(lo.x - 3.5f, lo.y + 3.5f, lo.x + 3.5f, lo.y - 3.5f, jPaint)
             } else {
-                val poleOffset = getRotatedPoleCoords(joint.dip.toDouble(), joint.dipDirection.toDouble(), 0.0, 0.0, 0.0, cx, cy, r, isEqualArea)
-
+                val poleOffset = projectPlanePole(joint.dip.toDouble(), joint.dipDirection.toDouble(), 0.0, 0.0, 0.0, cx, cy, r, isEqualArea, isUpperHemisphere)
                 if (isPlanarDanger || isToppleDanger) {
                     val hazRing = android.graphics.Paint().apply {
                         color = if (isPlanarDanger) android.graphics.Color.RED else android.graphics.Color.parseColor("#D97706")
@@ -4059,7 +3979,6 @@ fun exportStereonetToPdf(
                     }
                     canvas.drawCircle(poleOffset.x, poleOffset.y, 6.5f, hazRing)
                 }
-
                 when (joint.type) {
                     StereonetFeatureType.JOINT -> {
                         jPaint.style = android.graphics.Paint.Style.FILL
@@ -4081,232 +4000,179 @@ fun exportStereonetToPdf(
                     }
                     else -> {}
                 }
+                canvas.drawCircle(poleOffset.x, poleOffset.y, 1f, android.graphics.Paint().apply { color = android.graphics.Color.WHITE; style = android.graphics.Paint.Style.FILL; isAntiAlias = true })
 
-                val wCore = android.graphics.Paint().apply {
-                    color = android.graphics.Color.WHITE
-                    style = android.graphics.Paint.Style.FILL
+                val segs = projectPlaneGreatCircle(joint.dip.toDouble(), joint.dipDirection.toDouble(), 0.0, 0.0, 0.0, cx, cy, r, isEqualArea, isUpperHemisphere)
+                val circlePaint = android.graphics.Paint().apply {
+                    color = joint.color.toArgb()
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 0.5f
                     isAntiAlias = true
+                    if (joint.type == StereonetFeatureType.FAULT) {
+                        pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f, 3f), 0f)
+                    }
                 }
-                canvas.drawCircle(poleOffset.x, poleOffset.y, 1f, wCore)
-
-                val jCirclePoints = getPlaneGreatCirclePoints(joint.dip.toDouble(), joint.dipDirection.toDouble(), cx, cy, r, isEqualArea)
-                if (jCirclePoints.size > 1) {
-                    val jPath = android.graphics.Path().apply {
-                        moveTo(jCirclePoints.first().x, jCirclePoints.first().y)
-                        for (i in 1 until jCirclePoints.size) {
-                            lineTo(jCirclePoints[i].x, jCirclePoints[i].y)
+                segs.forEach { seg ->
+                    if (seg.size > 1) {
+                        val jp = android.graphics.Path().apply {
+                            moveTo(seg.first().x, seg.first().y)
+                            for (i in 1 until seg.size) lineTo(seg[i].x, seg[i].y)
                         }
+                        canvas.drawPath(jp, circlePaint)
                     }
-                    val circlePaint = android.graphics.Paint().apply {
-                        color = joint.color.toArgb()
-                        style = android.graphics.Paint.Style.STROKE
-                        strokeWidth = 0.5f
-                        isAntiAlias = true
-                        if (joint.type == StereonetFeatureType.FAULT) {
-                            pathEffect = android.graphics.DashPathEffect(floatArrayOf(3f, 3f), 0f)
-                        }
-                    }
-                    canvas.drawPath(jPath, circlePaint)
                 }
             }
         }
 
-        // Plot Wedge Intersections (Diamonds)
+        // Plot Wedge Intersections (Diamonds, hemisphere-aware)
         wedgeIntersections.forEach { inter ->
-            val R = getProjectionRadius(90.0 - inter.plunge, r, isEqualArea)
-            val ix = cx + R * Math.sin(Math.toRadians(inter.trend)).toFloat()
-            val iy = cy - R * Math.cos(Math.toRadians(inter.trend)).toFloat()
-
-            val interPaint = android.graphics.Paint().apply {
+            val ip = projectLineationPoint(inter.plunge, inter.trend, 0.0, 0.0, 0.0, cx, cy, r, isEqualArea, isUpperHemisphere)
+            val iPath = android.graphics.Path().apply {
+                moveTo(ip.x, ip.y - 4.5f)
+                lineTo(ip.x + 4.5f, ip.y)
+                lineTo(ip.x, ip.y + 4.5f)
+                lineTo(ip.x - 4.5f, ip.y)
+                close()
+            }
+            canvas.drawPath(iPath, android.graphics.Paint().apply {
                 color = if (inter.isHazard) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.parseColor("#0D47A1")
                 style = android.graphics.Paint.Style.FILL
                 isAntiAlias = true
-            }
-            val iPath = android.graphics.Path().apply {
-                moveTo(ix, iy - 4.5f)
-                lineTo(ix + 4.5f, iy)
-                lineTo(ix, iy + 4.5f)
-                lineTo(ix - 4.5f, iy)
-                close()
-            }
-            canvas.drawPath(iPath, interPaint)
-
-            val strokePaint = android.graphics.Paint().apply {
+            })
+            canvas.drawPath(iPath, android.graphics.Paint().apply {
                 color = android.graphics.Color.WHITE
                 style = android.graphics.Paint.Style.STROKE
                 strokeWidth = 0.7f
                 isAntiAlias = true
-            }
-            canvas.drawPath(iPath, strokePaint)
+            })
         }
 
         // 4. LEGEND BLOCK
-        val legTextPaint = android.graphics.Paint().apply {
-            textSize = 7.5f
-            isAntiAlias = true
-            color = android.graphics.Color.parseColor("#334155")
-        }
-        val legTitlePaint = android.graphics.Paint().apply {
-            textSize = 8f
-            isFakeBoldText = true
-            isAntiAlias = true
-            color = android.graphics.Color.parseColor("#0F172A")
-        }
-
-        canvas.drawText("LEGEND:", 35f, 432f, legTitlePaint)
-
-        // Joint
+        val legTextPaint = android.graphics.Paint().apply { textSize = 7.5f; isAntiAlias = true; color = android.graphics.Color.parseColor("#334155") }
+        val legTitlePaint = android.graphics.Paint().apply { textSize = 8f; isFakeBoldText = true; isAntiAlias = true; color = android.graphics.Color.parseColor("#0F172A") }
+        canvas.drawText("LEGEND:", 25f, 432f, legTitlePaint)
         legTextPaint.color = android.graphics.Color.parseColor("#15803D")
-        canvas.drawCircle(110f, 429f, 3f, legTextPaint)
-        canvas.drawText("Joint Pole", 119f, 432f, legTextPaint)
-
-        // Bedding
+        canvas.drawCircle(90f, 429f, 3f, legTextPaint)
+        canvas.drawText("Joint", 98f, 432f, legTextPaint)
         legTextPaint.color = android.graphics.Color.parseColor("#0D47A1")
-        val tPath = android.graphics.Path().apply {
-            moveTo(200f, 426f)
-            lineTo(203.5f, 432f)
-            lineTo(196.5f, 432f)
-            close()
-        }
-        canvas.drawPath(tPath, legTextPaint)
-        canvas.drawText("Bedding Plane", 209f, 432f, legTextPaint)
-
-        // Fault
+        canvas.drawPath(android.graphics.Path().apply { moveTo(155f, 426f); lineTo(158.5f, 432f); lineTo(151.5f, 432f); close() }, legTextPaint)
+        canvas.drawText("Bedding", 163f, 432f, legTextPaint)
         legTextPaint.color = android.graphics.Color.parseColor("#C62828")
-        canvas.drawRect(305f, 426f, 311f, 432f, legTextPaint)
-        canvas.drawText("Fault Plane", 317f, 432f, legTextPaint)
-
-        // Wedge Intersection
+        canvas.drawRect(230f, 426f, 236f, 432f, legTextPaint)
+        canvas.drawText("Fault", 241f, 432f, legTextPaint)
+        legTextPaint.color = android.graphics.Color.parseColor("#DC2626")
+        canvas.drawRect(295f, 426f, 303f, 432f, android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#55DC2626"); style = android.graphics.Paint.Style.FILL })
+        canvas.drawText("Planar Zone", 307f, 432f, legTextPaint)
+        legTextPaint.color = android.graphics.Color.parseColor("#D97706")
+        canvas.drawRect(385f, 426f, 393f, 432f, android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#55F59E0B"); style = android.graphics.Paint.Style.FILL })
+        canvas.drawText("Topple Zone", 397f, 432f, legTextPaint)
         legTextPaint.color = android.graphics.Color.parseColor("#C62828")
-        val dPath = android.graphics.Path().apply {
-            moveTo(400f, 425f)
-            lineTo(403.5f, 428.5f)
-            lineTo(400f, 432f)
-            lineTo(396.5f, 428.5f)
-            close()
-        }
-        canvas.drawPath(dPath, legTextPaint)
-        canvas.drawText("Wedge Risk", 410f, 432f, legTextPaint)
+        canvas.drawPath(android.graphics.Path().apply { moveTo(480f, 425f); lineTo(483.5f, 428.5f); lineTo(480f, 432f); lineTo(476.5f, 428.5f); close() }, legTextPaint)
+        canvas.drawText("Wedge Risk", 489f, 432f, legTextPaint)
 
-        // 5. STABILITY REPORT HUD BOX (Shaded panel)
-        val boxBg = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#F8FAFC")
-            style = android.graphics.Paint.Style.FILL
-            isAntiAlias = true
-        }
-        val boxBorder = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#CBD5E1")
-            style = android.graphics.Paint.Style.STROKE
-            strokeWidth = 0.8f
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(20f, 445f, 575f, 515f, 8f, 8f, boxBg)
-        canvas.drawRoundRect(20f, 445f, 575f, 515f, 8f, 8f, boxBorder)
+        // 5. STABILITY REPORT HUD BOX (planes only for planar/toppling!)
+        val boxBg = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#F8FAFC"); style = android.graphics.Paint.Style.FILL; isAntiAlias = true }
+        val boxBorder = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#CBD5E1"); style = android.graphics.Paint.Style.STROKE; strokeWidth = 0.8f; isAntiAlias = true }
+        canvas.drawRoundRect(20f, 444f, 575f, 520f, 8f, 8f, boxBg)
+        canvas.drawRoundRect(20f, 444f, 575f, 520f, 8f, 8f, boxBorder)
+        canvas.drawText("STABILITY & STATISTICAL SUMMARY", 30f, 461f, android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#0D47A1"); textSize = 9.5f; isFakeBoldText = true; isAntiAlias = true })
 
-        val reportTitlePaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#0D47A1")
-            textSize = 9.5f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        canvas.drawText("STABILITY ANALYSIS SUMMARY", 30f, 463f, reportTitlePaint)
-
-        val pCount = joints.count { isJointPlanarSlidingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
-        val tCount = joints.count { isJointTopplingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
+        val planesOnly = joints.filter { it.type != StereonetFeatureType.LINE }
+        val pCount = planesOnly.count { isJointPlanarSlidingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
+        val tCount = planesOnly.count { isJointTopplingHazard(it.dip.toDouble(), it.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit) }
         val wCount = wedgeIntersections.count { it.isHazard }
+        val fStats = computeFisherStats(joints)
+        val betaStats = computeFoldAxis(joints)
 
-        val bodyEn = "Input structural features: ${joints.size}. Detected $pCount planar sliding, $tCount flexural toppling, and $wCount wedge sliding hazards."
+        val reportBodyPaint = android.graphics.Paint().apply { color = android.graphics.Color.parseColor("#334155"); textSize = 8.2f; isAntiAlias = true }
+        canvas.drawText("Features: ${joints.size} (${planesOnly.size} planes, ${joints.size - planesOnly.size} lineations). Hazards: $pCount planar, $tCount toppling, $wCount wedge.", 30f, 477f, reportBodyPaint)
 
-        val reportBodyPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.parseColor("#334155")
-            textSize = 8.5f
-            isAntiAlias = true
-        }
-        canvas.drawText(bodyEn, 30f, 482f, reportBodyPaint)
+        val statsLine = buildString {
+            if (fStats != null) append("Mean Plane: ${String.format("%.1f", fStats.meanDip)}°/${String.format("%.1f", fStats.meanDipDir)}° (α95=${String.format("%.1f", fStats.alpha95)}°)  ")
+            if (betaStats != null) append("Fold β-Axis: ${String.format("%.1f", betaStats.plunge)}°→${String.format("%.1f", betaStats.trend)}°")
+        }.ifBlank { "Add additional planes to compute Fisher statistics and Fold β-axis." }
+        canvas.drawText(statsLine, 30f, 492f, reportBodyPaint)
 
         val safetyRec = if (pCount > 0 || tCount > 0 || wCount > 0) {
-            "Engineering Action: Unstable kinematic modes detected. Tensioned rock-bolts & wire mesh are recommended."
+            "Engineering Action: Unstable kinematic modes detected. Support evaluation recommended."
         } else {
-            "Engineering Action: Slope is kinematically stable. Routine structural mapping is sufficient."
+            "Engineering Action: Slope is kinematically stable within entered friction parameters."
         }
-
-        val recPaint = android.graphics.Paint().apply {
+        canvas.drawText(safetyRec, 30f, 508f, android.graphics.Paint().apply {
             color = if (pCount > 0 || tCount > 0 || wCount > 0) android.graphics.Color.parseColor("#C62828") else android.graphics.Color.parseColor("#15803D")
-            textSize = 8.5f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        canvas.drawText(safetyRec, 30f, 501f, recPaint)
+            textSize = 8.3f; isFakeBoldText = true; isAntiAlias = true
+        })
 
-        // 6. DETAILED STRUCTURES DATA TABLE
-        canvas.drawRect(20f, 528f, 575f, 546f, headerPaint)
-        
-        val thPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.WHITE
-            textSize = 8.2f
-            isFakeBoldText = true
-            isAntiAlias = true
-        }
-        canvas.drawText("Discontinuity Name", 25f, 540f, thPaint)
-        canvas.drawText("Feature Type", 195f, 540f, thPaint)
-        canvas.drawText("Orientation", 295f, 540f, thPaint)
-        canvas.drawText("Kinematic Safety Verdict", 425f, 540f, thPaint)
+        // 6. DETAILED STRUCTURES DATA TABLE (multi-page so nothing is dropped!)
+        val thPaint = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 8.2f; isFakeBoldText = true; isAntiAlias = true }
+        val vPaint = android.graphics.Paint().apply { textSize = 8f; isFakeBoldText = true; isAntiAlias = true }
+        val footerPaint = android.graphics.Paint().apply { color = android.graphics.Color.GRAY; textSize = 7.5f; isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER }
 
-        var currentY = 562f
+        fun drawTableHeader(c: android.graphics.Canvas, y: Float) {
+            c.drawRect(20f, y, 575f, y + 18f, headerPaint)
+            c.drawText("Discontinuity Name", 25f, y + 12f, thPaint)
+            c.drawText("Feature Type", 195f, y + 12f, thPaint)
+            c.drawText("Orientation", 295f, y + 12f, thPaint)
+            c.drawText("Kinematic Verdict", 425f, y + 12f, thPaint)
+        }
+
         val rHeight = 15.5f
+        val firstPageItems = joints.take(15)
+        val remainingItems = if (joints.size > 15) joints.drop(15) else emptyList()
+        val totalPages = 1 + if (remainingItems.isEmpty()) 0 else ((remainingItems.size + 43) / 44)
 
-        joints.take(14).forEach { j ->
+        drawTableHeader(canvas, 530f)
+        var currentY = 564f
+        firstPageItems.forEach { j ->
             canvas.drawLine(20f, currentY + 3f, 575f, currentY + 3f, dividerPaint)
-
             canvas.drawText(j.name.take(30), 25f, currentY, reportBodyPaint)
             canvas.drawText(j.type.label, 195f, currentY, reportBodyPaint)
-
-            val coordsStr = if (j.type == StereonetFeatureType.LINE) {
-                "Plunge: ${j.dip}° / Trend: ${j.dipDirection}°"
-            } else {
-                "Dip: ${j.dip}° / DipDir: ${j.dipDirection}°"
-            }
+            val coordsStr = if (j.type == StereonetFeatureType.LINE) "Plunge: ${j.dip}° / Trend: ${j.dipDirection}°" else "Dip: ${j.dip}° / DipDir: ${j.dipDirection}°"
             canvas.drawText(coordsStr, 295f, currentY, reportBodyPaint)
-
-            val vPaint = android.graphics.Paint().apply {
-                textSize = 8f
-                isFakeBoldText = true
-                isAntiAlias = true
+            val isPlanarBad = j.type != StereonetFeatureType.LINE && isJointPlanarSlidingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+            val isToppleBad = j.type != StereonetFeatureType.LINE && isJointTopplingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+            when {
+                j.type == StereonetFeatureType.LINE -> { vPaint.color = android.graphics.Color.parseColor("#7B1FA2"); canvas.drawText("Lineation", 425f, currentY, vPaint) }
+                isPlanarBad -> { vPaint.color = android.graphics.Color.parseColor("#C62828"); canvas.drawText("Planar Sliding Hazard", 425f, currentY, vPaint) }
+                isToppleBad -> { vPaint.color = android.graphics.Color.parseColor("#D97706"); canvas.drawText("Toppling Hazard", 425f, currentY, vPaint) }
+                else -> { vPaint.color = android.graphics.Color.parseColor("#15803D"); canvas.drawText("Stable", 425f, currentY, vPaint) }
             }
-
-            val isPSafe = !isJointPlanarSlidingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
-            val isTSafe = !isJointTopplingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
-
-            if (j.type == StereonetFeatureType.LINE) {
-                vPaint.color = android.graphics.Color.parseColor("#7B1FA2")
-                canvas.drawText("Lineation", 425f, currentY, vPaint)
-            } else if (!isPSafe) {
-                vPaint.color = android.graphics.Color.parseColor("#C62828")
-                canvas.drawText("Planar Sliding Hazard", 425f, currentY, vPaint)
-            } else if (!isTSafe) {
-                vPaint.color = android.graphics.Color.parseColor("#D97706")
-                canvas.drawText("Toppling Hazard", 425f, currentY, vPaint)
-            } else {
-                vPaint.color = android.graphics.Color.parseColor("#15803D")
-                canvas.drawText("Stable", 425f, currentY, vPaint)
-            }
-
             currentY += rHeight
         }
-
-        // Draw Table Outer Border
-        canvas.drawRect(20f, 528f, 575f, Math.min(currentY - rHeight + 3f, 810f), boxBorder)
-
-        // 7. FOOTER BAR
-        val footerPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.GRAY
-            textSize = 7.5f
-            isAntiAlias = true
-            textAlign = android.graphics.Paint.Align.CENTER
-        }
-        canvas.drawText("Page 1 of 1 | Geotechnical Stereonet Stability Report", 297.5f, 822f, footerPaint)
-
+        canvas.drawRect(20f, 530f, 575f, Math.min(currentY - rHeight + 3f, 808f), boxBorder)
+        canvas.drawText("Page 1 of $totalPages | Geotechnical Stereonet Stability Report", 297.5f, 822f, footerPaint)
         pdfDocument.finishPage(page)
+
+        // Continuation pages if more than 15 features
+        var pageNum = 2
+        remainingItems.chunked(44).forEach { chunk ->
+            val pInfo = android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create()
+            val cPage = pdfDocument.startPage(pInfo)
+            val cc = cPage.canvas
+            cc.drawText("$projectName — Discontinuities Table (Continued)", 25f, 34f, legTitlePaint)
+            drawTableHeader(cc, 46f)
+            var cy2 = 80f
+            chunk.forEach { j ->
+                cc.drawLine(20f, cy2 + 3f, 575f, cy2 + 3f, dividerPaint)
+                cc.drawText(j.name.take(30), 25f, cy2, reportBodyPaint)
+                cc.drawText(j.type.label, 195f, cy2, reportBodyPaint)
+                val coordsStr = if (j.type == StereonetFeatureType.LINE) "Plunge: ${j.dip}° / Trend: ${j.dipDirection}°" else "Dip: ${j.dip}° / DipDir: ${j.dipDirection}°"
+                cc.drawText(coordsStr, 295f, cy2, reportBodyPaint)
+                val isPlanarBad = j.type != StereonetFeatureType.LINE && isJointPlanarSlidingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+                val isToppleBad = j.type != StereonetFeatureType.LINE && isJointTopplingHazard(j.dip.toDouble(), j.dipDirection.toDouble(), slopeDip, slopeDipDir, frictionAngle, lateralLimit)
+                when {
+                    j.type == StereonetFeatureType.LINE -> { vPaint.color = android.graphics.Color.parseColor("#7B1FA2"); cc.drawText("Lineation", 425f, cy2, vPaint) }
+                    isPlanarBad -> { vPaint.color = android.graphics.Color.parseColor("#C62828"); cc.drawText("Planar Sliding Hazard", 425f, cy2, vPaint) }
+                    isToppleBad -> { vPaint.color = android.graphics.Color.parseColor("#D97706"); cc.drawText("Toppling Hazard", 425f, cy2, vPaint) }
+                    else -> { vPaint.color = android.graphics.Color.parseColor("#15803D"); cc.drawText("Stable", 425f, cy2, vPaint) }
+                }
+                cy2 += rHeight
+            }
+            cc.drawRect(20f, 46f, 575f, Math.min(cy2 - rHeight + 3f, 808f), boxBorder)
+            cc.drawText("Page $pageNum of $totalPages | Geotechnical Stereonet Stability Report", 297.5f, 822f, footerPaint)
+            pdfDocument.finishPage(cPage)
+            pageNum++
+        }
 
         // 8. WRITE TO DEVICE MEDIASTORE / DOWNLOADS (API 29+) OR CACHE + FILEPROVIDER
         val fileName = "Stereonet_Geotechnical_Report_${System.currentTimeMillis()}.pdf"

@@ -26,9 +26,15 @@ data class OfflineRegion(
 fun isInternetAvailable(context: android.content.Context): Boolean {
     return try {
         val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val net = cm.activeNetwork ?: return false
-        val cap = cm.getNetworkCapabilities(net) ?: return false
-        cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val activeCap = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (activeCap != null && activeCap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return true
+        }
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { net ->
+            val cap = cm.getNetworkCapabilities(net)
+            cap != null && cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
     } catch (e: Exception) {
         false
     }
@@ -97,7 +103,17 @@ fun generateLeafletHtml(
     showTargetPriorityOverlay: Boolean = false,
     showStationsOverlay: Boolean = true,
     showSymbolsOverlay: Boolean = true,
-    showContactsOverlay: Boolean = true
+    showContactsOverlay: Boolean = true,
+    boreholeOverlays: List<MapBoreholeOverlay> = emptyList(),
+    showBoreholesOverlay: Boolean = true,
+    sampleOverlays: List<MapSampleOverlay> = emptyList(),
+    showSamplesOverlay: Boolean = true,
+    compassOverlays: List<MapCompassOverlay> = emptyList(),
+    showCompassLogsOverlay: Boolean = true,
+    rockMechOverlays: List<MapRockMechOverlay> = emptyList(),
+    showRockMechOverlay: Boolean = true,
+    inlinedLeafletCss: String = "",
+    inlinedLeafletJs: String = ""
 ): String {
     val sasOverlaysJson = sasOverlayIds.joinToString(prefix = "[", postfix = "]") { id ->
         val maxZ = sasOverlayMaxZooms[id] ?: 19
@@ -189,6 +205,62 @@ fun generateLeafletHtml(
         "[]"
     }
 
+    val boreholesJson = if (showBoreholesOverlay && boreholeOverlays.isNotEmpty()) {
+        boreholeOverlays.joinToString(prefix = "[", postfix = "]") { bh ->
+            val (endLat, endLon) = bh.traceEndLatLon()
+            val recStr = bh.avgRecovery?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "N/A"
+            val rqdStr = bh.avgRqd?.let { String.format(java.util.Locale.US, "%.1f%%", it) } ?: "N/A"
+            """{"id": ${bh.id}, "code": "${escapeJsJson(bh.code)}", "lat": ${bh.lat}, "lon": ${bh.lon}, "endLat": $endLat, "endLon": $endLon, "elev": ${bh.elevation}, "az": ${bh.azimuth}, "dip": ${bh.dip}, "planned": ${bh.plannedDepth}, "logged": ${bh.loggedMeters}, "rec": "$recStr", "rqd": "$rqdStr", "lith": "${escapeJsJson(bh.primaryLithology)}", "min": "${escapeJsJson(bh.mineralization)}"}"""
+        }
+    } else {
+        "[]"
+    }
+
+    val samplesJson = if (showSamplesOverlay && sampleOverlays.isNotEmpty()) {
+        sampleOverlays.joinToString(prefix = "[", postfix = "]") { s ->
+            val stLow = s.assayStatus.lowercase()
+            val col = when {
+                stLow.contains("assay") || stLow.contains("complete") || stLow.contains("done") -> "#059669"
+                stLow.contains("sent") || stLow.contains("lab") -> "#7C3AED"
+                else -> "#F59E0B"
+            }
+            val wtStr = s.weightKg?.let { String.format(java.util.Locale.US, "%.2f kg", it) } ?: ""
+            """{"id": ${s.id}, "code": "${escapeJsJson(s.code)}", "lat": ${s.lat}, "lon": ${s.lon}, "type": "${escapeJsJson(s.sampleType)}", "status": "${escapeJsJson(s.assayStatus)}", "weight": "${escapeJsJson(wtStr)}", "storage": "${escapeJsJson(s.storageLocation)}", "station": "${escapeJsJson(s.stationCode)}", "fallback": ${s.fromStationFallback}, "color": "$col"}"""
+        }
+    } else {
+        "[]"
+    }
+
+    val compassJson = if (showCompassLogsOverlay && compassOverlays.isNotEmpty()) {
+        compassOverlays.joinToString(prefix = "[", postfix = "]") { c ->
+            """{"id": ${c.id}, "stationId": ${c.stationId ?: -1}, "station": "${escapeJsJson(c.stationCode)}", "lat": ${c.lat}, "lon": ${c.lon}, "strike": ${c.strike}, "dip": ${c.dip}, "dipDir": ${c.dipDir}, "type": "${escapeJsJson(c.structureType)}", "form": "${escapeJsJson(c.formation)}", "notes": "${escapeJsJson(c.notes)}"}"""
+        }
+    } else {
+        "[]"
+    }
+
+    val rockMechJson = if (showRockMechOverlay && rockMechOverlays.isNotEmpty()) {
+        rockMechOverlays.joinToString(prefix = "[", postfix = "]") { rm ->
+            val col = when {
+                rm.rmrScore >= 81 -> "#059669"
+                rm.rmrScore >= 61 -> "#16A34A"
+                rm.rmrScore >= 41 -> "#D97706"
+                rm.rmrScore >= 21 -> "#EA580C"
+                rm.rmrScore > 0 -> "#DC2626"
+                else -> "#6366F1"
+            }
+            val badge = when {
+                rm.rmrScore > 0 -> "RMR ${rm.rmrScore.toInt()}"
+                rm.gsi > 0 -> "GSI ${rm.gsi.toInt()}"
+                rm.mrmrScore > 0 -> "MRMR ${rm.mrmrScore.toInt()}"
+                else -> "RMi ${String.format(java.util.Locale.US, "%.1f", rm.rmiValue)}"
+            }
+            """{"id": ${rm.id}, "loc": "${escapeJsJson(rm.locationName)}", "lat": ${rm.lat}, "lon": ${rm.lon}, "type": "${escapeJsJson(rm.evaluationType)}", "rmr": ${rm.rmrScore}, "rmrClass": "${escapeJsJson(rm.rmrClass)}", "gsi": ${rm.gsi}, "mrmr": ${rm.mrmrScore}, "rmi": ${rm.rmiValue}, "badge": "${escapeJsJson(badge)}", "color": "$col"}"""
+        }
+    } else {
+        "[]"
+    }
+
     val safeCurrentLat = if (currentLat.isFinite() && currentLat in -90.0..90.0) currentLat else 35.69439
     val safeCurrentLon = if (currentLon.isFinite() && currentLon in -180.0..180.0) currentLon else 51.42151
     val safeGpsAccuracy = if (gpsAccuracy.isFinite() && gpsAccuracy >= 0.0) gpsAccuracy else 5.0
@@ -251,8 +323,8 @@ fun generateLeafletHtml(
         <html>
         <head>
             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
-            <link rel="stylesheet" href="https://assets.local/leaflet/leaflet.css" />
-            <script src="https://assets.local/leaflet/leaflet.js"></script>
+            ${if (inlinedLeafletCss.isNotBlank()) "<style>$inlinedLeafletCss</style>" else "<link rel=\"stylesheet\" href=\"https://assets.local/leaflet/leaflet.css\" />"}
+            ${if (inlinedLeafletJs.isNotBlank()) "<script>$inlinedLeafletJs</script>" else "<script src=\"https://assets.local/leaflet/leaflet.js\"></script>"}
             <style>
                 body { padding: 0; margin: 0; background-color: $bgColor; }
                 html, body { height: 100%; width: 100%; overflow: hidden; }
@@ -449,7 +521,10 @@ fun generateLeafletHtml(
                 // OFFLINE HEAL / FALLBACK: If Leaflet is missing, load raw Canvas map!
                 // ---------------------------------------------------------------------
                 if (typeof L === 'undefined') {
-                    console.warn("Leaflet lib offline. Falling back to High-Survival UTM Grid Canvas Canvas.");
+                    console.warn("Leaflet lib offline. Falling back to High-Survival UTM Grid Canvas.");
+                    if (window.AndroidInterface && window.AndroidInterface.onMapError) {
+                        window.AndroidInterface.onMapError("Leaflet library failed to load");
+                    }
                     document.getElementById('map').innerHTML = `
                         <div id="canvas-host" style="position: relative; width: 100%; height: 100%; overflow: hidden;">
                             <canvas id="offlineCanvas" style="position: absolute; top:0; left:0; width:100%; height:100%; display:block;"></canvas>
@@ -457,7 +532,20 @@ fun generateLeafletHtml(
                     `;
                     initOfflineCanvasMap();
                 } else {
-                    initLeafletMap();
+                    try {
+                        initLeafletMap();
+                    } catch (e) {
+                        console.error("initLeafletMap error:", e);
+                        if (window.AndroidInterface && window.AndroidInterface.onMapError) {
+                            window.AndroidInterface.onMapError(String(e && e.message ? e.message : e));
+                        }
+                        document.getElementById('map').innerHTML = `
+                            <div id="canvas-host" style="position: relative; width: 100%; height: 100%; overflow: hidden;">
+                                <canvas id="offlineCanvas" style="position: absolute; top:0; left:0; width:100%; height:100%; display:block;"></canvas>
+                            </div>
+                        `;
+                        initOfflineCanvasMap();
+                    }
                 }
 
                 function initOfflineCanvasMap() {
@@ -876,6 +964,85 @@ fun generateLeafletHtml(
                             ctx.fillStyle = isOutdoor ? '#0F172A' : '#E2E8F0';
                             ctx.font = '8px monospace';
                             ctx.fillText(sp.code, spt.x + 6, spt.y + 3);
+                        });
+
+                        // Offline Canvas: Boreholes & azimuth traces
+                        var boreholePoints = $boreholesJson;
+                        boreholePoints.forEach(function(bh) {
+                            var bp = toPixels(bh.lat, bh.lon);
+                            var ep = toPixels(bh.endLat, bh.endLon);
+                            ctx.save();
+                            ctx.strokeStyle = '#7C3AED';
+                            ctx.lineWidth = 2;
+                            ctx.setLineDash([5, 4]);
+                            ctx.beginPath();
+                            ctx.moveTo(bp.x, bp.y);
+                            ctx.lineTo(ep.x, ep.y);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.fillStyle = '#7C3AED';
+                            ctx.beginPath();
+                            ctx.arc(bp.x, bp.y, 6, 0, 2 * Math.PI);
+                            ctx.fill();
+                            ctx.strokeStyle = '#FFFFFF';
+                            ctx.lineWidth = 1.5;
+                            ctx.stroke();
+                            ctx.fillStyle = isOutdoor ? '#4C1D95' : '#DDD6FE';
+                            ctx.font = 'bold 9px monospace';
+                            ctx.fillText('BH ' + bh.code, bp.x + 8, bp.y + 3);
+                            ctx.restore();
+                        });
+
+                        // Offline Canvas: Lab/Hand Samples (diamonds)
+                        var samplePoints = $samplesJson;
+                        samplePoints.forEach(function(sm, idx) {
+                            var sp2 = toPixels(sm.lat, sm.lon);
+                            var ox = sm.fallback ? 10 : 0;
+                            var oy = sm.fallback ? (-8 - (idx % 3) * 6) : 0;
+                            var sx = sp2.x + ox, sy = sp2.y + oy;
+                            if (sx < -20 || sx > canvas.width + 20 || sy < -20 || sy > canvas.height + 20) return;
+                            ctx.save();
+                            ctx.fillStyle = sm.color;
+                            ctx.strokeStyle = '#FFFFFF';
+                            ctx.lineWidth = 1;
+                            ctx.beginPath();
+                            ctx.moveTo(sx, sy - 5);
+                            ctx.lineTo(sx + 5, sy);
+                            ctx.lineTo(sx, sy + 5);
+                            ctx.lineTo(sx - 5, sy);
+                            ctx.closePath();
+                            ctx.fill();
+                            ctx.stroke();
+                            ctx.restore();
+                        });
+
+                        // Offline Canvas: Compass Logs (cyan structural ticks)
+                        var compassPts = $compassJson;
+                        compassPts.forEach(function(cp) {
+                            var ptc = toPixels(cp.lat, cp.lon);
+                            ctx.save();
+                            ctx.translate(ptc.x, ptc.y);
+                            ctx.rotate((cp.strike - 90) * Math.PI / 180);
+                            ctx.strokeStyle = '#0891B2';
+                            ctx.lineWidth = 2;
+                            ctx.beginPath();
+                            ctx.moveTo(-10, 0);
+                            ctx.lineTo(10, 0);
+                            ctx.stroke();
+                            ctx.restore();
+                        });
+
+                        // Offline Canvas: Rock Mechanics badges
+                        var rmPts = $rockMechJson;
+                        rmPts.forEach(function(rm) {
+                            var rmp = toPixels(rm.lat, rm.lon);
+                            ctx.save();
+                            ctx.fillStyle = rm.color;
+                            ctx.fillRect(rmp.x + 8, rmp.y - 20, 44, 12);
+                            ctx.fillStyle = '#FFFFFF';
+                            ctx.font = 'bold 8px monospace';
+                            ctx.fillText(rm.badge, rmp.x + 11, rmp.y - 11);
+                            ctx.restore();
                         });
 
                         var stations = $stationsJson;
@@ -1373,12 +1540,81 @@ fun generateLeafletHtml(
                         }
                     });
 
-                L.tileLayer('$tileUrl', {
-                    maxZoom: 21,
-                    maxNativeZoom: $baseMaxNativeZoom,
-                    subdomains: ['mt0', 'mt1', 'mt2', 'mt3', 'a', 'b', 'c'],
-                    opacity: $baseMapOpacity
-                }).addTo(map);
+                function resolveSubdomainsFor(u) {
+                    var lu = String(u || '').toLowerCase();
+                    if (lu.indexOf('mt{s}.google') !== -1) return ['0', '1', '2', '3'];
+                    if (lu.indexOf('sat0{s}.maps.yandex') !== -1) return ['1', '2', '3', '4'];
+                    if (lu.indexOf('virtualearth.net') !== -1) return ['0', '1', '2', '3'];
+                    if (lu.indexOf('{s}.tile.openstreetmap') !== -1 || lu.indexOf('{s}.tile.opentopomap') !== -1) return ['a', 'b', 'c'];
+                    return ['a', 'b', 'c'];
+                }
+
+                var primaryTileUrl = '${escapeJsJson(tileUrl)}';
+                var autoFailoverChain = [
+                    { name: 'Primary', url: primaryTileUrl, maxNativeZoom: $baseMaxNativeZoom },
+                    { name: 'Esri Sat', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 19 },
+                    { name: 'OSM', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxNativeZoom: 19 },
+                    { name: 'Google Sat', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', maxNativeZoom: 21 },
+                    { name: 'Google Road', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', maxNativeZoom: 20 }
+                ];
+                var activeFailoverIdx = 0;
+                var baseTileLoadedCount = 0;
+                var baseTileErrorCount = 0;
+                var lastTileStatusPush = 0;
+                function reportTileStatus(force) {
+                    var now = Date.now();
+                    if (!force && now - lastTileStatusPush < 400) return;
+                    lastTileStatusPush = now;
+                    if (window.AndroidInterface && window.AndroidInterface.onTileLoadStatus) {
+                        window.AndroidInterface.onTileLoadStatus(baseTileLoadedCount, baseTileErrorCount);
+                    }
+                }
+
+                function mountBaseLayer(idx) {
+                    if (window.baseTileLayer && map.hasLayer(window.baseTileLayer)) {
+                        map.removeLayer(window.baseTileLayer);
+                    }
+                    var spec = autoFailoverChain[idx] || autoFailoverChain[0];
+                    baseTileLoadedCount = 0;
+                    baseTileErrorCount = 0;
+                    window.baseTileLayer = L.tileLayer(spec.url, {
+                        maxZoom: 21,
+                        maxNativeZoom: spec.maxNativeZoom || 19,
+                        subdomains: resolveSubdomainsFor(spec.url),
+                        opacity: $baseMapOpacity,
+                        updateWhenIdle: false,
+                        keepBuffer: 2
+                    });
+                    window.baseTileLayer.on('tileload', function() {
+                        baseTileLoadedCount++;
+                        reportTileStatus(baseTileLoadedCount === 1);
+                    });
+                    window.baseTileLayer.on('tileerror', function() {
+                        baseTileErrorCount++;
+                        if (!$offlineModeForce && baseTileLoadedCount === 0 && baseTileErrorCount >= 4 && activeFailoverIdx < autoFailoverChain.length - 1) {
+                            activeFailoverIdx++;
+                            while (activeFailoverIdx < autoFailoverChain.length && autoFailoverChain[activeFailoverIdx].url === primaryTileUrl) {
+                                activeFailoverIdx++;
+                            }
+                            if (activeFailoverIdx < autoFailoverChain.length) {
+                                if (window.showToast) {
+                                    window.showToast("Switching map server to " + autoFailoverChain[activeFailoverIdx].name + "...");
+                                }
+                                mountBaseLayer(activeFailoverIdx);
+                                return;
+                            }
+                        }
+                        reportTileStatus(baseTileErrorCount <= 3 || activeFailoverIdx >= autoFailoverChain.length - 1);
+                    });
+                    window.baseTileLayer.addTo(map);
+                }
+
+                mountBaseLayer(0);
+                window.retryBaseTiles = function() {
+                    activeFailoverIdx = 0;
+                    mountBaseLayer(0);
+                    reportTileStatus(true);
+                };
 
                 // Add active SAS.Planet transparent overlay layers (asLayer=1)
                 var sasOverlays = $sasOverlaysJson;
@@ -1474,6 +1710,105 @@ fun generateLeafletHtml(
                         pop += "<br>Assay: <b>" + escapeHtml(sp.assay) + "</b>";
                     }
                     sm.bindPopup(pop);
+                });
+
+                // Boreholes & Azimuth Drill Traces
+                var boreholePoints = $boreholesJson;
+                boreholePoints.forEach(function(bh) {
+                    if (bh.endLat !== bh.lat || bh.endLon !== bh.lon) {
+                        L.polyline([[bh.lat, bh.lon], [bh.endLat, bh.endLon]], {
+                            color: '#7C3AED',
+                            weight: 3,
+                            dashArray: '6,5',
+                            opacity: 0.9
+                        }).addTo(map);
+                        L.circleMarker([bh.endLat, bh.endLon], {
+                            radius: 3.5,
+                            color: '#7C3AED',
+                            fillColor: '#DDD6FE',
+                            fillOpacity: 1
+                        }).addTo(map);
+                    }
+                    var bhIcon = L.divIcon({
+                        className: 'bh-collar-icon',
+                        html: '<div style="position:relative;display:flex;align-items:center;gap:3px;">' +
+                            '<div style="width:14px;height:14px;border-radius:7px;background:#7C3AED;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,0.5);"></div>' +
+                            '<span style="background:rgba(76,29,149,0.9);color:#fff;font-size:9.5px;font-weight:bold;padding:0 4px;border-radius:3px;white-space:nowrap;">BH ' + escapeHtml(bh.code) + '</span>' +
+                            '</div>',
+                        iconSize: [14, 14],
+                        iconAnchor: [7, 7]
+                    });
+                    var bm = L.marker([bh.lat, bh.lon], { icon: bhIcon }).addTo(map);
+                    var bPop = "<b>Borehole " + escapeHtml(bh.code) + "</b><br>" +
+                        "Az/Dip: " + bh.az.toFixed(0) + "° / " + bh.dip.toFixed(0) + "° | Elev: " + bh.elev.toFixed(0) + "m<br>" +
+                        "Depth: " + bh.logged.toFixed(1) + " / " + bh.planned.toFixed(1) + " m<br>" +
+                        "Recovery: <b>" + escapeHtml(bh.rec) + "</b> | RQD: <b>" + escapeHtml(bh.rqd) + "</b>";
+                    if (bh.lith) bPop += "<br>Lithology: " + escapeHtml(bh.lith);
+                    if (bh.min) bPop += "<br>Mineralization: " + escapeHtml(bh.min);
+                    bPop += "<br><button onclick=\"if(window.AndroidInterface && window.AndroidInterface.onBoreholeClicked){window.AndroidInterface.onBoreholeClicked(" + bh.id + ");}\" style=\"margin-top:6px;padding:4px 10px;background:#7C3AED;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;\">Open Borehole Log</button>";
+                    bm.bindPopup(bPop);
+                });
+
+                // Samples (Diamond SVG markers colored by assay status)
+                var samplePoints = $samplesJson;
+                samplePoints.forEach(function(smp, idx) {
+                    var offsetLat = smp.fallback ? (smp.lat + 0.00008 + (idx % 3) * 0.00004) : smp.lat;
+                    var offsetLon = smp.fallback ? (smp.lon + 0.00008) : smp.lon;
+                    var smpIcon = L.divIcon({
+                        className: 'sample-diamond-icon',
+                        html: '<svg width="16" height="16" viewBox="0 0 16 16"><polygon points="8,1 15,8 8,15 1,8" fill="' + smp.color + '" stroke="#fff" stroke-width="1.5"/></svg>',
+                        iconSize: [16, 16],
+                        iconAnchor: [8, 8]
+                    });
+                    var sMark = L.marker([offsetLat, offsetLon], { icon: smpIcon }).addTo(map);
+                    var sPop = "<b>Sample " + escapeHtml(smp.code) + "</b><br>" +
+                        "Type: " + escapeHtml(smp.type) + "<br>" +
+                        "Assay Status: <b>" + escapeHtml(smp.status) + "</b>";
+                    if (smp.weight) sPop += "<br>Weight: " + escapeHtml(smp.weight);
+                    if (smp.storage) sPop += "<br>Storage: " + escapeHtml(smp.storage);
+                    if (smp.station) sPop += "<br>Station: " + escapeHtml(smp.station) + (smp.fallback ? " (station coord)" : "");
+                    sMark.bindPopup(sPop);
+                });
+
+                // Compass Log structural readings (Cyan ticks)
+                var compassPts = $compassJson;
+                compassPts.forEach(function(cp) {
+                    var cRot = cp.dipDir - 180;
+                    var cIcon = L.divIcon({
+                        className: 'compass-log-icon',
+                        html: '<svg width="26" height="26" viewBox="0 0 26 26" style="overflow:visible;">' +
+                            '<g transform="rotate(' + cRot + ',13,13)">' +
+                            '<line x1="3" y1="13" x2="23" y2="13" stroke="#0891B2" stroke-width="2.2" stroke-dasharray="3,2"/>' +
+                            '<line x1="13" y1="13" x2="13" y2="21" stroke="#0891B2" stroke-width="2.2"/>' +
+                            '</g></svg>',
+                        iconSize: [26, 26],
+                        iconAnchor: [13, 13]
+                    });
+                    var cm = L.marker([cp.lat, cp.lon], { icon: cIcon }).addTo(map);
+                    var cPop = "<b>Compass Log</b> (" + escapeHtml(cp.station) + ")<br>" +
+                        "Structure: <b>" + escapeHtml(cp.type || 'Reading') + "</b><br>" +
+                        "Strike: " + cp.strike.toFixed(0) + "° | Dip: " + cp.dip.toFixed(0) + "° → " + cp.dipDir.toFixed(0) + "°";
+                    if (cp.form) cPop += "<br>Formation: " + escapeHtml(cp.form);
+                    if (cp.notes) cPop += "<br>" + escapeHtml(cp.notes);
+                    cm.bindPopup(cPop);
+                });
+
+                // Rock Mechanics Evaluation Badges (RMR/GSI/MRMR/RMi)
+                var rmPts = $rockMechJson;
+                rmPts.forEach(function(rm) {
+                    var rmIcon = L.divIcon({
+                        className: 'rockmech-badge-icon',
+                        html: '<div style="background:' + rm.color + ';color:#fff;font-size:9px;font-weight:bold;padding:1px 5px;border-radius:6px;border:1.2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,0.45);white-space:nowrap;transform:translate(10px,-22px);">' + escapeHtml(rm.badge) + '</div>',
+                        iconSize: [12, 12],
+                        iconAnchor: [6, 6]
+                    });
+                    var rmMark = L.marker([rm.lat, rm.lon], { icon: rmIcon }).addTo(map);
+                    var rmPop = "<b>Rock Mechanics: " + escapeHtml(rm.loc) + "</b> (" + escapeHtml(rm.type) + ")<br>";
+                    if (rm.rmr > 0) rmPop += "RMR: <b>" + rm.rmr.toFixed(1) + "</b> (" + escapeHtml(rm.rmrClass) + ")<br>";
+                    if (rm.gsi > 0) rmPop += "GSI: <b>" + rm.gsi.toFixed(1) + "</b><br>";
+                    if (rm.mrmr > 0) rmPop += "MRMR: <b>" + rm.mrmr.toFixed(1) + "</b><br>";
+                    if (rm.rmi > 0) rmPop += "RMi: <b>" + rm.rmi.toFixed(2) + "</b>";
+                    rmMark.bindPopup(rmPop);
                 });
 
                 var stations = $stationsJson;
@@ -1678,7 +2013,12 @@ fun generateLeafletHtml(
                     }
 
                     if (lockCenter) {
-                        map.setView([lat, lon], leafZoom);
+                        var curC = map.getCenter();
+                        var curZ = map.getZoom();
+                        var moved = Math.abs(curC.lat - lat) > 0.00005 || Math.abs(curC.lng - lon) > 0.00005;
+                        if (moved || curZ !== leafZoom) {
+                            map.setView([lat, lon], leafZoom);
+                        }
                     }
                 };
 

@@ -296,7 +296,19 @@ fun UnifiedMapPanelContainer(
     onShowTargetPriorityOverlayChange: (Boolean) -> Unit = {},
     onOpenSoilGrid: () -> Unit = {},
     onOpenExplorationHub: () -> Unit = {},
-    onPlotTrackProfile: (Track) -> Unit = {}
+    onPlotTrackProfile: (Track) -> Unit = {},
+    showBoreholesOverlay: Boolean = true,
+    onShowBoreholesOverlayChange: (Boolean) -> Unit = {},
+    boreholeCount: Int = 0,
+    showSamplesOverlay: Boolean = true,
+    onShowSamplesOverlayChange: (Boolean) -> Unit = {},
+    sampleCount: Int = 0,
+    showCompassLogsOverlay: Boolean = true,
+    onShowCompassLogsOverlayChange: (Boolean) -> Unit = {},
+    compassLogCount: Int = 0,
+    showRockMechOverlay: Boolean = true,
+    onShowRockMechOverlayChange: (Boolean) -> Unit = {},
+    rockMechCount: Int = 0
 ) {
     androidx.compose.animation.AnimatedVisibility(
         visible = activeMapPanel != null,
@@ -578,6 +590,40 @@ fun UnifiedMapPanelContainer(
                                     Text("Exploration Target Halos", fontSize = 11.sp, color = contentColor)
                                 }
                                 Checkbox(checked = showTargetPriorityOverlay, onCheckedChange = onShowTargetPriorityOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFFDC2626)))
+                            }
+                            HorizontalDivider(color = Color.Gray.copy(alpha = 0.2f), modifier = androidx.compose.ui.Modifier.padding(vertical = 2.dp))
+                            Text("Cross-Section Modules Data:", fontSize = 9.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowBoreholesOverlayChange(!showBoreholesOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Adjust, null, tint = if (showBoreholesOverlay) Color(0xFF7C3AED) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Boreholes & Traces ($boreholeCount)", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showBoreholesOverlay, onCheckedChange = onShowBoreholesOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF7C3AED)))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowSamplesOverlayChange(!showSamplesOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Diamond, null, tint = if (showSamplesOverlay) Color(0xFFF59E0B) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Samples & Assays ($sampleCount)", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showSamplesOverlay, onCheckedChange = onShowSamplesOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFFF59E0B)))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowCompassLogsOverlayChange(!showCompassLogsOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Explore, null, tint = if (showCompassLogsOverlay) Color(0xFF0891B2) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Compass Log Readings ($compassLogCount)", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showCompassLogsOverlay, onCheckedChange = onShowCompassLogsOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF0891B2)))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowRockMechOverlayChange(!showRockMechOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Assessment, null, tint = if (showRockMechOverlay) Color(0xFF059669) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Rock Mechanics RMR/GSI ($rockMechCount)", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showRockMechOverlay, onCheckedChange = onShowRockMechOverlayChange, colors = CheckboxDefaults.colors(checkedColor = Color(0xFF059669)))
                             }
                         }
                     }

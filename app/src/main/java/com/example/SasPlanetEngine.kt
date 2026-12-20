@@ -720,10 +720,213 @@ object SasZmpParser {
 object SasTileProxy {
     private const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+    private const val OSM_USER_AGENT =
+        "GeoFieldPro/3.2 (Android Geological Mapping App)"
+    private const val HOST_COOLDOWN_MS = 20_000L
+
+    private val hostFailureCount = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val hostCooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    @Volatile
+    var lastStatusMessage: String = ""
+        private set
+
+    @Volatile
+    var lastSuccessfulSourceName: String = ""
+        private set
+
+    @Volatile
+    var lastUsedFallback: Boolean = false
+        private set
+
+    @Volatile
+    var lastErrorReason: String = ""
+        private set
+
+    fun resetHealthState() {
+        hostFailureCount.clear()
+        hostCooldownUntil.clear()
+        lastErrorReason = ""
+        lastStatusMessage = ""
+        lastUsedFallback = false
+    }
 
     fun buildLocalTileUrl(sourceId: String): String {
         val encoded = java.net.URLEncoder.encode(sourceId, "UTF-8")
         return "https://sas.local/$encoded/{z}/{x}/{y}.tile"
+    }
+
+    fun buildCorsHeaders(extra: Map<String, String> = emptyMap()): Map<String, String> {
+        val map = LinkedHashMap<String, String>(extra.size + 2)
+        map["Access-Control-Allow-Origin"] = "*"
+        map["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+        map.putAll(extra)
+        return map
+    }
+
+    fun buildBinaryResponse(mime: String, bytes: ByteArray, fromFallback: Boolean = false): WebResourceResponse {
+        val headers = if (fromFallback) {
+            buildCorsHeaders(mapOf("Cache-Control" to "public, max-age=86400", "X-Tile-Fallback" to "1"))
+        } else {
+            buildCorsHeaders(mapOf("Cache-Control" to "public, max-age=604800"))
+        }
+        return WebResourceResponse(mime, null, 200, "OK", headers, ByteArrayInputStream(bytes))
+    }
+
+    fun buildErrorResponse(code: Int = 502, reason: String = "Tile unavailable"): WebResourceResponse {
+        return WebResourceResponse(
+            "text/plain",
+            "UTF-8",
+            code,
+            reason,
+            buildCorsHeaders(mapOf("Cache-Control" to "no-store")),
+            ByteArrayInputStream(ByteArray(0))
+        )
+    }
+
+    fun isValidImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 32) return false
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        // PNG: 89 50 4E 47
+        if (b0 == 0x89 && b1 == 0x50 && b2 == 0x4E && b3 == 0x47) return true
+        // JPEG: FF D8 FF
+        if (b0 == 0xFF && b1 == 0xD8 && b2 == 0xFF) return true
+        // GIF: 47 49 46 38
+        if (b0 == 0x47 && b1 == 0x49 && b2 == 0x46 && b3 == 0x38) return true
+        // WEBP: RIFF....WEBP
+        if (b0 == 0x52 && b1 == 0x49 && b2 == 0x46 && b3 == 0x46 && bytes.size >= 12) {
+            if (bytes[8].toInt() == 'W'.code && bytes[9].toInt() == 'E'.code &&
+                bytes[10].toInt() == 'B'.code && bytes[11].toInt() == 'P'.code
+            ) return true
+        }
+        return false
+    }
+
+    private fun extractHost(url: String): String {
+        return try {
+            URL(url).host.lowercase()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun isHostInCooldown(url: String): Boolean {
+        val host = extractHost(url)
+        if (host.isEmpty()) return false
+        val until = hostCooldownUntil[host] ?: return false
+        if (System.currentTimeMillis() < until) return true
+        hostCooldownUntil.remove(host)
+        return false
+    }
+
+    private fun recordHostSuccess(url: String) {
+        val host = extractHost(url)
+        if (host.isEmpty()) return
+        hostFailureCount.remove(host)
+        hostCooldownUntil.remove(host)
+    }
+
+    private fun recordHostFailure(url: String) {
+        val host = extractHost(url)
+        if (host.isEmpty()) return
+        val count = (hostFailureCount[host] ?: 0) + 1
+        hostFailureCount[host] = count
+        if (count >= 2) {
+            hostCooldownUntil[host] = System.currentTimeMillis() + HOST_COOLDOWN_MS
+        }
+    }
+
+    private fun fallbackSourcesFor(primary: SasMapSource): List<SasMapSource> {
+        if (primary.isOverlay) return emptyList()
+        val preferredIds = when {
+            primary.category.equals("Satellite", ignoreCase = true) ||
+                primary.id.contains("sat", true) || primary.id.contains("hybrid", true) ->
+                listOf("sas_esri_sat", "sas_sentinel2_cloudless", "sas_google_sat", "sas_osm")
+            primary.category.equals("Topo", ignoreCase = true) ||
+                primary.id.contains("topo", true) || primary.id.contains("terrain", true) ->
+                listOf("sas_esri_topo", "sas_opentopomap", "sas_google_terrain", "sas_osm")
+            else ->
+                listOf("sas_esri_topo", "sas_osm", "sas_google_roadmap", "sas_esri_sat")
+        }
+        val all = SasPlanetCatalog.builtInBaseMaps
+        return preferredIds
+            .filter { it != primary.id }
+            .mapNotNull { id -> all.find { it.id == id } }
+    }
+
+    private fun fetchTileBytes(
+        remoteUrl: String,
+        source: SasMapSource,
+        connectTimeoutMs: Int = 4500,
+        readTimeoutMs: Int = 5500
+    ): Pair<ByteArray, String>? {
+        var currentUrl = remoteUrl
+        var redirects = 0
+        while (redirects < 4) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
+                    useCaches = false
+                    instanceFollowRedirects = false
+                    val isOsm = currentUrl.contains("openstreetmap.org", true) || currentUrl.contains("opentopomap.org", true)
+                    val ua = source.userAgent ?: if (isOsm) OSM_USER_AGENT else DEFAULT_USER_AGENT
+                    setRequestProperty("User-Agent", ua)
+                    setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
+                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                    if (!source.referer.isNullOrBlank()) {
+                        setRequestProperty("Referer", source.referer)
+                    }
+                }
+                connection.connect()
+                val code = connection.responseCode
+                if (code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = connection.getHeaderField("Location")
+                    if (!loc.isNullOrBlank()) {
+                        currentUrl = URL(URL(currentUrl), loc).toString()
+                        redirects++
+                        continue
+                    }
+                }
+                if (code == 200) {
+                    val rawType = connection.contentType ?: source.contentType
+                    val contentType = rawType.substringBefore(";").trim().ifEmpty { source.contentType }
+                    val bytes = connection.inputStream.use { it.readBytes() }
+                    if (isValidImageBytes(bytes)) {
+                        val resolvedMime = when {
+                            contentType.startsWith("image/", ignoreCase = true) -> contentType
+                            (bytes[0].toInt() and 0xFF) == 0xFF && (bytes[1].toInt() and 0xFF) == 0xD8 -> "image/jpeg"
+                            (bytes[0].toInt() and 0xFF) == 0x89 -> "image/png"
+                            else -> source.contentType
+                        }
+                        recordHostSuccess(remoteUrl)
+                        return bytes to resolvedMime
+                    } else {
+                        lastErrorReason = "Invalid tile payload ($contentType, ${bytes.size}B)"
+                        recordHostFailure(remoteUrl)
+                        return null
+                    }
+                } else {
+                    lastErrorReason = "HTTP $code from ${extractHost(currentUrl)}"
+                    if (code == 403 || code == 429 || code >= 500) {
+                        recordHostFailure(remoteUrl)
+                    }
+                    return null
+                }
+            } catch (e: Exception) {
+                lastErrorReason = e.javaClass.simpleName + ": " + (e.message ?: "network error").take(60)
+                recordHostFailure(remoteUrl)
+                return null
+            } finally {
+                try { connection?.disconnect() } catch (_: Exception) {}
+            }
+        }
+        lastErrorReason = "Too many redirects"
+        return null
     }
 
     /**
@@ -832,7 +1035,7 @@ object SasTileProxy {
         val path = requestUrl.substring("https://sas.local/".length)
         val parts = path.split("/")
         if (parts.size < 4) {
-            return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+            return buildErrorResponse(400, "Invalid tile path")
         }
 
         val sourceId = try {
@@ -845,58 +1048,68 @@ object SasTileProxy {
         val yStr = parts[3].substringBefore("?").substringBefore(".")
         val y = yStr.toIntOrNull() ?: -1
         if (z !in 0..22 || x < 0 || y < 0) {
-            return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+            return buildErrorResponse(400, "Invalid tile coords")
         }
 
         val source = try {
             SasZmpStorage.findSourceById(context, sourceId)
+                ?: SasPlanetCatalog.builtInBaseMaps.firstOrNull()
         } catch (_: Exception) {
-            null
-        } ?: return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+            SasPlanetCatalog.builtInBaseMaps.firstOrNull()
+        } ?: return buildErrorResponse(404, "Source not found")
 
         val remoteUrl = resolveRemoteUrl(source, z, x, y)
         val helper = try { TileCacheDatabaseHelper.getInstance(context) } catch (_: Exception) { null }
         val cached = try { helper?.getTile(remoteUrl) } catch (_: Exception) { null }
-        if (cached != null) {
-            return WebResourceResponse(cached.contentType, "UTF-8", ByteArrayInputStream(cached.data))
+        if (cached != null && isValidImageBytes(cached.data)) {
+            lastSuccessfulSourceName = source.name
+            lastUsedFallback = false
+            return buildBinaryResponse(cached.contentType, cached.data, fromFallback = false)
         }
 
         if (offlineModeForce) {
-            return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+            lastStatusMessage = "Offline mode active"
+            return buildErrorResponse(503, "Offline mode")
         }
 
-        var connection: HttpURLConnection? = null
-        try {
-            connection = URL(remoteUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = 6000
-            connection.readTimeout = 6000
-            connection.useCaches = false
-            connection.instanceFollowRedirects = true
-            connection.setRequestProperty("User-Agent", source.userAgent ?: DEFAULT_USER_AGENT)
-            if (!source.referer.isNullOrBlank()) {
-                connection.setRequestProperty("Referer", source.referer)
+        // Primary fetch (skip temporarily if host recently failed repeatedly)
+        if (!isHostInCooldown(remoteUrl)) {
+            val fetched = fetchTileBytes(remoteUrl, source)
+            if (fetched != null) {
+                val (bytes, mime) = fetched
+                try { helper?.putTile(remoteUrl, bytes, mime) } catch (_: Exception) {}
+                lastSuccessfulSourceName = source.name
+                lastUsedFallback = false
+                lastStatusMessage = ""
+                return buildBinaryResponse(mime, bytes, fromFallback = false)
             }
-            connection.connect()
-
-            if (connection.responseCode == 200) {
-                val rawType = connection.contentType ?: source.contentType
-                val contentType = rawType.substringBefore(";").trim().ifEmpty { source.contentType }
-                val bytes = connection.inputStream.use { it.readBytes() }
-                val isImagePayload = contentType.startsWith("image/", ignoreCase = true) ||
-                    (contentType.equals("application/octet-stream", ignoreCase = true) && bytes.size > 64)
-                if (isImagePayload && bytes.isNotEmpty()) {
-                    val resolvedMime = if (contentType.startsWith("image/", ignoreCase = true)) contentType else source.contentType
-                    try { helper?.putTile(remoteUrl, bytes, resolvedMime) } catch (_: Exception) {}
-                    return WebResourceResponse(resolvedMime, "UTF-8", ByteArrayInputStream(bytes))
-                }
-            }
-        } catch (_: Exception) {
-            // Fail gracefully when offline or server unreachable
-        } finally {
-            connection?.disconnect()
         }
 
-        return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+        // Automatic fallback chain if primary tile server is blocked/unreachable on user's network
+        for (fb in fallbackSourcesFor(source)) {
+            if (z > fb.maxZoom) continue
+            val fbUrl = resolveRemoteUrl(fb, z, x, y)
+            val fbCached = try { helper?.getTile(fbUrl) } catch (_: Exception) { null }
+            if (fbCached != null && isValidImageBytes(fbCached.data)) {
+                lastSuccessfulSourceName = fb.name
+                lastUsedFallback = true
+                lastStatusMessage = "${source.name} unreachable — using ${fb.name}"
+                return buildBinaryResponse(fbCached.contentType, fbCached.data, fromFallback = true)
+            }
+            if (isHostInCooldown(fbUrl)) continue
+            val fbFetched = fetchTileBytes(fbUrl, fb, connectTimeoutMs = 3500, readTimeoutMs = 4500)
+            if (fbFetched != null) {
+                val (bytes, mime) = fbFetched
+                try { helper?.putTile(fbUrl, bytes, mime) } catch (_: Exception) {}
+                lastSuccessfulSourceName = fb.name
+                lastUsedFallback = true
+                lastStatusMessage = "${source.name} unreachable — using ${fb.name}"
+                return buildBinaryResponse(mime, bytes, fromFallback = true)
+            }
+        }
+
+        lastStatusMessage = if (lastErrorReason.isNotBlank()) lastErrorReason else "All tile servers unreachable"
+        return buildErrorResponse(502, "Tile servers unreachable")
     }
 }
 

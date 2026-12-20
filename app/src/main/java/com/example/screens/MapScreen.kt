@@ -94,7 +94,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     var zoomLevel by remember { mutableStateOf(14) } // 3 to 21, default 14
     var hasInternetNow by remember { mutableStateOf(isInternetAvailable(context)) }
     var userForcedOffline by remember { mutableStateOf(false) }
-    var mapMode by remember { mutableStateOf(if (hasInternetNow) MapMode.ONLINE else MapMode.OFFLINE) }
+    var mapMode by remember { mutableStateOf(MapMode.ONLINE) }
 
     DisposableEffect(context) {
         val appContext = context.applicationContext
@@ -117,11 +117,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     }
 
     LaunchedEffect(hasInternetNow, userForcedOffline) {
-        if (hasInternetNow && !userForcedOffline) {
-            mapMode = MapMode.ONLINE
-        } else if (!hasInternetNow) {
-            mapMode = MapMode.OFFLINE
-        }
+        mapMode = if (userForcedOffline) MapMode.OFFLINE else MapMode.ONLINE
     }
 
     var mapLayer by remember { mutableStateOf(MapLayerProvider.GOOGLE_ROADMAP) }
@@ -149,6 +145,27 @@ fun MapContent(viewModel: GeologyViewModel) {
     val activeTargetRanking by viewModel.activeTargetRanking.collectAsStateWithLifecycle()
     val showSoilGridOnMap by viewModel.showSoilGridOnMap.collectAsStateWithLifecycle()
     val showTargetPriorityRingsOnMap by viewModel.showTargetPriorityRingsOnMap.collectAsStateWithLifecycle()
+    val activeProjectBoreholes by viewModel.activeProjectBoreholes.collectAsStateWithLifecycle()
+    val activeProjectCoreRuns by viewModel.activeProjectCoreRuns.collectAsStateWithLifecycle()
+    val allSamplesList by viewModel.allSamples.collectAsStateWithLifecycle()
+    val compassLogsList by viewModel.compassLogs.collectAsStateWithLifecycle()
+    val activeProjectRockMechanics by viewModel.activeProjectRockMechanics.collectAsStateWithLifecycle()
+    val showBoreholesOnMap by viewModel.showBoreholesOnMap.collectAsStateWithLifecycle()
+    val showSamplesOnMap by viewModel.showSamplesOnMap.collectAsStateWithLifecycle()
+    val showCompassLogsOnMap by viewModel.showCompassLogsOnMap.collectAsStateWithLifecycle()
+    val showRockMechOnMap by viewModel.showRockMechOnMap.collectAsStateWithLifecycle()
+    val mapBoreholeOverlays = remember(activeProjectBoreholes, activeProjectCoreRuns) {
+        buildMapBoreholeOverlays(activeProjectBoreholes, activeProjectCoreRuns)
+    }
+    val mapSampleOverlays = remember(allSamplesList, allObservationsList, stationsToShow) {
+        buildMapSampleOverlays(allSamplesList, allObservationsList, stationsToShow)
+    }
+    val mapCompassOverlays = remember(compassLogsList, stationsToShow, activeProject?.id) {
+        buildMapCompassOverlays(compassLogsList, stationsToShow, activeProject?.id)
+    }
+    val mapRockMechOverlays = remember(activeProjectRockMechanics, stationsToShow, activeProjectBoreholes) {
+        buildMapRockMechOverlays(activeProjectRockMechanics, stationsToShow, activeProjectBoreholes)
+    }
     val pendingSoilNavTarget by viewModel.pendingSoilNavTarget.collectAsStateWithLifecycle()
     var simWalkStepSize by remember { mutableStateOf(20f) }
     var shareTrackTarget by remember { mutableStateOf<Track?>(null) }
@@ -913,7 +930,7 @@ fun MapContent(viewModel: GeologyViewModel) {
             } else if (useCustomProxied) {
                 customTileUrl
             } else {
-                SasTileProxy.buildLocalTileUrl(activeSasSourceId)
+                SasTileProxy.buildLocalTileUrl(effectiveBaseSource.id)
             }
             WebViewMap(
                 stations = filteredStations,
@@ -959,6 +976,39 @@ fun MapContent(viewModel: GeologyViewModel) {
                 showStationsOverlay = showStationsOverlay,
                 showSymbolsOverlay = showSymbolsOverlay,
                 showContactsOverlay = showContactsOverlay,
+                boreholeOverlays = mapBoreholeOverlays,
+                showBoreholesOverlay = showBoreholesOnMap,
+                sampleOverlays = mapSampleOverlays,
+                showSamplesOverlay = showSamplesOnMap,
+                compassOverlays = mapCompassOverlays,
+                showCompassLogsOverlay = showCompassLogsOnMap,
+                rockMechOverlays = mapRockMechOverlays,
+                showRockMechOverlay = showRockMechOnMap,
+                onBoreholeClicked = {
+                    viewModel.navigateToTab(MainTab.BoreholeLogging)
+                },
+                directFallbackTileUrl = if (useCustomProxied) {
+                    customTileUrl
+                } else if (
+                    effectiveBaseSource.projection == SasProjection.SPHERICAL_MERCATOR &&
+                    effectiveBaseSource.addressing == SasTileAddressing.XYZ &&
+                    !effectiveBaseSource.urlTemplate.contains("{bbox") &&
+                    !effectiveBaseSource.urlTemplate.contains("{q}")
+                ) {
+                    effectiveBaseSource.urlTemplate
+                } else {
+                    ""
+                },
+                onSwitchBaseSource = { newSourceId ->
+                    viewModel.setUseCustomTile(false)
+                    viewModel.setActiveSasSourceId(newSourceId)
+                },
+                onRetryInternetCheck = {
+                    val connected = isInternetAvailable(context)
+                    hasInternetNow = connected
+                    userForcedOffline = false
+                    mapMode = MapMode.ONLINE
+                },
                 onStationClicked = { stId ->
                     if (isTabletTwoPane) {
                         inspectedStation = stationsToShow.firstOrNull { it.id == stId }
@@ -1209,6 +1259,129 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 color = sCol,
                                 topLeft = androidx.compose.ui.geometry.Offset(scx - 6f, scy - 6f),
                                 size = androidx.compose.ui.geometry.Size(12f, 12f)
+                            )
+                        }
+                    }
+                }
+
+                // Boreholes & Azimuth Traces (Offline Canvas)
+                if (showBoreholesOnMap) {
+                    mapBoreholeOverlays.forEach { bh ->
+                        val bx = toCanvasX(bh.lon)
+                        val by = toCanvasY(bh.lat)
+                        val (endLat, endLon) = bh.traceEndLatLon()
+                        val ex = toCanvasX(endLon)
+                        val ey = toCanvasY(endLat)
+                        if (bx in -80f..w + 80f && by in -80f..h + 80f) {
+                            drawLine(
+                                color = Color(0xFF7C3AED).copy(alpha = 0.85f),
+                                start = androidx.compose.ui.geometry.Offset(bx, by),
+                                end = androidx.compose.ui.geometry.Offset(ex, ey),
+                                strokeWidth = 4f,
+                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                            )
+                            drawCircle(
+                                color = Color(0xFF7C3AED),
+                                radius = 4f,
+                                center = androidx.compose.ui.geometry.Offset(ex, ey)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 10f,
+                                center = androidx.compose.ui.geometry.Offset(bx, by)
+                            )
+                            drawCircle(
+                                color = Color(0xFF7C3AED),
+                                radius = 8f,
+                                center = androidx.compose.ui.geometry.Offset(bx, by)
+                            )
+                            drawCircle(
+                                color = Color.White,
+                                radius = 3f,
+                                center = androidx.compose.ui.geometry.Offset(bx, by)
+                            )
+                        }
+                    }
+                }
+
+                // Samples & Assay Status Diamonds (Offline Canvas)
+                if (showSamplesOnMap) {
+                    mapSampleOverlays.forEach { sm ->
+                        val sx = toCanvasX(sm.lon)
+                        val sy = toCanvasY(sm.lat)
+                        if (sx in -24f..w + 24f && sy in -24f..h + 24f) {
+                            val smCol = when (sm.assayStatus.uppercase()) {
+                                "ASSAYED", "COMPLETED" -> Color(0xFF059669)
+                                "SENT_TO_LAB", "IN_LAB" -> Color(0xFF7C3AED)
+                                else -> Color(0xFFD97706)
+                            }
+                            val diamond = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(sx, sy - 8f)
+                                lineTo(sx + 8f, sy)
+                                lineTo(sx, sy + 8f)
+                                lineTo(sx - 8f, sy)
+                                close()
+                            }
+                            drawPath(path = diamond, color = smCol)
+                            drawPath(
+                                path = diamond,
+                                color = Color.White,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6f)
+                            )
+                        }
+                    }
+                }
+
+                // Compass Log Strike/Dip Ticks (Offline Canvas)
+                if (showCompassLogsOnMap) {
+                    mapCompassOverlays.forEach { cp ->
+                        val cx = toCanvasX(cp.lon)
+                        val cy = toCanvasY(cp.lat)
+                        if (cx in -30f..w + 30f && cy in -30f..h + 30f) {
+                            val strikeRad = Math.toRadians(cp.strike.toDouble())
+                            val dx = (kotlin.math.sin(strikeRad) * 16.0).toFloat()
+                            val dy = (-kotlin.math.cos(strikeRad) * 16.0).toFloat()
+                            val ddRad = Math.toRadians(cp.dipDir.toDouble())
+                            val tx = (kotlin.math.sin(ddRad) * 8.0).toFloat()
+                            val ty = (-kotlin.math.cos(ddRad) * 8.0).toFloat()
+                            drawLine(
+                                color = Color(0xFF06B6D4),
+                                start = androidx.compose.ui.geometry.Offset(cx - dx, cy - dy),
+                                end = androidx.compose.ui.geometry.Offset(cx + dx, cy + dy),
+                                strokeWidth = 3f,
+                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f)
+                            )
+                            drawLine(
+                                color = Color(0xFF06B6D4),
+                                start = androidx.compose.ui.geometry.Offset(cx, cy),
+                                end = androidx.compose.ui.geometry.Offset(cx + tx, cy + ty),
+                                strokeWidth = 3f
+                            )
+                        }
+                    }
+                }
+
+                // Rock Mechanics Evaluation Badges (Offline Canvas)
+                if (showRockMechOnMap) {
+                    mapRockMechOverlays.forEach { rm ->
+                        val rx = toCanvasX(rm.lon)
+                        val ry = toCanvasY(rm.lat)
+                        if (rx in -28f..w + 28f && ry in -28f..h + 28f) {
+                            val rmCol = when {
+                                rm.rmrScore >= 60.0 -> Color(0xFF16A34A)
+                                rm.rmrScore >= 40.0 -> Color(0xFFEA580C)
+                                else -> Color(0xFFDC2626)
+                            }
+                            drawRect(
+                                color = rmCol,
+                                topLeft = androidx.compose.ui.geometry.Offset(rx + 8f, ry - 18f),
+                                size = androidx.compose.ui.geometry.Size(14f, 14f)
+                            )
+                            drawRect(
+                                color = Color.White,
+                                topLeft = androidx.compose.ui.geometry.Offset(rx + 8f, ry - 18f),
+                                size = androidx.compose.ui.geometry.Size(14f, 14f),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f)
                             )
                         }
                     }
@@ -2660,7 +2833,19 @@ fun MapContent(viewModel: GeologyViewModel) {
             onShowTargetPriorityOverlayChange = { viewModel.setShowTargetPriorityRingsOnMap(it) },
             onOpenSoilGrid = { viewModel.openToolTab(14) },
             onOpenExplorationHub = { viewModel.openToolTab(13) },
-            onPlotTrackProfile = { tr -> viewModel.openTrackElevationProfile(tr) }
+            onPlotTrackProfile = { tr -> viewModel.openTrackElevationProfile(tr) },
+            showBoreholesOverlay = showBoreholesOnMap,
+            onShowBoreholesOverlayChange = { viewModel.setShowBoreholesOnMap(it) },
+            boreholeCount = mapBoreholeOverlays.size,
+            showSamplesOverlay = showSamplesOnMap,
+            onShowSamplesOverlayChange = { viewModel.setShowSamplesOnMap(it) },
+            sampleCount = mapSampleOverlays.size,
+            showCompassLogsOverlay = showCompassLogsOnMap,
+            onShowCompassLogsOverlayChange = { viewModel.setShowCompassLogsOnMap(it) },
+            compassLogCount = mapCompassOverlays.size,
+            showRockMechOverlay = showRockMechOnMap,
+            onShowRockMechOverlayChange = { viewModel.setShowRockMechOnMap(it) },
+            rockMechCount = mapRockMechOverlays.size
         )
 
         // -------------------------------------------------------------
@@ -2839,7 +3024,13 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     Triple("Geological Stations (Markers)", showStationsOverlay, { showStationsOverlay = !showStationsOverlay }),
                                     Triple("Structural Symbols Layer", showSymbolsOverlay, { showSymbolsOverlay = !showSymbolsOverlay }),
                                     Triple("Geological Contact Faults Layer", showContactsOverlay, { showContactsOverlay = !showContactsOverlay }),
-                                    Triple("Survey Track Paths Layer", showTracksOverlay, { showTracksOverlay = !showTracksOverlay })
+                                    Triple("Survey Track Paths Layer", showTracksOverlay, { showTracksOverlay = !showTracksOverlay }),
+                                    Triple("Soil Grid Sampling (${activeProjectSoilSamples.size})", showSoilGridOnMap, { viewModel.setShowSoilGridOnMap(!showSoilGridOnMap) }),
+                                    Triple("Target Priority Halos (${activeTargetRanking.size})", showTargetPriorityRingsOnMap, { viewModel.setShowTargetPriorityRingsOnMap(!showTargetPriorityRingsOnMap) }),
+                                    Triple("Boreholes & Traces (${mapBoreholeOverlays.size})", showBoreholesOnMap, { viewModel.setShowBoreholesOnMap(!showBoreholesOnMap) }),
+                                    Triple("Samples & Assays (${mapSampleOverlays.size})", showSamplesOnMap, { viewModel.setShowSamplesOnMap(!showSamplesOnMap) }),
+                                    Triple("Compass Log Readings (${mapCompassOverlays.size})", showCompassLogsOnMap, { viewModel.setShowCompassLogsOnMap(!showCompassLogsOnMap) }),
+                                    Triple("Rock Mechanics RMR/GSI (${mapRockMechOverlays.size})", showRockMechOnMap, { viewModel.setShowRockMechOnMap(!showRockMechOnMap) })
                                 )
 
                                 layerToggles.forEach { (label, checked, onToggle) ->
@@ -3658,6 +3849,76 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         fontSize = 11.sp,
                                         color = paneText.copy(alpha = 0.75f)
                                     )
+                                    val stSampleCount = mapSampleOverlays.count {
+                                        it.stationCode.equals(selected.stationCode, ignoreCase = true)
+                                    }
+                                    val stCompassCount = mapCompassOverlays.count {
+                                        it.stationId == selected.id || it.stationCode.equals(selected.stationCode, ignoreCase = true)
+                                    }
+                                    val stRockMech = mapRockMechOverlays.firstOrNull {
+                                        it.locationName.equals(selected.stationCode, ignoreCase = true) ||
+                                            (selected.stationCode.length >= 2 && it.locationName.contains(selected.stationCode, ignoreCase = true))
+                                    }
+                                    if (stSampleCount > 0 || stCompassCount > 0 || stRockMech != null) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (stSampleCount > 0) {
+                                                Surface(
+                                                    color = Color(0xFF059669).copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Samples: $stSampleCount",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF059669),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (stCompassCount > 0) {
+                                                Surface(
+                                                    color = Color(0xFF06B6D4).copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Compass: $stCompassCount",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Color(0xFF0891B2),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (stRockMech != null) {
+                                                val rmColor = when {
+                                                    stRockMech.rmrScore >= 60.0 -> Color(0xFF16A34A)
+                                                    stRockMech.rmrScore >= 40.0 -> Color(0xFFEA580C)
+                                                    else -> Color(0xFFDC2626)
+                                                }
+                                                Surface(
+                                                    color = rmColor.copy(alpha = 0.14f),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    val rmLabel = if (stRockMech.evaluationType.contains("GSI", ignoreCase = true) && stRockMech.gsi > 0.0) {
+                                                        "GSI ${stRockMech.gsi.toInt()}"
+                                                    } else {
+                                                        "RMR ${stRockMech.rmrScore.toInt()}"
+                                                    }
+                                                    Text(
+                                                        text = rmLabel,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = rmColor,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
 

@@ -18,8 +18,8 @@ android {
     applicationId = "com.aistudio.geologylogger.whmxt"
     minSdk = 24
     targetSdk = 35
-    versionCode = 6
-    versionName = "3.2.3"
+    versionCode = 9
+    versionName = "3.2.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
