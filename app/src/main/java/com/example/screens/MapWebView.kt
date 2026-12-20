@@ -3,12 +3,15 @@ package com.example
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object LeafletAssetCache {
     @Volatile
@@ -293,7 +299,12 @@ fun WebViewMap(
     var tileOkCount by remember(tileUrl, useDirectChromiumStack) { mutableStateOf(0) }
     var tileErrCount by remember(tileUrl, useDirectChromiumStack) { mutableStateOf(0) }
     var mapJsError by remember(tileUrl) { mutableStateOf("") }
+    var lastNetDiag by remember(tileUrl, useDirectChromiumStack) { mutableStateOf("") }
+    var netTestResult by remember { mutableStateOf("") }
+    var isTestingNet by remember { mutableStateOf(false) }
     var diagnosticDismissed by remember(tileUrl) { mutableStateOf(false) }
+    val diagScope = rememberCoroutineScope()
+    val htmlBytesRef = remember { java.util.concurrent.atomic.AtomicReference<ByteArray>(ByteArray(0)) }
 
     val baseEffectiveTileUrl = if (useDirectChromiumStack && canUseDirectUrl) {
         directFallbackTileUrl
@@ -546,6 +557,11 @@ fun WebViewMap(
                                 val msg = consoleMessage.message() ?: ""
                                 if (msg.isNotBlank() && !msg.contains("favicon", ignoreCase = true)) {
                                     android.util.Log.w("GeoFieldMapJS", msg)
+                                    if (!msg.contains("Failed to load resource", ignoreCase = true)) {
+                                        mainHandler.post {
+                                            if (mapJsError.isBlank()) mapJsError = "JS: ${msg.take(100)}"
+                                        }
+                                    }
                                 }
                             }
                             return super.onConsoleMessage(consoleMessage)
@@ -569,9 +585,31 @@ fun WebViewMap(
                             error: android.webkit.WebResourceError?
                         ) {
                             super.onReceivedError(view, request, error)
+                            val reqUrl = request?.url?.toString() ?: ""
+                            val desc = error?.description?.toString()?.take(60) ?: "load error"
                             if (request?.isForMainFrame == true) {
-                                val desc = error?.description?.toString() ?: "WebView load error"
-                                mainHandler.post { mapJsError = desc.take(120) }
+                                mainHandler.post { mapJsError = "Main: $desc" }
+                            } else if (reqUrl.startsWith("http", ignoreCase = true) && !reqUrl.contains("favicon", true)) {
+                                val host = request?.url?.host ?: ""
+                                mainHandler.post {
+                                    lastNetDiag = if (host.isNotBlank()) "$desc ($host)" else desc
+                                }
+                            }
+                        }
+
+                        override fun onReceivedHttpError(
+                            view: WebView?,
+                            request: android.webkit.WebResourceRequest?,
+                            errorResponse: android.webkit.WebResourceResponse?
+                        ) {
+                            super.onReceivedHttpError(view, request, errorResponse)
+                            val reqUrl = request?.url?.toString() ?: ""
+                            val code = errorResponse?.statusCode ?: 0
+                            if (code >= 400 && reqUrl.startsWith("http", ignoreCase = true) && !reqUrl.contains("favicon", true)) {
+                                val host = request?.url?.host ?: ""
+                                mainHandler.post {
+                                    lastNetDiag = if (host.isNotBlank()) "HTTP $code ($host)" else "HTTP $code"
+                                }
                             }
                         }
 
@@ -592,6 +630,35 @@ fun WebViewMap(
                                     SasTileProxy.buildCorsHeaders(),
                                     java.io.ByteArrayInputStream(ByteArray(0))
                                 )
+                            }
+
+                            // Serve main map HTML & relative Leaflet images cleanly from virtual HTTPS host
+                            // (avoids loadDataWithBaseURL size/encoding/percent-handling quirks on large inlined Leaflet HTML)
+                            if (url.startsWith("https://geofield.local/map.html")) {
+                                val bytes = htmlBytesRef.get()
+                                return android.webkit.WebResourceResponse(
+                                    "text/html",
+                                    "UTF-8",
+                                    200,
+                                    "OK",
+                                    SasTileProxy.buildCorsHeaders(mapOf("Cache-Control" to "no-store")),
+                                    java.io.ByteArrayInputStream(bytes)
+                                )
+                            }
+                            if (url.startsWith("https://geofield.local/images/")) {
+                                val imgName = url.substring("https://geofield.local/images/".length).substringBefore("?")
+                                if (imgName.isNotBlank() && !imgName.contains("..")) {
+                                    try {
+                                        return android.webkit.WebResourceResponse(
+                                            "image/png",
+                                            null,
+                                            200,
+                                            "OK",
+                                            SasTileProxy.buildCorsHeaders(mapOf("Cache-Control" to "public, max-age=31536000")),
+                                            appContext.assets.open("leaflet/images/$imgName")
+                                        )
+                                    } catch (_: Exception) {}
+                                }
                             }
 
                             // Serve bundled offline Leaflet library, styles, and marker icons directly from APK assets
@@ -712,35 +779,11 @@ fun WebViewMap(
                                     return SasTileProxy.buildErrorResponse(503, "Offline mode")
                                 }
                                 
-                                var connection: java.net.HttpURLConnection? = null
-                                try {
-                                    connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                                    connection.connectTimeout = 4500
-                                    connection.readTimeout = 5500
-                                    connection.useCaches = false
-                                    connection.instanceFollowRedirects = true
-                                    val isOsm = url.contains("openstreetmap.org", true) || url.contains("opentopomap.org", true)
-                                    connection.setRequestProperty(
-                                        "User-Agent",
-                                        if (isOsm) "GeoFieldPro/3.2 (Android Geological Mapping App)"
-                                        else "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-                                    )
-                                    connection.setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
-                                    connection.connect()
-
-                                    if (connection.responseCode == 200) {
-                                        val contentType = connection.contentType?.substringBefore(";")?.trim()?.ifEmpty { "image/png" } ?: "image/png"
-                                        val bytes = connection.inputStream.use { it.readBytes() }
-                                        if (SasTileProxy.isValidImageBytes(bytes)) {
-                                            val finalMime = if (contentType.startsWith("image/", true)) contentType else "image/png"
-                                            try { helper?.putTile(url, bytes, finalMime) } catch (_: Exception) {}
-                                            return SasTileProxy.buildBinaryResponse(finalMime, bytes)
-                                        }
-                                    }
-                                } catch (_: Exception) {
-                                    // Fail gracefully and let Chromium try directly if needed
-                                } finally {
-                                    try { connection?.disconnect() } catch (_: Exception) {}
+                                val fetched = SasTileProxy.fetchDirectUrl(url)
+                                if (fetched != null) {
+                                    val (bytes, finalMime) = fetched
+                                    try { helper?.putTile(url, bytes, finalMime) } catch (_: Exception) {}
+                                    return SasTileProxy.buildBinaryResponse(finalMime, bytes)
                                 }
                                 return SasTileProxy.buildErrorResponse(502, "Tile fetch failed")
                             }
@@ -850,24 +893,33 @@ fun WebViewMap(
                             } catch (_: Throwable) {}
                         }
                     }
+                    layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    isVerticalScrollBarEnabled = false
+                    isHorizontalScrollBarEnabled = false
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.loadsImagesAutomatically = true
                     settings.blockNetworkImage = false
                     settings.blockNetworkLoads = false
                     settings.allowContentAccess = true
+                    settings.allowFileAccess = false
+                    settings.javaScriptCanOpenWindowsAutomatically = false
                     settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
                     settings.setSupportZoom(true)
-                    setBackgroundColor(android.graphics.Color.WHITE)
+                    setBackgroundColor(android.graphics.Color.parseColor(if (isOutdoorMode) "#E2E8F0" else "#0F172A"))
                     jsDispatchCache.htmlHash = htmlContent.hashCode()
                     jsDispatchCache.isPageReady = false
+                    htmlBytesRef.set(htmlContent.toByteArray(Charsets.UTF_8))
                     tag = htmlContent
-                    loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
+                    loadUrl("https://geofield.local/map.html?v=${jsDispatchCache.htmlHash}")
                 }
                 } catch (_: Throwable) {
                     mainHandler.post { webViewFailed = true }
@@ -882,9 +934,10 @@ fun WebViewMap(
                 if (jsDispatchCache.htmlHash != newHash || oldHtml != htmlContent) {
                     jsDispatchCache.htmlHash = newHash
                     jsDispatchCache.resetForReload()
+                    htmlBytesRef.set(htmlContent.toByteArray(Charsets.UTF_8))
                     webView.tag = htmlContent
                     try {
-                        webView.loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
+                        webView.loadUrl("https://geofield.local/map.html?v=$newHash")
                     } catch (_: Throwable) {
                         webViewFailed = true
                     }
@@ -997,13 +1050,16 @@ fun WebViewMap(
 
         val showTileDiag = !diagnosticDismissed && !offlineModeForce && (
             mapJsError.isNotBlank() ||
+                netTestResult.isNotBlank() ||
                 (tileErrCount >= 2 && tileOkCount == 0) ||
                 (useDirectChromiumStack && tileErrCount > 0 && tileOkCount == 0)
             )
         if (showTileDiag) {
             val diagMsg = when {
+                netTestResult.isNotBlank() -> netTestResult
                 mapJsError.isNotBlank() -> mapJsError
-                useDirectChromiumStack -> "Direct tile load failing ($tileErrCount)"
+                lastNetDiag.isNotBlank() -> lastNetDiag
+                useDirectChromiumStack -> "Direct tiles failing ($tileErrCount)"
                 SasTileProxy.lastErrorReason.isNotBlank() -> SasTileProxy.lastErrorReason
                 else -> "Map tiles unreachable ($tileErrCount)"
             }
@@ -1015,63 +1071,89 @@ fun WebViewMap(
                 color = Color(0xEE1E293B),
                 shadowElevation = 4.dp
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
                         text = diagMsg,
                         color = Color(0xFFFDE68A),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f, fill = false)
+                        maxLines = 2
                     )
-                    TextButton(
-                        onClick = {
-                            SasTileProxy.resetHealthState()
-                            onRetryInternetCheck()
-                            tileErrCount = 0
-                            tileOkCount = 0
-                            mapJsError = ""
-                            webViewRef?.evaluateJavascript(
-                                "if(window.retryBaseTiles){window.retryBaseTiles();}",
-                                null
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TextButton(
+                            onClick = {
+                                SasTileProxy.resetHealthState()
+                                onRetryInternetCheck()
+                                tileErrCount = 0
+                                tileOkCount = 0
+                                mapJsError = ""
+                                lastNetDiag = ""
+                                netTestResult = ""
+                                webViewRef?.evaluateJavascript(
+                                    "if(window.retryBaseTiles){window.retryBaseTiles();}",
+                                    null
+                                )
+                            }
+                        ) {
+                            Text("Retry", color = Color(0xFF38BDF8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            enabled = !isTestingNet,
+                            onClick = {
+                                isTestingNet = true
+                                netTestResult = "Testing G/E/C/O..."
+                                diagScope.launch {
+                                    val res = withContext(Dispatchers.IO) {
+                                        SasTileProxy.runNetworkSelfTest()
+                                    }
+                                    netTestResult = res
+                                    isTestingNet = false
+                                }
+                            }
+                        ) {
+                            Text(if (isTestingNet) "..." else "Test", color = Color(0xFFC084FC), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = {
+                                SasTileProxy.resetHealthState()
+                                useDirectChromiumStack = false
+                                tileErrCount = 0
+                                tileOkCount = 0
+                                mapJsError = ""
+                                lastNetDiag = ""
+                                netTestResult = ""
+                                onSwitchBaseSource("sas_esri_sat")
+                            }
+                        ) {
+                            Text("Esri", color = Color(0xFF4ADE80), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = {
+                                SasTileProxy.resetHealthState()
+                                useDirectChromiumStack = !useDirectChromiumStack
+                                tileErrCount = 0
+                                tileOkCount = 0
+                                lastNetDiag = ""
+                                netTestResult = ""
+                            }
+                        ) {
+                            Text(
+                                if (useDirectChromiumStack) "Proxy" else "Direct",
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
-                    ) {
-                        Text("Retry", color = Color(0xFF38BDF8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = {
-                            SasTileProxy.resetHealthState()
-                            useDirectChromiumStack = false
-                            tileErrCount = 0
-                            tileOkCount = 0
-                            mapJsError = ""
-                            onSwitchBaseSource("sas_esri_sat")
+                        TextButton(onClick = { diagnosticDismissed = true }) {
+                            Text("×", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                         }
-                    ) {
-                        Text("Esri", color = Color(0xFF4ADE80), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = {
-                            SasTileProxy.resetHealthState()
-                            useDirectChromiumStack = !useDirectChromiumStack
-                            tileErrCount = 0
-                            tileOkCount = 0
-                        }
-                    ) {
-                        Text(
-                            if (useDirectChromiumStack) "Proxy" else "Direct",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    TextButton(onClick = { diagnosticDismissed = true }) {
-                        Text("×", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                     }
                 }
             }

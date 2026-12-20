@@ -3,6 +3,8 @@ package com.example
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceResponse
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -11,6 +13,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 import kotlin.math.PI
 import kotlin.math.atan
@@ -724,6 +727,17 @@ object SasTileProxy {
         "GeoFieldPro/3.2 (Android Geological Mapping App)"
     private const val HOST_COOLDOWN_MS = 20_000L
 
+    private val okHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(7, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
     private val hostFailureCount = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val hostCooldownUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -857,45 +871,99 @@ object SasTileProxy {
             .mapNotNull { id -> all.find { it.id == id } }
     }
 
+    private fun shortErrorLabel(e: Throwable): String {
+        val cls = e.javaClass.simpleName
+        return when {
+            cls.contains("UnknownHost", true) -> "DNS"
+            cls.contains("SocketTimeout", true) -> "Timeout"
+            cls.contains("SSL", true) || cls.contains("Cert", true) -> "SSL"
+            cls.contains("Connect", true) -> "Conn"
+            else -> cls.removeSuffix("Exception").take(12)
+        }
+    }
+
+    fun runNetworkSelfTest(): String {
+        val probes = listOf(
+            "G" to "https://mt1.google.com/vt/lyrs=s&x=10529&y=6456&z=14",
+            "E" to "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/6456/10529",
+            "C" to "https://a.basemaps.cartocdn.com/rastertiles/voyager/14/10529/6456.png",
+            "O" to "https://tile.openstreetmap.org/14/10529/6456.png"
+        )
+        val probeClient = okHttpClient.newBuilder()
+            .connectTimeout(4, TimeUnit.SECONDS)
+            .readTimeout(4, TimeUnit.SECONDS)
+            .build()
+        val parts = probes.map { (tag, url) ->
+            val isOsm = url.contains("openstreetmap.org", true)
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", if (isOsm) OSM_USER_AGENT else DEFAULT_USER_AGENT)
+                .header("Accept", "image/png,image/jpeg,image/*,*/*;q=0.8")
+                .build()
+            try {
+                probeClient.newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val bytes = resp.body?.bytes() ?: ByteArray(0)
+                        if (isValidImageBytes(bytes)) "$tag:200" else "$tag:Bad"
+                    } else {
+                        "$tag:${resp.code}"
+                    }
+                }
+            } catch (e: Exception) {
+                "$tag:${shortErrorLabel(e)}"
+            }
+        }
+        return parts.joinToString(" ")
+    }
+
+    fun fetchDirectUrl(
+        remoteUrl: String,
+        connectTimeoutMs: Int = 5000,
+        readTimeoutMs: Int = 7000
+    ): Pair<ByteArray, String>? {
+        val isOsm = remoteUrl.contains("openstreetmap.org", true) || remoteUrl.contains("opentopomap.org", true)
+        val fallbackSource = SasMapSource(
+            id = "direct_fetch",
+            name = extractHost(remoteUrl).ifEmpty { "Tile Server" },
+            category = "Custom",
+            urlTemplate = remoteUrl,
+            userAgent = if (isOsm) OSM_USER_AGENT else DEFAULT_USER_AGENT,
+            contentType = if (remoteUrl.contains(".jpg", true) || remoteUrl.contains(".jpeg", true)) "image/jpeg" else "image/png"
+        )
+        return fetchTileBytes(remoteUrl, fallbackSource, connectTimeoutMs, readTimeoutMs)
+    }
+
     private fun fetchTileBytes(
         remoteUrl: String,
         source: SasMapSource,
-        connectTimeoutMs: Int = 4500,
-        readTimeoutMs: Int = 5500
+        connectTimeoutMs: Int = 5000,
+        readTimeoutMs: Int = 7000
     ): Pair<ByteArray, String>? {
-        var currentUrl = remoteUrl
-        var redirects = 0
-        while (redirects < 4) {
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = connectTimeoutMs
-                    readTimeout = readTimeoutMs
-                    useCaches = false
-                    instanceFollowRedirects = false
-                    val isOsm = currentUrl.contains("openstreetmap.org", true) || currentUrl.contains("opentopomap.org", true)
-                    val ua = source.userAgent ?: if (isOsm) OSM_USER_AGENT else DEFAULT_USER_AGENT
-                    setRequestProperty("User-Agent", ua)
-                    setRequestProperty("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
-                    setRequestProperty("Accept-Language", "en-US,en;q=0.9")
-                    if (!source.referer.isNullOrBlank()) {
-                        setRequestProperty("Referer", source.referer)
-                    }
-                }
-                connection.connect()
-                val code = connection.responseCode
-                if (code in listOf(301, 302, 303, 307, 308)) {
-                    val loc = connection.getHeaderField("Location")
-                    if (!loc.isNullOrBlank()) {
-                        currentUrl = URL(URL(currentUrl), loc).toString()
-                        redirects++
-                        continue
-                    }
-                }
+        val isOsm = remoteUrl.contains("openstreetmap.org", true) || remoteUrl.contains("opentopomap.org", true)
+        val ua = source.userAgent ?: if (isOsm) OSM_USER_AGENT else DEFAULT_USER_AGENT
+        val reqBuilder = Request.Builder()
+            .url(remoteUrl)
+            .header("User-Agent", ua)
+            .header("Accept", "image/avif,image/webp,image/png,image/jpeg,image/*,*/*;q=0.8")
+            .header("Accept-Language", "en-US,en;q=0.9")
+        if (!source.referer.isNullOrBlank()) {
+            reqBuilder.header("Referer", source.referer)
+        }
+        val client = if (connectTimeoutMs == 5000 && readTimeoutMs == 7000) {
+            okHttpClient
+        } else {
+            okHttpClient.newBuilder()
+                .connectTimeout(connectTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(readTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .build()
+        }
+        return try {
+            client.newCall(reqBuilder.build()).execute().use { resp ->
+                val code = resp.code
                 if (code == 200) {
-                    val rawType = connection.contentType ?: source.contentType
+                    val rawType = resp.header("Content-Type") ?: source.contentType
                     val contentType = rawType.substringBefore(";").trim().ifEmpty { source.contentType }
-                    val bytes = connection.inputStream.use { it.readBytes() }
+                    val bytes = resp.body?.bytes() ?: ByteArray(0)
                     if (isValidImageBytes(bytes)) {
                         val resolvedMime = when {
                             contentType.startsWith("image/", ignoreCase = true) -> contentType
@@ -904,29 +972,25 @@ object SasTileProxy {
                             else -> source.contentType
                         }
                         recordHostSuccess(remoteUrl)
-                        return bytes to resolvedMime
+                        bytes to resolvedMime
                     } else {
-                        lastErrorReason = "Invalid tile payload ($contentType, ${bytes.size}B)"
+                        lastErrorReason = "Invalid tile (${extractHost(remoteUrl)}, ${bytes.size}B)"
                         recordHostFailure(remoteUrl)
-                        return null
+                        null
                     }
                 } else {
-                    lastErrorReason = "HTTP $code from ${extractHost(currentUrl)}"
+                    lastErrorReason = "HTTP $code (${extractHost(remoteUrl)})"
                     if (code == 403 || code == 429 || code >= 500) {
                         recordHostFailure(remoteUrl)
                     }
-                    return null
+                    null
                 }
-            } catch (e: Exception) {
-                lastErrorReason = e.javaClass.simpleName + ": " + (e.message ?: "network error").take(60)
-                recordHostFailure(remoteUrl)
-                return null
-            } finally {
-                try { connection?.disconnect() } catch (_: Exception) {}
             }
+        } catch (e: Exception) {
+            lastErrorReason = "${shortErrorLabel(e)} (${extractHost(remoteUrl)})"
+            recordHostFailure(remoteUrl)
+            null
         }
-        lastErrorReason = "Too many redirects"
-        return null
     }
 
     /**

@@ -279,7 +279,8 @@ fun generateLeafletHtml(
 
     val tileFilterStyle = if (isOutdoorMode) {
         """
-        .leaflet-container { background-color: #ffffff !important; }
+        .leaflet-container { background-color: #E2E8F0 !important; }
+        .leaflet-container img.leaflet-tile, .leaflet-tile { mix-blend-mode: normal !important; }
         .leaflet-bar { border: 1.5px solid rgba(13, 71, 161, 0.45) !important; background-color: #ffffff !important; }
         .leaflet-bar a { background-color: #ffffff !important; color: #0D47A1 !important; border-bottom: 1.5px solid rgba(13, 71, 161, 0.25) !important; }
         .leaflet-bar a:hover { background-color: #0D47A1 !important; color: #ffffff !important; }
@@ -295,8 +296,9 @@ fun generateLeafletHtml(
             "none"
         }
         """
-        .leaflet-container { background-color: #ffffff !important; }
-        .leaflet-tile {
+        .leaflet-container { background-color: #0F172A !important; }
+        .leaflet-container img.leaflet-tile, .leaflet-tile {
+            mix-blend-mode: normal !important;
             filter: $filterVal;
             -webkit-filter: $filterVal;
         }
@@ -332,7 +334,7 @@ fun generateLeafletHtml(
                     height: 100%; 
                     width: 100%; 
                     overflow: hidden; 
-                    background-color: #ffffff !important; 
+                    background-color: ${if (isOutdoorMode) "#E2E8F0" else "#0F172A"} !important; 
                     background-image: 
                         linear-gradient(rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
                         linear-gradient(90deg, rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
@@ -341,13 +343,16 @@ fun generateLeafletHtml(
                     background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px !important;
                 }
                 .leaflet-container { 
-                    background-color: #ffffff !important; 
+                    background-color: ${if (isOutdoorMode) "#E2E8F0" else "#0F172A"} !important; 
                     background-image: 
                         linear-gradient(rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
                         linear-gradient(90deg, rgba(13,71,161,0.14) 1.5px, transparent 1.5px),
                         linear-gradient(rgba(13,71,161,0.06) 1px, transparent 1px),
                         linear-gradient(90deg, rgba(13,71,161,0.06) 1px, transparent 1px) !important;
                     background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px !important;
+                }
+                .leaflet-container img.leaflet-tile, .leaflet-tile {
+                    mix-blend-mode: normal !important;
                 }
                 .custom-div-icon {
                     background-color: #ffb300;
@@ -428,6 +433,22 @@ fun generateLeafletHtml(
                 <div style="height: 5px; border: 1.5px solid $scaleBorderColor; border-top: none; margin: 0 auto; width: 100px;" id="dual-scale-bar"></div>
             </div>
             <script>
+                window.onerror = function(msg, src, line) {
+                    try {
+                        if (window.AndroidInterface && window.AndroidInterface.onMapError) {
+                            window.AndroidInterface.onMapError("JS: " + String(msg || "error") + (line ? " (L" + line + ")" : ""));
+                        }
+                    } catch (_) {}
+                    return false;
+                };
+                window.addEventListener('unhandledrejection', function(ev) {
+                    try {
+                        if (window.AndroidInterface && window.AndroidInterface.onMapError) {
+                            var r = ev && ev.reason ? (ev.reason.message || ev.reason) : "Promise rejected";
+                            window.AndroidInterface.onMapError("JS: " + String(r));
+                        }
+                    } catch (_) {}
+                });
                 // --- GLOBAL UTM PROJECTION UTILS ---
                 window.utmGridEnabled = true;
 
@@ -1178,6 +1199,8 @@ fun generateLeafletHtml(
                         doubleClickZoom: true,
                         boxZoom: true
                     }).setView([$defaultLat, $defaultLon], $leafZoom);
+                    setTimeout(function() { if (map) map.invalidateSize(true); }, 150);
+                    setTimeout(function() { if (map) map.invalidateSize(true); }, 600);
 
                     L.control.scale({
                         position: 'bottomleft',
@@ -1545,6 +1568,7 @@ fun generateLeafletHtml(
                     if (lu.indexOf('mt{s}.google') !== -1) return ['0', '1', '2', '3'];
                     if (lu.indexOf('sat0{s}.maps.yandex') !== -1) return ['1', '2', '3', '4'];
                     if (lu.indexOf('virtualearth.net') !== -1) return ['0', '1', '2', '3'];
+                    if (lu.indexOf('basemaps.cartocdn.com') !== -1) return ['a', 'b', 'c', 'd'];
                     if (lu.indexOf('{s}.tile.openstreetmap') !== -1 || lu.indexOf('{s}.tile.opentopomap') !== -1) return ['a', 'b', 'c'];
                     return ['a', 'b', 'c'];
                 }
@@ -1553,9 +1577,11 @@ fun generateLeafletHtml(
                 var autoFailoverChain = [
                     { name: 'Primary', url: primaryTileUrl, maxNativeZoom: $baseMaxNativeZoom },
                     { name: 'Esri Sat', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 19 },
+                    { name: 'CARTO', url: 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxNativeZoom: 19 },
                     { name: 'OSM', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxNativeZoom: 19 },
-                    { name: 'Google Sat', url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', maxNativeZoom: 21 },
-                    { name: 'Google Road', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', maxNativeZoom: 20 }
+                    { name: 'Esri Topo', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', maxNativeZoom: 19 },
+                    { name: 'Google Road', url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', maxNativeZoom: 20 },
+                    { name: 'Proxy Esri', url: 'https://sas.local/sas_esri_sat/{z}/{x}/{y}.tile', maxNativeZoom: 19 }
                 ];
                 var activeFailoverIdx = 0;
                 var baseTileLoadedCount = 0;
