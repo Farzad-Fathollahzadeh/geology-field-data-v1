@@ -492,7 +492,7 @@ fun FieldCompassModule(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = if (activeProject != null) "Link to Station in ${activeProject!!.name}" else "Link to Project Station",
+                                text = activeProject?.name?.let { "Link to Station in $it" } ?: "Link to Project Station",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary

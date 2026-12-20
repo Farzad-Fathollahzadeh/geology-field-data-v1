@@ -141,16 +141,20 @@ fun getExtraMinerals(): List<GeotechMineral> {
         "Chalcanthite|2.5|2.5|Brilliant sky-blue, azure|White|non_metallic|Poor|2.28|false|Water-soluble copper sulfate, bright neon-blue crusts, nauseating metallic taste|smooth|massive|bitter|false"
     )
 
-    return rawData.map { line ->
+    return rawData.mapNotNull { line ->
         val parts = line.split("|")
+        if (parts.size < 14) return@mapNotNull null
+        val hMin = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+        val hMax = parts[2].toDoubleOrNull() ?: return@mapNotNull null
+        val dens = parts[7].toDoubleOrNull() ?: return@mapNotNull null
         GeotechMineral(
             nameEn = parts[0],
-            hardnessRange = parts[1].toDouble()..parts[2].toDouble(),
+            hardnessRange = hMin..hMax,
             color = parts[3],
             streak = parts[4],
             luster = parts[5],
             cleavage = parts[6],
-            density = parts[7].toDouble(),
+            density = dens,
             acidReaction = parts[8].toBoolean(),
             magnetic = parts[13].toBoolean(),
             enFeat = parts[9],

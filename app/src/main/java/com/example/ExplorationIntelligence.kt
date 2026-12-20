@@ -752,14 +752,14 @@ object ExplorationIntelligence {
             } else demBase
 
             val matchingStation = projectedStations.minByOrNull { abs(it.distanceAlongM - distM) }
-            val nearEnough = matchingStation != null && abs(matchingStation.distanceAlongM - distM) <= (totalLen / steps)
+            val matched = if (matchingStation != null && abs(matchingStation.distanceAlongM - distM) <= (totalLen / steps)) matchingStation else null
             ElevationProfileNode(
                 distanceMeters = distM,
                 elevationMeters = blendedElev,
                 latitude = lat,
                 longitude = lon,
-                label = if (nearEnough) matchingStation!!.station.stationCode else "",
-                lithology = if (nearEnough) matchingStation!!.lithology else ""
+                label = matched?.station?.stationCode.orEmpty(),
+                lithology = matched?.lithology.orEmpty()
             )
         }
 

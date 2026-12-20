@@ -66,10 +66,16 @@ object PhotoProcessor {
                 if (altAttr != null) {
                     val altRatio = altAttr.split("/")
                     if (altRatio.size == 2) {
-                        val value = altRatio[0].toDouble() / altRatio[1].toDouble()
-                        elevation = if (altRefAttr == "1") -value else value
+                        val num = altRatio[0].trim().toDoubleOrNull()
+                        val den = altRatio[1].trim().toDoubleOrNull()
+                        if (num != null && den != null && den != 0.0) {
+                            val value = num / den
+                            if (value.isFinite()) {
+                                elevation = if (altRefAttr == "1") -value else value
+                            }
+                        }
                     } else {
-                        elevation = altAttr.toDoubleOrNull()
+                        elevation = altAttr.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
                     }
                 }
 
@@ -88,10 +94,14 @@ object PhotoProcessor {
                 if (dirAttr != null) {
                     val dirRatio = dirAttr.split("/")
                     azimuth = if (dirRatio.size == 2) {
-                        val den = dirRatio[1].toDoubleOrNull() ?: 1.0
-                        if (den != 0.0) (dirRatio[0].toDouble() / den).toInt().let { ((it % 360) + 360) % 360 } else null
+                        val num = dirRatio[0].trim().toDoubleOrNull()
+                        val den = dirRatio[1].trim().toDoubleOrNull() ?: 1.0
+                        if (num != null && den != 0.0) {
+                            val deg = num / den
+                            if (deg.isFinite()) ((deg.toInt() % 360) + 360) % 360 else null
+                        } else null
                     } else {
-                        dirAttr.toDoubleOrNull()?.toInt()?.let { ((it % 360) + 360) % 360 }
+                        dirAttr.trim().toDoubleOrNull()?.takeIf { it.isFinite() }?.toInt()?.let { ((it % 360) + 360) % 360 }
                     }
                 }
 
@@ -223,7 +233,7 @@ object PhotoProcessor {
         try {
             val width = baseBitmap.width
             val height = baseBitmap.height
-            val annotatedBitmap = baseBitmap.copy(Bitmap.Config.ARGB_8888, true)
+            val annotatedBitmap = baseBitmap.copy(Bitmap.Config.ARGB_8888, true) ?: return null
             val canvas = Canvas(annotatedBitmap)
 
             if (settings.isOverlayEnabled) {

@@ -451,7 +451,7 @@ object SasZmpParser {
                 try {
                     connection.connectTimeout = 8000
                     connection.readTimeout = 8000
-                    connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                    connection.setRequestProperty("User-Agent", "GeoFieldPro/${BuildConfig.VERSION_NAME}")
                     connection.connect()
                     if (connection.responseCode !in 200..299) {
                         return Result.failure(Exception("Failed to fetch ZMP file (HTTP ${connection.responseCode})"))
@@ -488,7 +488,7 @@ object SasZmpParser {
                 val paramsText = try {
                     connection.connectTimeout = 8000
                     connection.readTimeout = 8000
-                    connection.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                    connection.setRequestProperty("User-Agent", "GeoFieldPro/${BuildConfig.VERSION_NAME}")
                     connection.connect()
                     if (connection.responseCode !in 200..299) {
                         return Result.failure(Exception("Failed to fetch params.txt (HTTP ${connection.responseCode})"))
@@ -504,7 +504,7 @@ object SasZmpParser {
                         scConn = URL("$baseDirUrl/GetUrlScript.txt").openConnection() as HttpURLConnection
                         scConn.connectTimeout = 4000
                         scConn.readTimeout = 4000
-                        scConn.setRequestProperty("User-Agent", "GeoFieldPro/1.0")
+                        scConn.setRequestProperty("User-Agent", "GeoFieldPro/${BuildConfig.VERSION_NAME}")
                         if (scConn.responseCode == 200) {
                             scConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                         } else null
@@ -840,18 +840,23 @@ object SasTileProxy {
         } catch (_: Exception) {
             parts[0]
         }
-        val z = parts[1].toIntOrNull() ?: 0
-        val x = parts[2].toIntOrNull() ?: 0
-        val yPart = parts[3]
-        val yStr = if (yPart.contains(".")) yPart.substring(0, yPart.indexOf(".")) else yPart
-        val y = yStr.toIntOrNull() ?: 0
+        val z = parts[1].toIntOrNull() ?: -1
+        val x = parts[2].toIntOrNull() ?: -1
+        val yStr = parts[3].substringBefore("?").substringBefore(".")
+        val y = yStr.toIntOrNull() ?: -1
+        if (z !in 0..22 || x < 0 || y < 0) {
+            return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+        }
 
-        val source = SasZmpStorage.findSourceById(context, sourceId)
-            ?: return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
+        val source = try {
+            SasZmpStorage.findSourceById(context, sourceId)
+        } catch (_: Exception) {
+            null
+        } ?: return WebResourceResponse("image/png", "UTF-8", ByteArrayInputStream(ByteArray(0)))
 
         val remoteUrl = resolveRemoteUrl(source, z, x, y)
-        val helper = TileCacheDatabaseHelper.getInstance(context)
-        val cached = helper.getTile(remoteUrl)
+        val helper = try { TileCacheDatabaseHelper.getInstance(context) } catch (_: Exception) { null }
+        val cached = try { helper?.getTile(remoteUrl) } catch (_: Exception) { null }
         if (cached != null) {
             return WebResourceResponse(cached.contentType, "UTF-8", ByteArrayInputStream(cached.data))
         }
@@ -881,7 +886,7 @@ object SasTileProxy {
                     (contentType.equals("application/octet-stream", ignoreCase = true) && bytes.size > 64)
                 if (isImagePayload && bytes.isNotEmpty()) {
                     val resolvedMime = if (contentType.startsWith("image/", ignoreCase = true)) contentType else source.contentType
-                    helper.putTile(remoteUrl, bytes, resolvedMime)
+                    try { helper?.putTile(remoteUrl, bytes, resolvedMime) } catch (_: Exception) {}
                     return WebResourceResponse(resolvedMime, "UTF-8", ByteArrayInputStream(bytes))
                 }
             }

@@ -987,7 +987,8 @@ fun GeologicalCrossSectionCanvas(
             val radAppDip = Math.toRadians(apparentDip)
             val dipSlope = tan(radAppDip).toFloat()
 
-            val layerThicknessPx = (layer.trueThickness / (sectionLength * 0.5) * plotH).toFloat().coerceIn(18f, 65f)
+            val safeSectionLen = sectionLength.coerceAtLeast(1.0)
+            val layerThicknessPx = (layer.trueThickness / (safeSectionLen * 0.5) * plotH).toFloat().coerceIn(18f, 65f)
             val startY1 = topPad + plotH * 0.45f + cumulativeDepth
             val startY2 = startY1 + layerThicknessPx
 
@@ -997,7 +998,6 @@ fun GeologicalCrossSectionCanvas(
             for (p in topoPoints) {
                 val dx = p.x - leftPad
                 var dipOffset = dx * (dipSlope * 0.35f)
-                if (apparentDip < 0) dipOffset = -dipOffset
 
                 // Fault displacement offset
                 if (fault.enabled && p.x > faultX) {
@@ -1018,7 +1018,6 @@ fun GeologicalCrossSectionCanvas(
                 val p = topoPoints[j]
                 val dx = p.x - leftPad
                 var dipOffset = dx * (dipSlope * 0.35f)
-                if (apparentDip < 0) dipOffset = -dipOffset
 
                 if (fault.enabled && p.x > faultX) {
                     val throwPx = (fault.verticalThrow / 100.0 * 25.0).toFloat()

@@ -167,8 +167,8 @@ fun AddObservationScreen(
         }
     }
 
-    if (showGpsWarningDialog && selectedUri != null) {
-        val uri = selectedUri!!
+    val uri = selectedUri
+    if (showGpsWarningDialog && uri != null) {
         val meta = galleryMetadata
         AlertDialog(
             onDismissRequest = { showGpsWarningDialog = false },

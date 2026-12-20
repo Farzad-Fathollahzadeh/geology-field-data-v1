@@ -764,10 +764,11 @@ fun MineralIdHelper(@Suppress("UNUSED_PARAMETER") viewModel: GeologyViewModel) {
         }
     }
 
-    if (selectedMineralForLab != null) {
+    val labMineral = selectedMineralForLab
+    if (labMineral != null) {
         BackHandler { selectedMineralForLab = null }
         MineralFieldLabDialog(
-            mineral = selectedMineralForLab!!,
+            mineral = labMineral,
             onDismiss = { selectedMineralForLab = null }
         )
         return
@@ -1635,8 +1636,8 @@ fun MineralIdHelper(@Suppress("UNUSED_PARAMETER") viewModel: GeologyViewModel) {
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp)
             )
 
-            val bestMatch = scoredWizardList.first()
-            if (bestMatch.second <= 50) {
+            val bestMatch = scoredWizardList.firstOrNull()
+            if (bestMatch == null || bestMatch.second <= 50) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)),
                     shape = RoundedCornerShape(12.dp),

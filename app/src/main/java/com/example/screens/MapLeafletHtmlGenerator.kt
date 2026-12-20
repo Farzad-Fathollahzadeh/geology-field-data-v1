@@ -43,6 +43,24 @@ fun openBrowserLink(context: android.content.Context, url: String) {
     }
 }
 
+private fun escapeJsJson(raw: String): String {
+    return buildString(raw.length) {
+        for (ch in raw) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\'' -> append("\\'")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '<' -> append("\\u003C")
+                '>' -> append("\\u003E")
+                else -> append(ch)
+            }
+        }
+    }
+}
+
 fun generateLeafletHtml(
     stations: List<Station>,
     observations: List<Observation>,
@@ -76,59 +94,73 @@ fun generateLeafletHtml(
     soilGridSamples: List<SoilGridSampleEntity> = emptyList(),
     showSoilGridOverlay: Boolean = true,
     targetRanks: List<StationTargetRank> = emptyList(),
-    showTargetPriorityOverlay: Boolean = false
+    showTargetPriorityOverlay: Boolean = false,
+    showStationsOverlay: Boolean = true,
+    showSymbolsOverlay: Boolean = true,
+    showContactsOverlay: Boolean = true
 ): String {
     val sasOverlaysJson = sasOverlayIds.joinToString(prefix = "[", postfix = "]") { id ->
         val maxZ = sasOverlayMaxZooms[id] ?: 19
-        """{"id": "${id.replace("\"", "\\\"")}", "opacity": $sasOverlayOpacity, "maxNativeZoom": $maxZ}"""
+        """{"id": "${escapeJsJson(id)}", "opacity": $sasOverlayOpacity, "maxNativeZoom": $maxZ}"""
     }
 
     val activeMbtilesJson = activeMbtilesList.joinToString(prefix = "[", postfix = "]") { (name, opacity) ->
         val maxZ = mbtilesMaxZooms[name] ?: 19
-        """{"name": "${name.replace("\"", "\\\"")}", "opacity": $opacity, "maxNativeZoom": $maxZ}"""
+        """{"name": "${escapeJsJson(name)}", "opacity": $opacity, "maxNativeZoom": $maxZ}"""
     }
 
     val calibratedMapsJson = calibratedMapsList.filter { it.isVisible }.joinToString(prefix = "[", postfix = "]") { map ->
-        """{"fileName": "${map.fileName.replace("\"", "\\\"")}", "name": "${map.name.replace("\"", "\\\"")}", "northLat": ${map.northLat}, "southLat": ${map.southLat}, "eastLon": ${map.eastLon}, "westLon": ${map.westLon}, "opacity": ${map.opacity}}"""
+        """{"fileName": "${escapeJsJson(map.fileName)}", "name": "${escapeJsJson(map.name)}", "northLat": ${map.northLat}, "southLat": ${map.southLat}, "eastLon": ${map.eastLon}, "westLon": ${map.westLon}, "opacity": ${map.opacity}}"""
     }
 
     val savedTracksJson = if (showTracksOverlay) {
         savedTracks.joinToString(prefix = "[", postfix = "]") { track ->
-            """{"id": ${track.id}, "name": "${track.name.replace("\"", "\\\"")}", "points": ${track.pointsJson}, "color": "${track.colorHex}", "weight": ${track.strokeWidth}, "lengthMeters": ${track.lengthMeters}}"""
+            val safePoints = track.pointsJson.trim().let { if (it.startsWith("[") && it.endsWith("]")) it else "[]" }
+            """{"id": ${track.id}, "name": "${escapeJsJson(track.name)}", "points": $safePoints, "color": "${escapeJsJson(track.colorHex)}", "weight": ${track.strokeWidth}, "lengthMeters": ${track.lengthMeters}}"""
         }
     } else {
         "[]"
     }
 
     val downloadedRegionsJson = downloadedRegions.joinToString(prefix = "[", postfix = "]") { reg ->
-        """{"id": "${reg.id}", "name": "${reg.name.replace("\"", "\\\"")}", "minLat": ${reg.minLat}, "minLon": ${reg.minLon}, "maxLat": ${reg.maxLat}, "maxLon": ${reg.maxLon}, "sizeMb": ${reg.sizeMb}}"""
+        """{"id": "${escapeJsJson(reg.id)}", "name": "${escapeJsJson(reg.name)}", "minLat": ${reg.minLat}, "minLon": ${reg.minLon}, "maxLat": ${reg.maxLat}, "maxLon": ${reg.maxLon}, "sizeMb": ${reg.sizeMb}}"""
     }
 
-    val stationsJson = stations.joinToString(prefix = "[", postfix = "]") { st ->
-        val obs = observations.firstOrNull { it.stationId == st.id && (it.strike != null || it.dip != null) }
-        val strikeVal = obs?.strike ?: -1
-        val dipVal = obs?.dip ?: -1
-        val dipDirVal = obs?.dipDirection ?: -1
-        val typeStr = obs?.observationType ?: ""
-        """{"id": ${st.id}, "lat": ${st.latitude}, "lon": ${st.longitude}, "code": "${st.stationCode.replace("\"", "\\\"")}", "strike": $strikeVal, "dip": $dipVal, "dipDir": $dipDirVal, "type": "$typeStr"}"""
+    val stationsJson = if (showStationsOverlay) {
+        stations.joinToString(prefix = "[", postfix = "]") { st ->
+            val obs = if (showSymbolsOverlay) {
+                observations.firstOrNull { it.stationId == st.id && (it.strike != null || it.dip != null) }
+            } else null
+            val strikeVal = obs?.strike ?: -1
+            val dipVal = obs?.dip ?: -1
+            val dipDirVal = obs?.dipDirection ?: -1
+            val typeStr = obs?.observationType ?: ""
+            """{"id": ${st.id}, "lat": ${st.latitude}, "lon": ${st.longitude}, "code": "${escapeJsJson(st.stationCode)}", "strike": $strikeVal, "dip": $dipVal, "dipDir": $dipDirVal, "type": "${escapeJsJson(typeStr)}"}"""
+        }
+    } else {
+        "[]"
     }
     
     val trackJson = trackPoints.joinToString(prefix = "[", postfix = "]") { pt ->
         """{"lat": ${pt.lat}, "lon": ${pt.lon}}"""
     }
 
-    val contactsJson = contactsList.joinToString(prefix = "[", postfix = "]") { contact ->
-        val pointsJsonStr = contact.points.joinToString(prefix = "[", postfix = "]") { st ->
-            "[${st.latitude}, ${st.longitude}]"
+    val contactsJson = if (showContactsOverlay) {
+        contactsList.joinToString(prefix = "[", postfix = "]") { contact ->
+            val pointsJsonStr = contact.points.joinToString(prefix = "[", postfix = "]") { st ->
+                "[${st.latitude}, ${st.longitude}]"
+            }
+            """{"id": "${escapeJsJson(contact.id)}", "name": "${escapeJsJson(contact.name)}", "type": "${escapeJsJson(contact.type)}", "latlngs": $pointsJsonStr, "color": "${escapeJsJson(contact.colorHex)}"}"""
         }
-        """{"id": "${contact.id}", "name": "${contact.name.replace("\"", "\\\"")}", "type": "${contact.type}", "latlngs": $pointsJsonStr, "color": "${contact.colorHex}"}"""
+    } else {
+        "[]"
     }
 
     val importedJson = importedFeatures.joinToString(prefix = "[", postfix = "]") { feat ->
         val coordsStr = feat.coordinates.joinToString(prefix = "[", postfix = "]") { c ->
             "[${c.lat}, ${c.lon}]"
         }
-        """{"id": "${feat.id}", "name": "${feat.name.replace("\"", "\\\"")}", "desc": "${feat.description.replace("\"", "\\\"").replace("\n", " ")}", "type": "${feat.type}", "coords": $coordsStr, "color": "${feat.colorHex}"}"""
+        """{"id": "${escapeJsJson(feat.id)}", "name": "${escapeJsJson(feat.name)}", "desc": "${escapeJsJson(feat.description.replace("\n", " "))}", "type": "${escapeJsJson(feat.type)}", "coords": $coordsStr, "color": "${escapeJsJson(feat.colorHex)}"}"""
     }
 
     val soilGridJson = if (showSoilGridOverlay && soilGridSamples.isNotEmpty()) {
@@ -142,8 +174,8 @@ fun generateLeafletHtml(
             val assayInfo = buildString {
                 if (s.assayAuPpm != null) append("Au ${s.assayAuPpm}ppm ")
                 if (s.assayCuPpm != null) append("Cu ${s.assayCuPpm.toInt()}ppm")
-            }.trim().replace("\"", "\\\"")
-            """{"code": "${s.sampleCode.replace("\"", "\\\"")}", "grid": "${s.gridName.replace("\"", "\\\"")}", "lat": ${s.latitude}, "lon": ${s.longitude}, "status": "${s.status}", "horizon": "${s.horizon.replace("\"", "\\\"")}", "color": "$col", "assay": "$assayInfo"}"""
+            }.trim()
+            """{"code": "${escapeJsJson(s.sampleCode)}", "grid": "${escapeJsJson(s.gridName)}", "lat": ${s.latitude}, "lon": ${s.longitude}, "status": "${escapeJsJson(s.status)}", "horizon": "${escapeJsJson(s.horizon)}", "color": "$col", "assay": "${escapeJsJson(assayInfo)}"}"""
         }
     } else {
         "[]"
@@ -151,14 +183,20 @@ fun generateLeafletHtml(
 
     val targetHalosJson = if (showTargetPriorityOverlay && targetRanks.isNotEmpty()) {
         targetRanks.filter { it.score >= 38 }.joinToString(prefix = "[", postfix = "]") { r ->
-            """{"code": "${r.station.stationCode.replace("\"", "\\\"")}", "lat": ${r.station.latitude}, "lon": ${r.station.longitude}, "score": ${r.score}, "tier": "${r.tier.shortBadge}", "color": "${r.tier.colorHex}", "lith": "${r.primaryLithology.replace("\"", "\\\"")}"}"""
+            """{"code": "${escapeJsJson(r.station.stationCode)}", "lat": ${r.station.latitude}, "lon": ${r.station.longitude}, "score": ${r.score}, "tier": "${escapeJsJson(r.tier.shortBadge)}", "color": "${escapeJsJson(r.tier.colorHex)}", "lith": "${escapeJsJson(r.primaryLithology)}"}"""
         }
     } else {
         "[]"
     }
 
-    val defaultLat = if (lockGpsCenter) currentLat else (if (stations.isNotEmpty()) stations.map { it.latitude }.average() else currentLat)
-    val defaultLon = if (lockGpsCenter) currentLon else (if (stations.isNotEmpty()) stations.map { it.longitude }.average() else currentLon)
+    val safeCurrentLat = if (currentLat.isFinite() && currentLat in -90.0..90.0) currentLat else 35.69439
+    val safeCurrentLon = if (currentLon.isFinite() && currentLon in -180.0..180.0) currentLon else 51.42151
+    val safeGpsAccuracy = if (gpsAccuracy.isFinite() && gpsAccuracy >= 0.0) gpsAccuracy else 5.0
+
+    val rawDefaultLat = if (lockGpsCenter) safeCurrentLat else (if (stations.isNotEmpty()) stations.map { it.latitude }.filter { it.isFinite() }.let { if (it.isNotEmpty()) it.average() else safeCurrentLat } else safeCurrentLat)
+    val rawDefaultLon = if (lockGpsCenter) safeCurrentLon else (if (stations.isNotEmpty()) stations.map { it.longitude }.filter { it.isFinite() }.let { if (it.isNotEmpty()) it.average() else safeCurrentLon } else safeCurrentLon)
+    val defaultLat = if (rawDefaultLat.isFinite()) rawDefaultLat else safeCurrentLat
+    val defaultLon = if (rawDefaultLon.isFinite()) rawDefaultLon else safeCurrentLon
 
     val leafZoom = zoom.coerceIn(3, 21)
 
@@ -321,10 +359,21 @@ fun generateLeafletHtml(
                 // --- GLOBAL UTM PROJECTION UTILS ---
                 window.utmGridEnabled = true;
 
+                function escapeHtml(raw) {
+                    return String(raw == null ? '' : raw)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                }
+
                 function latLngToUtm(lat, lon) {
-                    var latRad = lat * Math.PI / 180;
-                    var lonRad = lon * Math.PI / 180;
-                    var zone = Math.floor((lon + 180) / 6) + 1;
+                    var normLon = (((lon + 180) % 360) + 360) % 360 - 180;
+                    var safeLat = Math.max(-80, Math.min(84, lat));
+                    var latRad = safeLat * Math.PI / 180;
+                    var lonRad = normLon * Math.PI / 180;
+                    var zone = Math.floor((normLon + 180) / 6) + 1;
                     if (zone <= 0) zone = 1;
                     if (zone > 60) zone = 60;
                     var lonOrigin = (zone - 1) * 6 - 180 + 3;
@@ -630,11 +679,12 @@ fun generateLeafletHtml(
                                     }
                                     ctx.stroke();
                                 
-                                // Label
-                                var lblPtC = utmToLatLng(eStart + (eEnd - eStart) * 0.1, n, utmZone, isSouthern);
-                                var lblPtPx = toPixels(lblPtC.lat, lblPtC.lon);
-                                if (lblPtPx.x >= 0 && lblPtPx.x <= canvas.width && lblPtPx.y >= 0 && lblPtPx.y <= canvas.height) {
-                                    ctx.fillText((n / 1000).toFixed(0) + 'k N', lblPtPx.x + 4, lblPtPx.y - 4);
+                                    // Label
+                                    var lblPtC = utmToLatLng(eStart + (eEnd - eStart) * 0.1, n, utmZone, isSouthern);
+                                    var lblPtPx = toPixels(lblPtC.lat, lblPtC.lon);
+                                    if (lblPtPx.x >= 0 && lblPtPx.x <= canvas.width && lblPtPx.y >= 0 && lblPtPx.y <= canvas.height) {
+                                        ctx.fillText((n / 1000).toFixed(0) + 'k N', lblPtPx.x + 4, lblPtPx.y - 4);
+                                    }
                                 }
                             }
                             if (ctx.setLineDash) ctx.setLineDash([]); // Reset
@@ -878,7 +928,7 @@ fun generateLeafletHtml(
                             }
                         });
                         
-                        var gpsPt = toPixels($currentLat, $currentLon);
+                        var gpsPt = toPixels($safeCurrentLat, $safeCurrentLon);
                         if (gpsPt.x >= 0 && gpsPt.x <= canvas.width && gpsPt.y >= 0 && gpsPt.y <= canvas.height) {
                             ctx.beginPath();
                             ctx.arc(gpsPt.x, gpsPt.y, 16, 0, 2*Math.PI);
@@ -1419,9 +1469,9 @@ fun generateLeafletHtml(
                         fillColor: sp.color,
                         fillOpacity: 0.95
                     }).addTo(map);
-                    var pop = "<b>Soil " + sp.code + "</b> (" + sp.grid + ")<br>Status: <b>" + sp.status + "</b><br>Horizon: " + sp.horizon;
+                    var pop = "<b>Soil " + escapeHtml(sp.code) + "</b> (" + escapeHtml(sp.grid) + ")<br>Status: <b>" + escapeHtml(sp.status) + "</b><br>Horizon: " + escapeHtml(sp.horizon);
                     if (sp.assay && sp.assay.length > 0) {
-                        pop += "<br>Assay: <b>" + sp.assay + "</b>";
+                        pop += "<br>Assay: <b>" + escapeHtml(sp.assay) + "</b>";
                     }
                     sm.bindPopup(pop);
                 });
@@ -1435,7 +1485,7 @@ fun generateLeafletHtml(
                         var svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="3" />' +
                                         '<line x1="20" y1="20" x2="20" y2="30" stroke="' + color + '" stroke-width="3" />';
 
-                        var obsLower = st.type.toLowerCase();
+                        var obsLower = String(st.type || "").toLowerCase();
                         if (obsLower.includes("fault") || obsLower === "fault") {
                             color = "#DC2626"; // Fault (Red)
                             svgSymbol = '<line x1="8" y1="20" x2="32" y2="20" stroke="' + color + '" stroke-width="3.5" />' +
@@ -1462,8 +1512,8 @@ fun generateLeafletHtml(
                             svgSymbol +
                             '  </g>' +
                             '  <text x="28" y="38" fill="' + color + '" font-size="11" font-weight="bold" font-family="sans-serif" style="text-shadow: 1px 1px 1px black;">' + st.dip + '</text>' +
-                            '  <div style="position: absolute; left: 26px; top: -12px; color: #FFFFFF; background: rgba(15,23,42,0.75); padding: 0 3px; border-radius: 3px; font-weight: bold; font-size: 10px; white-space: nowrap;">' + st.code + '</div>' +
                             '</svg>' +
+                            '<div style="position: absolute; left: 26px; top: -12px; color: #FFFFFF; background: rgba(15,23,42,0.75); padding: 0 3px; border-radius: 3px; font-weight: bold; font-size: 10px; white-space: nowrap;">' + escapeHtml(st.code) + '</div>' +
                             '</div>';
                         markerIcon = L.divIcon({
                             className: 'custom-struct-icon',
@@ -1474,14 +1524,14 @@ fun generateLeafletHtml(
                     } else {
                         markerIcon = L.divIcon({
                             className: 'custom-div-icon',
-                            html: '<div style="position: absolute; left: 16px; top: -6px; color: #ffeb3b; font-weight: bold; font-size: 11px; text-shadow: 1px 1px 2px black; white-space: nowrap;">' + st.code + '</div>',
+                            html: '<div style="position: absolute; left: 16px; top: -6px; color: #ffeb3b; font-weight: bold; font-size: 11px; text-shadow: 1px 1px 2px black; white-space: nowrap;">' + escapeHtml(st.code) + '</div>',
                             iconSize: [12, 12]
                         });
                     }
                     var marker = L.marker([st.lat, st.lon], { icon: markerIcon }).addTo(map);
-                    var popupText = "<b>" + st.code + "</b><br>Lat: " + st.lat.toFixed(5) + "<br>Lon: " + st.lon.toFixed(5);
+                    var popupText = "<b>" + escapeHtml(st.code) + "</b><br>Lat: " + st.lat.toFixed(5) + "<br>Lon: " + st.lon.toFixed(5);
                     if (st.strike >= 0 && st.dip >= 0) {
-                        popupText += "<br><b>Structure Type: " + st.type + "</b><br>Strike: " + st.strike + "°<br>Dip: " + st.dip + "° (Dir: " + st.dipDir + "°)";
+                        popupText += "<br><b>Structure Type: " + escapeHtml(st.type) + "</b><br>Strike: " + st.strike + "°<br>Dip: " + st.dip + "° (Dir: " + st.dipDir + "°)";
                     }
                     if (st.id) {
                         popupText += "<br><button onclick=\"if(window.AndroidInterface && window.AndroidInterface.onStationClicked){window.AndroidInterface.onStationClicked(" + st.id + ");}\" style=\"margin-top:6px;padding:4px 10px;background:#0D47A1;color:#fff;border:none;border-radius:6px;font-weight:bold;cursor:pointer;\">Open Station Details</button>";
@@ -1527,7 +1577,7 @@ fun generateLeafletHtml(
                             lineCap: 'round',
                             lineJoin: 'round'
                         }).addTo(map);
-                        poly.bindPopup("<b>" + track.name + "</b><br>Length: " + Math.round(track.lengthMeters || 0) + " m");
+                        poly.bindPopup("<b>" + escapeHtml(track.name) + "</b><br>Length: " + Math.round(track.lengthMeters || 0) + " m");
                         window.savedTrackPolylines.push(poly);
                     }
                 });
@@ -1547,7 +1597,7 @@ fun generateLeafletHtml(
                             weight: c.type === 'FAULT_CONTACT' ? 4 : 3,
                             dashArray: dashStyle
                         }).addTo(map);
-                        poly.bindPopup("<b>" + c.name + "</b><br>Line Type: " + c.type.replace('_', ' '));
+                        poly.bindPopup("<b>" + escapeHtml(c.name) + "</b><br>Line Type: " + escapeHtml(String(c.type || '').replace(/_/g, ' ')));
                     }
                 });
 
@@ -1559,11 +1609,11 @@ fun generateLeafletHtml(
                             var pt = feat.coords[0];
                             var pinIcon = L.divIcon({
                                 className: 'custom-kml-icon',
-                                html: '<div style="position: absolute; left: 16px; top: -6px; color: #ffeb3b; font-weight: bold; font-size: 11px; text-shadow: 1px 1px 2px black; white-space: nowrap;">📌 ' + feat.name + '</div>',
+                                html: '<div style="position: absolute; left: 16px; top: -6px; color: #ffeb3b; font-weight: bold; font-size: 11px; text-shadow: 1px 1px 2px black; white-space: nowrap;">📌 ' + escapeHtml(feat.name) + '</div>',
                                 iconSize: [12, 12]
                             });
                             L.marker([pt[0], pt[1]], { icon: pinIcon }).addTo(map)
-                             .bindPopup("<b>📌 " + feat.name + "</b><br>" + feat.desc);
+                             .bindPopup("<b>📌 " + escapeHtml(feat.name) + "</b><br>" + escapeHtml(feat.desc));
                         } else {
                             var polyOpts = {
                                 color: feat.color,
@@ -1574,10 +1624,10 @@ fun generateLeafletHtml(
                                 polyOpts.fillColor = feat.color;
                                 polyOpts.fillOpacity = 0.25;
                                 L.polygon(feat.coords, polyOpts).addTo(map)
-                                 .bindPopup("<b>Polygon: " + feat.name + "</b><br>" + feat.desc);
+                                 .bindPopup("<b>Polygon: " + escapeHtml(feat.name) + "</b><br>" + escapeHtml(feat.desc));
                             } else {
                                 L.polyline(feat.coords, polyOpts).addTo(map)
-                                 .bindPopup("<b>Path: " + feat.name + "</b><br>" + feat.desc);
+                                 .bindPopup("<b>Path: " + escapeHtml(feat.name) + "</b><br>" + escapeHtml(feat.desc));
                             }
                         }
                     }
@@ -1744,7 +1794,7 @@ fun generateLeafletHtml(
                 var utmGridLayer = L.layerGroup().addTo(map);
                 var utmGridEnabled = true;
                 window.utmGridSpacingSetting = $gridSizeSetting;
-                window.utmGridColorSetting = '$gridColorSetting';
+                window.utmGridColorSetting = '${escapeJsJson(gridColorSetting)}';
 
                 window.setUtmGridStyle = function(spacing, color) {
                     window.utmGridSpacingSetting = spacing;
@@ -1875,7 +1925,7 @@ fun generateLeafletHtml(
                 map.on('zoomend', updateUtmGrid);
                 updateUtmGrid();
 
-                window.updateLiveLocation($currentLat, $currentLon, $gpsAccuracy, $isRealPos, $lockGpsCenter, $leafZoom);
+                window.updateLiveLocation($safeCurrentLat, $safeCurrentLon, $safeGpsAccuracy, $isRealPos, $lockGpsCenter, $leafZoom);
 
                 // Lock tracking camera logic
                 if (!$isRealPos) {
@@ -1891,6 +1941,7 @@ fun generateLeafletHtml(
                         var trackGroup = new L.featureGroup(window.savedTrackPolylines);
                         map.fitBounds(trackGroup.getBounds());
                     }
+                }
                 }
             </script>
         </body>

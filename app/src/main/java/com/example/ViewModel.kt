@@ -773,7 +773,7 @@ class GeologyViewModel(
     // SAS.Planet (sasgis/sas.planet.src) Map Providers, Overlays & ZMP Sources
     val sasCustomSources = MutableStateFlow<List<SasMapSource>>(emptyList())
     val activeSasSourceId = MutableStateFlow(prefs.getString("active_sas_source_id", "sas_google_sat") ?: "sas_google_sat")
-    val activeSasOverlayIds = MutableStateFlow<Set<String>>(prefs.getStringSet("active_sas_overlay_ids", emptySet()) ?: emptySet())
+    val activeSasOverlayIds = MutableStateFlow<Set<String>>(prefs.getStringSet("active_sas_overlay_ids", emptySet())?.toSet() ?: emptySet())
     val sasOverlayOpacity = MutableStateFlow(prefs.getFloat("sas_overlay_opacity", 0.72f))
     val sasDownloadProgress = MutableStateFlow<SasDownloadProgress?>(null)
     val sasCacheStats = MutableStateFlow(Pair(0, 0L))
@@ -1471,7 +1471,11 @@ class GeologyViewModel(
             return
         }
 
-        val client = LocationServices.getFusedLocationProviderClient(context)
+        val client = try {
+            LocationServices.getFusedLocationProviderClient(context)
+        } catch (_: Throwable) {
+            return
+        }
         fusedLocationClient = client
 
         val intervalMs = when (gpsIntervalSetting.value) {
@@ -1487,10 +1491,15 @@ class GeologyViewModel(
             Priority.PRIORITY_BALANCED_POWER_ACCURACY
         }
 
-        val locationRequest = LocationRequest.Builder(priority, intervalMs)
-            .apply {
-                setMinUpdateIntervalMillis(intervalMs / 2)
-            }.build()
+        val locationRequest = try {
+            LocationRequest.Builder(priority, intervalMs)
+                .apply {
+                    setMinUpdateIntervalMillis(intervalMs / 2)
+                }.build()
+        } catch (_: Throwable) {
+            fusedLocationClient = null
+            return
+        }
 
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {

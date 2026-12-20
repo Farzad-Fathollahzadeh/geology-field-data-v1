@@ -2459,8 +2459,8 @@ fun StereonetWorkspace(
     }
 
     var selectedStationForSave by remember { mutableStateOf<Int?>(null) }
-    if (savingJointToProject != null) {
-        val jointToSave = savingJointToProject!!
+    val jointToSave = savingJointToProject
+    if (jointToSave != null) {
         BackHandler { savingJointToProject = null }
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -2573,7 +2573,7 @@ fun StereonetWorkspace(
                             Button(
                                 enabled = selectedStationForSave != null,
                                 onClick = {
-                                    val stId = selectedStationForSave!!
+                                    val stId = selectedStationForSave ?: return@Button
                                     val station = stations.firstOrNull { it.id == stId }
                                     val obsType = when (jointToSave.type) {
                                         StereonetFeatureType.FAULT -> "Fault"

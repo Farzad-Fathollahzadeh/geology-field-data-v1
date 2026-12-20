@@ -25,14 +25,18 @@ object UtmConverter {
         }
     }
 
+    private fun normalizeLongitude(longitude: Double): Double {
+        if (!longitude.isFinite()) return 0.0
+        val mod = ((longitude + 180.0) % 360.0 + 360.0) % 360.0
+        return mod - 180.0
+    }
+
     fun convertLatLngToUtm(latitude: Double, longitude: Double, forcedZoneString: String? = null): UtmResult {
-        // Normalise longitude to [-180, 180) to cover all global coordinates perfectly
-        var adjustedLon = longitude
-        while (adjustedLon < -180.0) adjustedLon += 360.0
-        while (adjustedLon >= 180.0) adjustedLon -= 360.0
+        val safeLat = if (latitude.isFinite()) latitude else 0.0
+        val adjustedLon = normalizeLongitude(longitude)
 
         // Clamp latitude to standard UTM limits (-80 to 84) to prevent projection distortions
-        val adjustedLat = latitude.coerceIn(-80.0, 84.0)
+        val adjustedLat = safeLat.coerceIn(-80.0, 84.0)
 
         val latRad = Math.toRadians(adjustedLat)
         val lonRad = Math.toRadians(adjustedLon)
@@ -125,28 +129,30 @@ object UtmConverter {
     }
 
     fun formatDMS(value: Double, isLat: Boolean): String {
+        val safeVal = if (value.isFinite()) value else 0.0
         val direction = if (isLat) {
-            if (value >= 0) "N" else "S"
+            if (safeVal >= 0) "N" else "S"
         } else {
-            if (value >= 0) "E" else "W"
+            if (safeVal >= 0) "E" else "W"
         }
-        val absVal = Math.abs(value)
-        val degrees = absVal.toInt()
-        val minutesAndSec = (absVal - degrees) * 60.0
-        val minutes = minutesAndSec.toInt()
-        val seconds = (minutesAndSec - minutes) * 60.0
-        return String.format(Locale.US, "%d°%02d'%02.1f\"%s", degrees, minutes, seconds, direction)
+        val totalTenthsSec = Math.round(Math.abs(safeVal) * 36000.0)
+        val degrees = totalTenthsSec / 36000L
+        val remAfterDeg = totalTenthsSec % 36000L
+        val minutes = remAfterDeg / 600L
+        val seconds = (remAfterDeg % 600L) / 10.0
+        return String.format(Locale.US, "%d°%02d'%04.1f\"%s", degrees, minutes, seconds, direction)
     }
 
     fun formatDDM(value: Double, isLat: Boolean): String {
+        val safeVal = if (value.isFinite()) value else 0.0
         val direction = if (isLat) {
-            if (value >= 0) "N" else "S"
+            if (safeVal >= 0) "N" else "S"
         } else {
-            if (value >= 0) "E" else "W"
+            if (safeVal >= 0) "E" else "W"
         }
-        val absVal = Math.abs(value)
-        val degrees = absVal.toInt()
-        val minutes = (absVal - degrees) * 60.0
+        val totalTenThousandthsMin = Math.round(Math.abs(safeVal) * 600000.0)
+        val degrees = totalTenThousandthsMin / 600000L
+        val minutes = (totalTenThousandthsMin % 600000L) / 10000.0
         return String.format(Locale.US, "%d°%07.4f'%s", degrees, minutes, direction)
     }
 
@@ -156,28 +162,30 @@ object UtmConverter {
             val z = utmCoord.zoneNumber
             val band = utmCoord.zoneChar
             
-            // 100km column letters (excluding I and O)
-            val colLetters = "ABCDEFGHJKLMNPQRSTUVXYZ"
-            val colIndex = (utmCoord.easting / 100000).toInt()
+            // 100km column letters (standard 24-letter MGRS sequence excluding I and O)
+            val colLetters = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+            val colIndex = (utmCoord.easting / 100000.0).toInt()
             val colOffset = ((z - 1) % 3) * 8
-            val colLetter = colLetters[(colIndex - 1 + colOffset) % colLetters.length]
+            val colIdx = (((colIndex - 1 + colOffset) % colLetters.length) + colLetters.length) % colLetters.length
+            val colLetter = colLetters[colIdx]
             
             // 100km row letters (excluding I and O)
             val rowLetters = "ABCDEFGHJKLMNPQRSTUV"
-            val rowIndex = (utmCoord.northing / 100000).toInt() % 20
+            val rawRowIndex = (utmCoord.northing / 100000.0).toInt()
             val rowOffset = if (z % 2 != 0) 0 else 5
-            val rowLetter = rowLetters[(rowIndex + rowOffset) % rowLetters.length]
+            val rowIdx = (((rawRowIndex + rowOffset) % rowLetters.length) + rowLetters.length) % rowLetters.length
+            val rowLetter = rowLetters[rowIdx]
             
-            val eastMeters = (utmCoord.easting % 100000).toInt().coerceIn(0, 99999)
-            val northMeters = (utmCoord.northing % 100000).toInt().coerceIn(0, 99999)
+            val eastMeters = (((utmCoord.easting % 100000.0) + 100000.0) % 100000.0).toInt().coerceIn(0, 99999)
+            val northMeters = (((utmCoord.northing % 100000.0) + 100000.0) % 100000.0).toInt().coerceIn(0, 99999)
             
             val eStr = String.format(Locale.US, "%05d", eastMeters)
             val nStr = String.format(Locale.US, "%05d", northMeters)
             
             "$z$band $colLetter$rowLetter $eStr $nStr"
         } catch (e: Exception) {
-            val zoneNum = (((longitude + 180) / 6).toInt() % 60) + 1
-            "${zoneNum}N VF 00000 00000"
+            val zoneNum = getUtmZoneForLongitude(longitude)
+            "${zoneNum}N AA 00000 00000"
         }
     }
 
@@ -297,11 +305,15 @@ object UtmConverter {
         val eccPrimeSquared = eccSquared / (1.0 - eccSquared)
         val e1 = (1.0 - Math.sqrt(1.0 - eccSquared)) / (1.0 + Math.sqrt(1.0 - eccSquared))
 
+        if (!easting.isFinite() || !northing.isFinite()) {
+            return LatLngResult(0.0, 0.0)
+        }
+        val safeZone = zoneNumber.coerceIn(1, 60)
         val x = easting - 500000.0 // Remove false easting
         val southern = isSouthern ?: (zoneChar != null && zoneChar in 'C'..'M')
         val y = if (southern) northing - 10000000.0 else northing // Remove false northing for southern hemisphere
 
-        val lonOrigin = (zoneNumber - 1) * 6 - 180 + 3
+        val lonOrigin = (safeZone - 1) * 6 - 180 + 3
         val lonOriginRad = Math.toRadians(lonOrigin.toDouble())
 
         val m = y / k0
@@ -348,9 +360,7 @@ object UtmConverter {
      * Computes the standard UTM zone number (1 to 60) for a given longitude.
      */
     fun getUtmZoneForLongitude(longitude: Double): Int {
-        var adjustedLon = longitude
-        while (adjustedLon < -180.0) adjustedLon += 360.0
-        while (adjustedLon >= 180.0) adjustedLon -= 360.0
+        val adjustedLon = normalizeLongitude(longitude)
         return (((adjustedLon + 180.0) / 6.0).toInt() % 60) + 1
     }
 

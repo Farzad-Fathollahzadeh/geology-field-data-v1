@@ -291,8 +291,8 @@ fun CreateStationScreen(
         }
     }
 
-    if (showGpsWarningDialog && selectedUri != null) {
-        val uri = selectedUri!!
+    val uri = selectedUri
+    if (showGpsWarningDialog && uri != null) {
         val meta = galleryMetadata
         AlertDialog(
             onDismissRequest = { showGpsWarningDialog = false },
@@ -1990,8 +1990,8 @@ fun CreateStationScreen(
     }
 
     // Fullscreen photo viewer (dedicated overlay surface with BackHandler)
-    if (activeViewerPhotoPath != null) {
-        val viewerPath = activeViewerPhotoPath!!
+    val viewerPath = activeViewerPhotoPath
+    if (viewerPath != null) {
         BackHandler { activeViewerPhotoPath = null }
         Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {

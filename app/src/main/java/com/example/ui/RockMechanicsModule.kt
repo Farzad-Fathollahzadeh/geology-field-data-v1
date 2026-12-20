@@ -3704,8 +3704,9 @@ fun BoreholeCoreRunImportScreen(
     var selectedBorehole by remember { mutableStateOf<Borehole?>(null) }
 
     val coreRuns = remember(selectedBorehole) {
-        if (selectedBorehole != null) {
-            viewModel.getCoreRunsForBorehole(selectedBorehole!!.id)
+        val bh = selectedBorehole
+        if (bh != null) {
+            viewModel.getCoreRunsForBorehole(bh.id)
         } else {
             kotlinx.coroutines.flow.flowOf(emptyList())
         }
@@ -3831,7 +3832,9 @@ fun BoreholeCoreRunImportScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                onImport(selectedBorehole!!.boreholeCode, run)
+                                                selectedBorehole?.let { bh ->
+                                                    onImport(bh.boreholeCode, run)
+                                                }
                                             },
                                         colors = CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)

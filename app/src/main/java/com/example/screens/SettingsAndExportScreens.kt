@@ -303,6 +303,8 @@ fun SettingsHubScreen(
 
                     val coordOptions = listOf(
                         "WGS84_DECIMAL" to "WGS84 (Lat/Lon Decimal)",
+                        "WGS84_DMS" to "WGS84 (Degrees Min Sec)",
+                        "WGS84_DDM" to "WGS84 (Degrees Dec Min)",
                         "UTM" to "UTM (Zone / Easting / Northing)",
                         "MGRS" to "MGRS (Military Grid)",
                         "WEB_MERCATOR" to "Web Mercator (EPSG:3857)",
@@ -551,7 +553,7 @@ fun SettingsHubScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text("GeoField Pro • Offline Geological Field & GIS Platform", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Sponsor & Developer: Farzad Fathollahzadeh (v3.2.0)", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Sponsor & Developer: Farzad Fathollahzadeh (v${com.example.BuildConfig.VERSION_NAME})", fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(8.dp))

@@ -163,7 +163,7 @@ fun ProjectListScreen(
                         }
                     } else {
                         Text(
-                            text = "v3.1.1",
+                            text = "v${BuildConfig.VERSION_NAME}",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),

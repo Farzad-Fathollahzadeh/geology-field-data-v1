@@ -68,25 +68,28 @@ class TileCacheDatabaseHelper private constructor(context: Context) :
         val cachedTile = memoryCache.get(url)
         if (cachedTile != null) return cachedTile
 
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLE_TILE_CACHE,
-            arrayOf(COLUMN_DATA, COLUMN_CONTENT_TYPE),
-            "$COLUMN_URL_KEY = ?",
-            arrayOf(url),
-            null, null, null
-        )
-        
-        cursor.use {
-            if (it.moveToFirst()) {
-                val data = it.getBlob(0)
-                val contentType = it.getString(1)
-                val tile = TileData(data, contentType)
-                memoryCache.put(url, tile)
-                return tile
+        return try {
+            val db = readableDatabase
+            db.query(
+                TABLE_TILE_CACHE,
+                arrayOf(COLUMN_DATA, COLUMN_CONTENT_TYPE),
+                "$COLUMN_URL_KEY = ?",
+                arrayOf(url),
+                null, null, null
+            ).use {
+                if (it.moveToFirst()) {
+                    val data = it.getBlob(0)
+                    val contentType = it.getString(1)
+                    if (data != null && contentType != null) {
+                        val tile = TileData(data, contentType)
+                        memoryCache.put(url, tile)
+                        tile
+                    } else null
+                } else null
             }
+        } catch (_: Exception) {
+            null
         }
-        return null
     }
 
     fun putTile(url: String, data: ByteArray, contentType: String) {

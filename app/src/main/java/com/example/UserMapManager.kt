@@ -469,9 +469,9 @@ object UserMapManager {
             "image/png" -> "png"
             "image/webp" -> "webp"
             else -> {
-                val path = uri.path ?: ""
+                val path = (uri.path ?: "").substringBefore("?")
                 val dot = path.lastIndexOf('.')
-                if (dot >= 0) path.substring(dot + 1) else null
+                if (dot >= 0 && dot + 1 < path.length) path.substring(dot + 1).takeIf { it.isNotBlank() } else null
             }
         }
     }

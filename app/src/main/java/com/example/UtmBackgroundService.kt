@@ -28,6 +28,18 @@ class UtmBackgroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val hasFine = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasCoarse = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) {
+            stopSelf()
+            return
+        }
         try {
             createNotificationChannel()
             val notification = createNotification()
@@ -36,9 +48,8 @@ class UtmBackgroundService : Service() {
             } else {
                 startForeground(1001, notification)
             }
-        } catch (e: Exception) {
-            // If background permissions are not met on Android 14+, avoid fatal crash
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            t.printStackTrace()
             stopSelf()
             return
         }
@@ -46,8 +57,8 @@ class UtmBackgroundService : Service() {
         try {
             fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
             startLocationUpdates()
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (t: Throwable) {
+            t.printStackTrace()
         }
     }
 

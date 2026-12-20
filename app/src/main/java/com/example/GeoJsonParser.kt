@@ -65,16 +65,18 @@ object GeoJsonParser {
                 if (coords.length() >= 2) {
                     val lon = coords.optDouble(0)
                     val lat = coords.optDouble(1)
-                    features.add(
-                        ImportedFeature(
-                            id = java.util.UUID.randomUUID().toString(),
-                            name = name,
-                            description = desc,
-                            type = "Point",
-                            coordinates = listOf(Coord(lat, lon)),
-                            colorHex = customColor
+                    if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                        features.add(
+                            ImportedFeature(
+                                id = java.util.UUID.randomUUID().toString(),
+                                name = name,
+                                description = desc,
+                                type = "Point",
+                                coordinates = listOf(Coord(lat, lon)),
+                                colorHex = customColor
+                            )
                         )
-                    )
+                    }
                 }
             }
             "LineString" -> {
@@ -144,7 +146,9 @@ object GeoJsonParser {
             if (pt.length() >= 2) {
                 val lon = pt.optDouble(0)
                 val lat = pt.optDouble(1)
-                list.add(Coord(lat, lon))
+                if (lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
+                    list.add(Coord(lat, lon))
+                }
             }
         }
         return list

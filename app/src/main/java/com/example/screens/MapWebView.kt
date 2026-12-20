@@ -5,6 +5,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -190,24 +191,44 @@ fun WebViewMap(
     showSoilGridOverlay: Boolean = true,
     targetRanks: List<StationTargetRank> = emptyList(),
     showTargetPriorityOverlay: Boolean = false,
+    showStationsOverlay: Boolean = true,
+    showSymbolsOverlay: Boolean = true,
+    showContactsOverlay: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val localCtx = androidx.compose.ui.platform.LocalContext.current
     val sasOverlayMaxZooms by produceState<Map<String, Int>>(initialValue = emptyMap(), sasOverlayIds) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            sasOverlayIds.associateWith { id ->
-                (SasZmpStorage.findSourceById(localCtx, id)?.maxZoom ?: 19).coerceIn(5, 21)
+        value = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                sasOverlayIds.associateWith { id ->
+                    try {
+                        (SasZmpStorage.findSourceById(localCtx, id)?.maxZoom ?: 19).coerceIn(5, 21)
+                    } catch (_: Throwable) {
+                        19
+                    }
+                }
             }
+        } catch (_: Throwable) {
+            emptyMap()
         }
     }
     val mbtilesMaxZooms by produceState<Map<String, Int>>(initialValue = emptyMap(), activeMbtilesList) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val dir = UserMapManager.getMbtilesDir(localCtx)
-            activeMbtilesList.associate { (name, _) ->
-                val file = java.io.File(dir, name)
-                val info = if (file.exists()) UserMapManager.getMbtilesInfo(file) else null
-                name to ((info?.maxZoom ?: 19).coerceIn(5, 21))
+        value = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val dir = UserMapManager.getMbtilesDir(localCtx)
+                activeMbtilesList.associate { (name, _) ->
+                    val maxZ = try {
+                        val file = java.io.File(dir, name)
+                        val info = if (file.exists()) UserMapManager.getMbtilesInfo(file) else null
+                        (info?.maxZoom ?: 19).coerceIn(5, 21)
+                    } catch (_: Throwable) {
+                        19
+                    }
+                    name to maxZ
+                }
             }
+        } catch (_: Throwable) {
+            emptyMap()
         }
     }
 
@@ -224,42 +245,49 @@ fun WebViewMap(
     val reloadStartLat = if (!lockGpsCenter && pannedCenterLat != 0.0) pannedCenterLat else initialLat
     val reloadStartLon = if (!lockGpsCenter && pannedCenterLon != 0.0) pannedCenterLon else initialLon
     
-    val htmlContent = remember(stations, observations, contactsList, resolvedTileUrl, isOutdoorMode, baseMapOpacity, offlineModeForce, showOfflineBoundaries, downloadedRegions, importedFeatures, savedTracks, showTracksOverlay, isSimpleMode, gridSizeSetting, gridColorSetting, activeMbtilesList, calibratedMapsList, sasOverlayIds, sasOverlayOpacity, baseMaxNativeZoom, baseTileRevision, sasOverlayMaxZooms, mbtilesMaxZooms, soilGridSamples, showSoilGridOverlay, targetRanks, showTargetPriorityOverlay) {
-        generateLeafletHtml(
-            stations = stations,
-            observations = observations,
-            trackPoints = trackPoints,
-            contactsList = contactsList,
-            isRealPos = isRealPos,
-            currentLat = reloadStartLat,
-            currentLon = reloadStartLon,
-            zoom = zoom,
-            tileUrl = resolvedTileUrl,
-            gpsAccuracy = gpsAccuracy,
-            lockGpsCenter = lockGpsCenter,
-            isOutdoorMode = isOutdoorMode,
-            baseMapOpacity = baseMapOpacity,
-            offlineModeForce = offlineModeForce,
-            showOfflineBoundaries = showOfflineBoundaries,
-            downloadedRegions = downloadedRegions,
-            importedFeatures = importedFeatures,
-            savedTracks = savedTracks,
-            showTracksOverlay = showTracksOverlay,
-            isSimpleMode = isSimpleMode,
-            gridSizeSetting = gridSizeSetting,
-            gridColorSetting = gridColorSetting,
-            activeMbtilesList = activeMbtilesList,
-            calibratedMapsList = calibratedMapsList,
-            sasOverlayIds = sasOverlayIds,
-            sasOverlayOpacity = sasOverlayOpacity,
-            baseMaxNativeZoom = baseMaxNativeZoom,
-            sasOverlayMaxZooms = sasOverlayMaxZooms,
-            mbtilesMaxZooms = mbtilesMaxZooms,
-            soilGridSamples = soilGridSamples,
-            showSoilGridOverlay = showSoilGridOverlay,
-            targetRanks = targetRanks,
-            showTargetPriorityOverlay = showTargetPriorityOverlay
-        )
+    val htmlContent = remember(stations, observations, contactsList, resolvedTileUrl, isOutdoorMode, baseMapOpacity, offlineModeForce, showOfflineBoundaries, downloadedRegions, importedFeatures, savedTracks, showTracksOverlay, isSimpleMode, gridSizeSetting, gridColorSetting, activeMbtilesList, calibratedMapsList, sasOverlayIds, sasOverlayOpacity, baseMaxNativeZoom, baseTileRevision, sasOverlayMaxZooms, mbtilesMaxZooms, soilGridSamples, showSoilGridOverlay, targetRanks, showTargetPriorityOverlay, showStationsOverlay, showSymbolsOverlay, showContactsOverlay) {
+        try {
+            generateLeafletHtml(
+                stations = stations,
+                observations = observations,
+                trackPoints = trackPoints,
+                contactsList = contactsList,
+                isRealPos = isRealPos,
+                currentLat = reloadStartLat,
+                currentLon = reloadStartLon,
+                zoom = zoom,
+                tileUrl = resolvedTileUrl,
+                gpsAccuracy = gpsAccuracy,
+                lockGpsCenter = lockGpsCenter,
+                isOutdoorMode = isOutdoorMode,
+                baseMapOpacity = baseMapOpacity,
+                offlineModeForce = offlineModeForce,
+                showOfflineBoundaries = showOfflineBoundaries,
+                downloadedRegions = downloadedRegions,
+                importedFeatures = importedFeatures,
+                savedTracks = savedTracks,
+                showTracksOverlay = showTracksOverlay,
+                isSimpleMode = isSimpleMode,
+                gridSizeSetting = gridSizeSetting,
+                gridColorSetting = gridColorSetting,
+                activeMbtilesList = activeMbtilesList,
+                calibratedMapsList = calibratedMapsList,
+                sasOverlayIds = sasOverlayIds,
+                sasOverlayOpacity = sasOverlayOpacity,
+                baseMaxNativeZoom = baseMaxNativeZoom,
+                sasOverlayMaxZooms = sasOverlayMaxZooms,
+                mbtilesMaxZooms = mbtilesMaxZooms,
+                soilGridSamples = soilGridSamples,
+                showSoilGridOverlay = showSoilGridOverlay,
+                targetRanks = targetRanks,
+                showTargetPriorityOverlay = showTargetPriorityOverlay,
+                showStationsOverlay = showStationsOverlay,
+                showSymbolsOverlay = showSymbolsOverlay,
+                showContactsOverlay = showContactsOverlay
+            )
+        } catch (_: Throwable) {
+            "<!DOCTYPE html><html><body style=\"font-family:sans-serif;padding:24px;text-align:center;\"><h3>Map renderer fallback</h3><p>Unable to prepare interactive map layers.</p></body></html>"
+        }
     }
 
     val leafZoom = zoom.coerceIn(3, 21)
@@ -312,16 +340,22 @@ fun WebViewMap(
     val gridColorState = androidx.compose.runtime.rememberUpdatedState(gridColorSetting)
     val jsDispatchCache = remember { MapJsDispatchCache() }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var webViewFailed by remember { mutableStateOf(false) }
+    var isWebViewDisposed by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
+        isWebViewDisposed = false
         onDispose {
-            webViewRef?.apply {
-                removeJavascriptInterface("AndroidInterface")
-                stopLoading()
-                loadUrl("about:blank")
-                clearHistory()
-                destroy()
-            }
+            isWebViewDisposed = true
+            try {
+                webViewRef?.apply {
+                    removeJavascriptInterface("AndroidInterface")
+                    stopLoading()
+                    loadUrl("about:blank")
+                    clearHistory()
+                    destroy()
+                }
+            } catch (_: Throwable) {}
             webViewRef = null
         }
     }
@@ -329,43 +363,79 @@ fun WebViewMap(
     Box(
         modifier = modifier
     ) {
+        if (webViewFailed) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    text = "Map WebView unavailable on this device",
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface
+                )
+                androidx.compose.material3.Text(
+                    text = "Please update Android System WebView or switch to Offline mode.",
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Box
+        }
+
         AndroidView(
             factory = { ctx ->
+                // Capture applicationContext on the main thread; never call view.getContext() inside shouldInterceptRequest (IO thread)!
+                val appContext = ctx.applicationContext
+                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                try {
                 WebView(ctx).apply {
                     webViewRef = this
                     addJavascriptInterface(object {
                         @android.webkit.JavascriptInterface
                         fun onCenterChanged(lat: Double, lon: Double) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            mainHandler.post {
                                 onCenterChangedState.value(lat, lon)
                             }
                         }
 
                         @android.webkit.JavascriptInterface
                         fun onZoomChanged(lvl: Int) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            mainHandler.post {
                                 onZoomChangedState.value(lvl)
                             }
                         }
 
                         @android.webkit.JavascriptInterface
                         fun onStationClicked(stationId: Int) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            mainHandler.post {
                                 onStationClickedState.value(stationId)
                             }
                         }
                     }, "AndroidInterface")
 
                     webViewClient = object : WebViewClient() {
+                        override fun onRenderProcessGone(
+                            view: WebView?,
+                            detail: android.webkit.RenderProcessGoneDetail?
+                        ): Boolean {
+                            mainHandler.post {
+                                webViewFailed = true
+                            }
+                            return true
+                        }
+
                         override fun shouldInterceptRequest(
                             view: WebView?,
                             request: android.webkit.WebResourceRequest?
                         ): android.webkit.WebResourceResponse? {
+                            return try {
                             val url = request?.url?.toString() ?: return null
 
                             // Serve bundled offline Leaflet library, styles, and marker icons directly from APK assets
                             if (url.startsWith("https://assets.local/")) {
-                                val ctx = view?.context ?: return null
                                 val assetPath = url.substring("https://assets.local/".length)
                                     .substringBefore("?")
                                     .trimStart('/')
@@ -381,7 +451,7 @@ fun WebViewMap(
                                         return android.webkit.WebResourceResponse(
                                             mime,
                                             "UTF-8",
-                                            ctx.assets.open(assetPath)
+                                            appContext.assets.open(assetPath)
                                         )
                                     } catch (_: Exception) {}
                                 }
@@ -389,25 +459,25 @@ fun WebViewMap(
 
                             // Handle SAS.Planet ZMP & built-in providers (QuadKey, EPSG:3395, Headers, SQLite Cache)
                             if (url.startsWith("https://sas.local/")) {
-                                val ctx = view?.context ?: return null
-                                return SasTileProxy.interceptTileRequest(ctx, url, offlineModeForceState.value)
+                                return SasTileProxy.interceptTileRequest(appContext, url, offlineModeForceState.value)
                             }
                             
                             // Handle custom local mbtiles tiles directly from disk!
                             if (url.startsWith("https://mbtiles.local/")) {
-                                val ctx = view?.context ?: return null
                                 val path = url.substring("https://mbtiles.local/".length)
                                 val parts = path.split("/")
                                 if (parts.size >= 4) {
                                     try {
                                         val fileName = java.net.URLDecoder.decode(parts[0], "UTF-8")
-                                        val z = parts[1].toIntOrNull() ?: 0
-                                        val x = parts[2].toIntOrNull() ?: 0
-                                        val yPart = parts[3]
-                                        val yStr = if (yPart.contains(".")) yPart.substring(0, yPart.indexOf(".")) else yPart
-                                        val y = yStr.toIntOrNull() ?: 0
+                                        val z = parts[1].toIntOrNull() ?: -1
+                                        val x = parts[2].toIntOrNull() ?: -1
+                                        val yStr = parts[3].substringBefore("?").substringBefore(".")
+                                        val y = yStr.toIntOrNull() ?: -1
+                                        if (z !in 0..22 || x < 0 || y < 0) {
+                                            return android.webkit.WebResourceResponse("image/png", "UTF-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                                        }
                                         
-                                        val mbtilesDir = java.io.File(ctx.filesDir, "mbtiles")
+                                        val mbtilesDir = java.io.File(appContext.filesDir, "mbtiles")
                                         val mbtilesFile = java.io.File(mbtilesDir, fileName)
                                         if (mbtilesFile.exists() && mbtilesFile.canonicalPath.startsWith(mbtilesDir.canonicalPath)) {
                                             val tileBytes = MbtilesDatabaseCache.getTileBytesDirectly(mbtilesFile, z, x, y)
@@ -429,11 +499,10 @@ fun WebViewMap(
 
                             // Handle custom user-calibrated geological map image overlays
                             if (url.startsWith("https://georef.local/")) {
-                                val ctx = view?.context ?: return null
-                                val rawName = url.substring("https://georef.local/".length)
+                                val rawName = url.substring("https://georef.local/".length).substringBefore("?")
                                 try {
                                     val fileName = java.net.URLDecoder.decode(rawName, "UTF-8")
-                                    val dir = UserMapManager.getGeorefDir(ctx)
+                                    val dir = UserMapManager.getGeorefDir(appContext)
                                     val file = java.io.File(dir, fileName)
                                     if (file.exists() && file.canonicalPath.startsWith(dir.canonicalPath)) {
                                         val contentType = when {
@@ -460,9 +529,12 @@ fun WebViewMap(
                                 url.contains("lyrs=s") ||
                                 url.contains("MapServer/tile")
                             ) {
-                                val ctx = view?.context ?: return null
-                                val helper = com.example.TileCacheDatabaseHelper.getInstance(ctx)
-                                val cached = helper.getTile(url)
+                                val helper = try {
+                                    com.example.TileCacheDatabaseHelper.getInstance(appContext)
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                val cached = try { helper?.getTile(url) } catch (_: Exception) { null }
                                 if (cached != null) {
                                     return android.webkit.WebResourceResponse(
                                         cached.contentType,
@@ -494,7 +566,7 @@ fun WebViewMap(
                                         val bytes = connection.inputStream.use { it.readBytes() }
                                         if (bytes.isNotEmpty() && (contentType.startsWith("image/", true) || (contentType.equals("application/octet-stream", true) && bytes.size > 64))) {
                                             val finalMime = if (contentType.startsWith("image/", true)) contentType else "image/png"
-                                            helper.putTile(url, bytes, finalMime)
+                                            try { helper?.putTile(url, bytes, finalMime) } catch (_: Exception) {}
                                             return android.webkit.WebResourceResponse(
                                                 finalMime,
                                                 "UTF-8",
@@ -508,7 +580,10 @@ fun WebViewMap(
                                     try { connection?.disconnect() } catch (_: Exception) {}
                                 }
                             }
-                            return super.shouldInterceptRequest(view, request)
+                            super.shouldInterceptRequest(view, request)
+                            } catch (_: Throwable) {
+                                null
+                            }
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
@@ -548,9 +623,10 @@ fun WebViewMap(
                                 }
                             } else ""
 
+                            if (isWebViewDisposed || webViewRef == null) return
                             val tJson = trackPtsJsonState.value
                             val gSize = gridSizeState.value
-                            val gColor = gridColorState.value
+                            val gColor = gridColorState.value.replace("'", "").replace("\\", "")
 
                             val jsCall = """
                                 (function() {
@@ -605,7 +681,9 @@ fun WebViewMap(
                             if (activePan != null) {
                                 jsDispatchCache.lastPanSeq = activePan.seq
                             }
-                            view?.evaluateJavascript(jsCall, null)
+                            try {
+                                view?.evaluateJavascript(jsCall, null)
+                            } catch (_: Throwable) {}
                         }
                     }
                     settings.javaScriptEnabled = true
@@ -622,15 +700,25 @@ fun WebViewMap(
                     tag = htmlContent
                     loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
                 }
+                } catch (_: Throwable) {
+                    mainHandler.post { webViewFailed = true }
+                    android.view.View(ctx)
+                }
             },
-            update = { webView ->
+            update = { view ->
+                if (isWebViewDisposed) return@AndroidView
+                val webView = view as? WebView ?: return@AndroidView
                 val newHash = htmlContent.hashCode()
                 val oldHtml = webView.tag as? String
                 if (jsDispatchCache.htmlHash != newHash || oldHtml != htmlContent) {
                     jsDispatchCache.htmlHash = newHash
                     jsDispatchCache.resetForReload()
                     webView.tag = htmlContent
-                    webView.loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
+                    try {
+                        webView.loadDataWithBaseURL("https://localhost", htmlContent, "text/html", "UTF-8", null)
+                    } catch (_: Throwable) {
+                        webViewFailed = true
+                    }
                     return@AndroidView
                 }
 
@@ -657,10 +745,11 @@ fun WebViewMap(
                     jsBatch.append("if(typeof setUtmGridVisible!=='undefined'){setUtmGridVisible($showUtmGrid);}")
                 }
 
-                val gridStyleSig = "$gridSizeSetting|$gridColorSetting"
+                val safeGridColor = gridColorSetting.replace("'", "").replace("\\", "")
+                val gridStyleSig = "$gridSizeSetting|$safeGridColor"
                 if (jsDispatchCache.lastGridStyleSig != gridStyleSig) {
                     jsDispatchCache.lastGridStyleSig = gridStyleSig
-                    jsBatch.append("if(typeof setUtmGridStyle!=='undefined'){setUtmGridStyle($gridSizeSetting,'$gridColorSetting');}")
+                    jsBatch.append("if(typeof setUtmGridStyle!=='undefined'){setUtmGridStyle($gridSizeSetting,'$safeGridColor');}")
                 }
 
                 val navTarget = navigationTargetStation
@@ -699,7 +788,9 @@ fun WebViewMap(
                 }
 
                 if (jsBatch.isNotEmpty()) {
-                    webView.evaluateJavascript(jsBatch.toString(), null)
+                    try {
+                        webView.evaluateJavascript(jsBatch.toString(), null)
+                    } catch (_: Throwable) {}
                 }
             },
             modifier = Modifier.fillMaxSize()

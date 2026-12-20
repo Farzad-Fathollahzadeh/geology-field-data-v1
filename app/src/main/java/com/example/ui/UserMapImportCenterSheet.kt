@@ -381,9 +381,10 @@ fun UserMapImportCenterSheet(
     }
 
     // Full-screen Calibration page when user selects an image
-    if (showCalibrationDialog && selectedImageUriForCalibration != null) {
+    val calUri = selectedImageUriForCalibration
+    if (showCalibrationDialog && calUri != null) {
         CalibrateImageScreen(
-            imageUri = selectedImageUriForCalibration!!,
+            imageUri = calUri,
             currentLat = liveLocation?.latitude ?: 35.69439,
             currentLon = liveLocation?.longitude ?: 51.42151,
             onDismiss = {
@@ -395,7 +396,7 @@ fun UserMapImportCenterSheet(
                     val res = withContext(Dispatchers.IO) {
                         UserMapManager.importAndCalibrateImage(
                             context = context,
-                            uri = selectedImageUriForCalibration!!,
+                            uri = calUri,
                             name = name,
                             northLat = north,
                             southLat = south,
@@ -1352,8 +1353,9 @@ private fun CustomTileServerTabContent(
                     // SAVE / EXPORT AS PERMANENT .MBTILES AFTER DOWNLOAD
                     if (prog != null && !prog.isRunning && (prog.completedTiles + prog.skippedCached) > 0) {
                         HorizontalDivider(color = textColor.copy(alpha = 0.08f))
-                        val suggestedName = if (activeProject != null && targetSourceMode == "PROJECT") {
-                            "${activeProject!!.name}_${prog.sourceId}_Z${prog.maxZoom}"
+                        val proj = activeProject
+                        val suggestedName = if (proj != null && targetSourceMode == "PROJECT") {
+                            "${proj.name}_${prog.sourceId}_Z${prog.maxZoom}"
                         } else {
                             "Field_Area_${prog.sourceId}_Z${prog.maxZoom}"
                         }

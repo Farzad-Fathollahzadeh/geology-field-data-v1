@@ -31,13 +31,14 @@ object KmlParser {
 
     private fun extractKmlFromKmz(inputStream: InputStream): String? {
         try {
-            val zipInput = ZipInputStream(inputStream)
-            var entry = zipInput.nextEntry
-            while (entry != null) {
-                if (entry.name.endsWith(".kml", ignoreCase = true)) {
-                    return zipInput.bufferedReader().use { it.readText() }
+            ZipInputStream(inputStream).use { zipInput ->
+                var entry = zipInput.nextEntry
+                while (entry != null) {
+                    if (entry.name.endsWith(".kml", ignoreCase = true)) {
+                        return zipInput.bufferedReader(Charsets.UTF_8).readText()
+                    }
+                    entry = zipInput.nextEntry
                 }
-                entry = zipInput.nextEntry
             }
         } catch (e: Exception) {
             e.printStackTrace()
@@ -63,7 +64,7 @@ object KmlParser {
             val builder = factory.newDocumentBuilder()
             
             // Handle cases with byte order marks or minor xml headers safely
-            val cleanedXml = kmlText.trim()
+            val cleanedXml = kmlText.trim().removePrefix("\uFEFF").trim()
             val doc = builder.parse(cleanedXml.byteInputStream())
 
             val placemarks = doc.getElementsByTagName("Placemark")
@@ -82,24 +83,24 @@ object KmlParser {
 
                 if (polyList.length > 0) {
                     type = "Polygon"
-                    val polyElem = polyList.item(0) as Element
-                    val coords = polyElem.getElementsByTagName("coordinates")
-                    if (coords.length > 0) {
-                        coordString = coords.item(0).textContent
+                    val polyElem = polyList.item(0) as? Element
+                    val coords = polyElem?.getElementsByTagName("coordinates")
+                    if (coords != null && coords.length > 0) {
+                        coordString = coords.item(0)?.textContent.orEmpty()
                     }
                 } else if (lineList.length > 0) {
                     type = "LineString"
-                    val lineElem = lineList.item(0) as Element
-                    val coords = lineElem.getElementsByTagName("coordinates")
-                    if (coords.length > 0) {
-                        coordString = coords.item(0).textContent
+                    val lineElem = lineList.item(0) as? Element
+                    val coords = lineElem?.getElementsByTagName("coordinates")
+                    if (coords != null && coords.length > 0) {
+                        coordString = coords.item(0)?.textContent.orEmpty()
                     }
                 } else if (pointList.length > 0) {
                     type = "Point"
-                    val pointElem = pointList.item(0) as Element
-                    val coords = pointElem.getElementsByTagName("coordinates")
-                    if (coords.length > 0) {
-                        coordString = coords.item(0).textContent
+                    val pointElem = pointList.item(0) as? Element
+                    val coords = pointElem?.getElementsByTagName("coordinates")
+                    if (coords != null && coords.length > 0) {
+                        coordString = coords.item(0)?.textContent.orEmpty()
                     }
                 }
 
@@ -147,7 +148,7 @@ object KmlParser {
                 // KML coordinates are: longitude, latitude, altitude
                 val lon = parts[0].trim().toDoubleOrNull()
                 val lat = parts[1].trim().toDoubleOrNull()
-                if (lat != null && lon != null) {
+                if (lat != null && lon != null && lat.isFinite() && lon.isFinite() && lat in -90.0..90.0 && lon in -180.0..180.0) {
                     result.add(Coord(lat, lon))
                 }
             }

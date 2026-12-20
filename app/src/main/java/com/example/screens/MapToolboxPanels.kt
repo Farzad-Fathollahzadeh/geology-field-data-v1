@@ -276,6 +276,15 @@ fun UnifiedMapPanelContainer(
     onRealPositionChanged: (Boolean) -> Unit,
     showStationsOverlay: Boolean,
     onShowStationsOverlayChange: (Boolean) -> Unit,
+    showSymbolsOverlay: Boolean = true,
+    onShowSymbolsOverlayChange: (Boolean) -> Unit = {},
+    showContactsOverlay: Boolean = true,
+    onShowContactsOverlayChange: (Boolean) -> Unit = {},
+    showTracksOverlay: Boolean = true,
+    onShowTracksOverlayChange: (Boolean) -> Unit = {},
+    isKalmanSmoothingEnabled: Boolean = true,
+    onKalmanSmoothingChange: (Boolean) -> Unit = {},
+    onNavigateToSurveyTarget: ((Double, Double) -> Unit)? = null,
     onPlotInStereonet: () -> Unit = {},
     isCrossSectionMode: Boolean = false,
     onToggleCrossSectionMode: () -> Unit = {},
@@ -522,6 +531,38 @@ fun UnifiedMapPanelContainer(
                                 }
                                 Checkbox(checked = showUtmGrid, onCheckedChange = onShowUtmGridChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
                             }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowStationsOverlayChange(!showStationsOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.LocationOn, null, tint = if (showStationsOverlay) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Geological Stations", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showStationsOverlay, onCheckedChange = onShowStationsOverlayChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowSymbolsOverlayChange(!showSymbolsOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Explore, null, tint = if (showSymbolsOverlay) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Structural Dip Symbols", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showSymbolsOverlay, onCheckedChange = onShowSymbolsOverlayChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowContactsOverlayChange(!showContactsOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Gesture, null, tint = if (showContactsOverlay) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Contacts & Fault Lines", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showContactsOverlay, onCheckedChange = onShowContactsOverlayChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
+                            }
+                            Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowTracksOverlayChange(!showTracksOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Route, null, tint = if (showTracksOverlay) accentColor else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Survey Track Paths", fontSize = 11.sp, color = contentColor)
+                                }
+                                Checkbox(checked = showTracksOverlay, onCheckedChange = onShowTracksOverlayChange, colors = CheckboxDefaults.colors(checkedColor = accentColor))
+                            }
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().clickable { onShowSoilGridOverlayChange(!showSoilGridOverlay) }.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.GridOn, null, tint = if (showSoilGridOverlay) Color(0xFF059669) else Color.Gray, modifier = androidx.compose.ui.Modifier.size(14.dp))
@@ -541,25 +582,39 @@ fun UnifiedMapPanelContainer(
                         }
                     }
                     MapPanel.SURVEYOR -> {
-                        var targetLatStr by remember { mutableStateOf("35.7000") }
-                        var targetLonStr by remember { mutableStateOf("51.4300") }
-                        val targetLatVal = targetLatStr.toDoubleOrNull() ?: 35.7
-                        val targetLonVal = targetLonStr.toDoubleOrNull() ?: 51.43
+                        val initialTarget = stationsToShow.firstOrNull()
+                        var targetLatStr by remember(initialTarget?.id) {
+                            mutableStateOf(
+                                String.format(Locale.US, "%.6f", initialTarget?.latitude ?: (currentLat + 0.005))
+                            )
+                        }
+                        var targetLonStr by remember(initialTarget?.id) {
+                            mutableStateOf(
+                                String.format(Locale.US, "%.6f", initialTarget?.longitude ?: (currentLon + 0.005))
+                            )
+                        }
+                        val parsedTargetLat = targetLatStr.toDoubleOrNull()
+                        val parsedTargetLon = targetLonStr.toDoubleOrNull()
+                        val isTargetValid = parsedTargetLat != null && parsedTargetLon != null &&
+                            parsedTargetLat.isFinite() && parsedTargetLon.isFinite() &&
+                            parsedTargetLat in -90.0..90.0 && parsedTargetLon in -180.0..180.0
+                        val targetLatVal = if (isTargetValid) parsedTargetLat!! else currentLat
+                        val targetLonVal = if (isTargetValid) parsedTargetLon!! else currentLon
                         val lat1Rad = Math.toRadians(currentLat)
                         val lat2Rad = Math.toRadians(targetLatVal)
                         val deltaLatRad = Math.toRadians(targetLatVal - currentLat)
                         val deltaLonRad = Math.toRadians(targetLonVal - currentLon)
                         val a = Math.sin(deltaLatRad / 2.0) * Math.sin(deltaLatRad / 2.0) + Math.cos(lat1Rad) * Math.cos(lat2Rad) * Math.sin(deltaLonRad / 2.0) * Math.sin(deltaLonRad / 2.0)
-                        val computedDistanceMeters = 6371000.0 * (2.0 * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a)))
+                        val computedDistanceMeters = 6371000.0 * (2.0 * Math.atan2(Math.sqrt(a.coerceAtLeast(0.0)), Math.sqrt((1.0 - a).coerceAtLeast(0.0))))
                         val yAzimuth = Math.sin(deltaLonRad) * Math.cos(lat2Rad)
                         val xAzimuth = Math.cos(lat1Rad) * Math.sin(lat2Rad) - Math.sin(lat1Rad) * Math.cos(lat2Rad) * Math.cos(deltaLonRad)
                         val bearingDeg = (Math.toDegrees(Math.atan2(yAzimuth, xAzimuth)) + 360.0) % 360.0
 
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("High-precision geodesic distance to borehole target", fontSize = 9.sp, color = if (isOutdoorMode) Color(0xFF475569) else Color(0xFFCBD5E1))
+                            Text("High-precision geodesic distance to target coordinate", fontSize = 9.sp, color = if (isOutdoorMode) Color(0xFF475569) else Color(0xFFCBD5E1))
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
-                                OutlinedTextField(value = targetLatStr, onValueChange = { targetLatStr = it }, label = { Text("Target Lat (°)", fontSize = 8.sp, color = contentColor) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = androidx.compose.ui.Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
-                                OutlinedTextField(value = targetLonStr, onValueChange = { targetLonStr = it }, label = { Text("Target Lng (°)", fontSize = 8.sp, color = contentColor) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = androidx.compose.ui.Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
+                                OutlinedTextField(value = targetLatStr, onValueChange = { targetLatStr = it }, label = { Text("Target Lat (°)", fontSize = 8.sp, color = contentColor) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = androidx.compose.ui.Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
+                                OutlinedTextField(value = targetLonStr, onValueChange = { targetLonStr = it }, label = { Text("Target Lng (°)", fontSize = 8.sp, color = contentColor) }, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = androidx.compose.ui.Modifier.weight(1f), colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
                             }
                             if (stationsToShow.isNotEmpty()) {
                                 var snapExpanded by remember { mutableStateOf(false) }
@@ -571,7 +626,7 @@ fun UnifiedMapPanelContainer(
                                     }
                                     DropdownMenu(expanded = snapExpanded, onDismissRequest = { snapExpanded = false }, modifier = androidx.compose.ui.Modifier.background(if (isOutdoorMode) Color.White else Color(0xFF1E293B)).border(1.dp, accentColor)) {
                                         stationsToShow.forEach { s ->
-                                            DropdownMenuItem(text = { Text("${s.stationCode} (Lat: ${s.latitude})", fontSize = 11.sp, color = contentColor) }, onClick = { targetLatStr = s.latitude.toString(); targetLonStr = s.longitude.toString(); snapExpanded = false })
+                                            DropdownMenuItem(text = { Text("${s.stationCode} (Lat: ${String.format(Locale.US, "%.5f", s.latitude)})", fontSize = 11.sp, color = contentColor) }, onClick = { targetLatStr = String.format(Locale.US, "%.6f", s.latitude); targetLonStr = String.format(Locale.US, "%.6f", s.longitude); snapExpanded = false })
                                         }
                                     }
                                 }
@@ -580,13 +635,29 @@ fun UnifiedMapPanelContainer(
                                 Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("Spheroidal Dist", fontSize = 8.5.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                        Text(if (computedDistanceMeters >= 1000.0) "${String.format(Locale.US, "%.3f", computedDistanceMeters / 1000.0)} km" else "${computedDistanceMeters.toInt()} m", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                        Text(if (!isTargetValid) "--" else if (computedDistanceMeters >= 1000.0) "${String.format(Locale.US, "%.3f", computedDistanceMeters / 1000.0)} km" else "${computedDistanceMeters.toInt()} m", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                     }
                                     Box(modifier = androidx.compose.ui.Modifier.width(1.dp).height(20.dp).background(Color.Gray.copy(0.5f)))
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("True Bearing", fontSize = 8.5.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                        Text("${String.format(Locale.US, "%.1f° N", bearingDeg)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                        Text(if (!isTargetValid) "--" else "${String.format(Locale.US, "%.1f° N", bearingDeg)}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = accentColor)
                                     }
+                                }
+                            }
+                            if (onNavigateToSurveyTarget != null) {
+                                Button(
+                                    onClick = {
+                                        onNavigateToSurveyTarget(targetLatVal, targetLonVal)
+                                        onActiveMapPanelChange(null)
+                                    },
+                                    enabled = isTargetValid,
+                                    modifier = androidx.compose.ui.Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = accentBtnText),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Icon(Icons.Default.MyLocation, contentDescription = null, modifier = androidx.compose.ui.Modifier.size(16.dp))
+                                    Spacer(androidx.compose.ui.Modifier.width(6.dp))
+                                    Text("Pan Map to Target", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -594,16 +665,16 @@ fun UnifiedMapPanelContainer(
                     MapPanel.SETTINGS -> {
                         Column(modifier = androidx.compose.ui.Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("RTK Hardware Phased Booster", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = contentColor)
+                                Text("Live Device GPS Tracking", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = contentColor)
                                 Switch(checked = isRealPositionEnabled, onCheckedChange = onRealPositionChanged, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accentColor))
                             }
                             Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Kalman Filter Location Smoothing", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = contentColor)
-                                Switch(checked = showStationsOverlay, onCheckedChange = onShowStationsOverlayChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accentColor))
+                                Switch(checked = isKalmanSmoothingEnabled, onCheckedChange = onKalmanSmoothingChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accentColor))
                             }
                             HorizontalDivider(color = if (isOutdoorMode) Color(0xFFE2E8F0) else Color(0xFF334155))
                             Text("Custom Mapbox SDK Token:", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(value = mapboxTokenInput, onValueChange = onMapboxTokenInputChange, modifier = androidx.compose.ui.Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
+                            OutlinedTextField(value = mapboxTokenInput, onValueChange = onMapboxTokenInputChange, placeholder = { Text("Optional Mapbox access token", fontSize = 10.sp, color = Color.Gray) }, modifier = androidx.compose.ui.Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.5.sp, color = contentColor, fontFamily = FontFamily.Monospace), singleLine = true, colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accentColor, unfocusedBorderColor = Color.Gray.copy(0.4f)))
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = androidx.compose.ui.Modifier.fillMaxWidth()) {
                                 Text("Sim GPS error: ±${if (gpsAccuracy < 1.0) String.format(Locale.US, "%.0f cm", gpsAccuracy * 100.0) else String.format(Locale.US, "%.1f m", gpsAccuracy)}", fontSize = 10.sp, color = contentColor, modifier = androidx.compose.ui.Modifier.weight(1f))
                                 Slider(value = gpsAccuracy.toFloat(), onValueChange = { onGpsAccuracyChange(it.toDouble()) }, valueRange = 0.02f..12.0f, modifier = androidx.compose.ui.Modifier.width(120.dp), colors = SliderDefaults.colors(activeTrackColor = accentColor, thumbColor = accentColor))
@@ -669,7 +740,7 @@ fun UnifiedMapPanelContainer(
                                                 val deltaLatRadVal = Math.toRadians(station.latitude - currentLat)
                                                 val deltaLonRadVal = Math.toRadians(station.longitude - currentLon)
                                                 val aVal = Math.sin(deltaLatRadVal / 2.0) * Math.sin(deltaLatRadVal / 2.0) + Math.cos(lat1RadVal) * Math.cos(lat2RadVal) * Math.sin(deltaLonRadVal / 2.0) * Math.sin(deltaLonRadVal / 2.0)
-                                                val distanceToMyPos = 6371000.0 * (2.0 * Math.atan2(Math.sqrt(aVal), Math.sqrt(1.0 - aVal)))
+                                                val distanceToMyPos = 6371000.0 * (2.0 * Math.atan2(Math.sqrt(aVal.coerceAtLeast(0.0)), Math.sqrt((1.0 - aVal).coerceAtLeast(0.0))))
 
                                                 Card(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (isOutdoorMode) Color(0xFFF1F5F9) else Color(0xFF1E293B)), border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.25f))) {
                                                     Column(modifier = androidx.compose.ui.Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -748,7 +819,8 @@ fun UnifiedMapPanelContainer(
                                     Triple("Foliation", "#E040FB", allObservationsList.count { it.observationType.lowercase().contains("structure") && (it.structureType?.contains("fol", ignoreCase = true) == true || it.structureType?.contains("schist", ignoreCase = true) == true) })
                                 ).forEach { (title, hex, count) ->
                                     Row(modifier = androidx.compose.ui.Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(modifier = androidx.compose.ui.Modifier.size(14.dp, 3.dp).background(Color(android.graphics.Color.parseColor(hex))))
+                                        val swatchColor = try { Color(android.graphics.Color.parseColor(hex)) } catch (_: Exception) { accentColor }
+                                        Box(modifier = androidx.compose.ui.Modifier.size(14.dp, 3.dp).background(swatchColor))
                                         Text("$title ($count)", fontSize = 11.sp, color = contentColor)
                                     }
                                 }
@@ -827,7 +899,9 @@ fun UnifiedMapPanelContainer(
                                         "GRADATIONAL_CONTACT" -> "#6A1B9A" 
                                         else -> "#0D47A1" 
                                     }
-                                    onSaveContact(draftContactName, draftContactType, selectedStations, color)
+                                    val finalContactName = draftContactName.trim().ifBlank { "Contact ${contactsList.size + 1}" }
+                                    onSaveContact(finalContactName, draftContactType, selectedStations, color)
+                                    draftContactName = "Contact ${contactsList.size + 2}"
                                     selectedStations = emptyList()
                                     onActiveMapPanelChange(null)
                                     android.widget.Toast.makeText(context, "Geological boundary saved permanently!", android.widget.Toast.LENGTH_SHORT).show()

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/geofield_app_icon_1795928766685"
+        android:drawable="@drawable/app_logo"
         android:gravity="center" />
 </layer-list>

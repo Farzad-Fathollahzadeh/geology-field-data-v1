@@ -109,9 +109,10 @@ fun SoilSamplingGridScreen(
         }
     }
 
-    if (editingSample != null) {
+    val sampleToEdit = editingSample
+    if (sampleToEdit != null) {
         SoilSampleEditFullScreen(
-            sample = editingSample!!,
+            sample = sampleToEdit,
             onDismiss = { editingSample = null },
             onSave = { updated ->
                 viewModel.updateSoilGridSample(updated)
@@ -812,8 +813,9 @@ fun SoilSamplingGridScreen(
         }
     }
 
-    if (pendingDeleteGridName != null && activeProject != null) {
-        val targetGrid = pendingDeleteGridName!!
+    val targetGrid = pendingDeleteGridName
+    val currentProject = activeProject
+    if (targetGrid != null && currentProject != null) {
         AlertDialog(
             onDismissRequest = { pendingDeleteGridName = null },
             title = { Text("Delete Soil Grid Campaign?") },
@@ -821,7 +823,7 @@ fun SoilSamplingGridScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteSoilGridCampaign(activeProject!!.id, targetGrid)
+                        viewModel.deleteSoilGridCampaign(currentProject.id, targetGrid)
                         if (selectedGridFilter == targetGrid) selectedGridFilter = "ALL"
                         pendingDeleteGridName = null
                     }

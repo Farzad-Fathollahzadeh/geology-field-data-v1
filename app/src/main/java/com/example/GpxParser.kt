@@ -47,7 +47,7 @@ object GpxParser {
                     val trkpt = trkpts.item(j) as? Element ?: continue
                     val latAttr = trkpt.getAttribute("lat").toDoubleOrNull()
                     val lonAttr = trkpt.getAttribute("lon").toDoubleOrNull()
-                    if (latAttr != null && lonAttr != null) {
+                    if (latAttr != null && lonAttr != null && latAttr.isFinite() && lonAttr.isFinite() && latAttr in -90.0..90.0 && lonAttr in -180.0..180.0) {
                         coordinates.add(Coord(latAttr, lonAttr))
                     }
                 }
@@ -78,7 +78,7 @@ object GpxParser {
                     val rtept = rtepts.item(j) as? Element ?: continue
                     val latAttr = rtept.getAttribute("lat").toDoubleOrNull()
                     val lonAttr = rtept.getAttribute("lon").toDoubleOrNull()
-                    if (latAttr != null && lonAttr != null) {
+                    if (latAttr != null && lonAttr != null && latAttr.isFinite() && lonAttr.isFinite() && latAttr in -90.0..90.0 && lonAttr in -180.0..180.0) {
                         coordinates.add(Coord(latAttr, lonAttr))
                     }
                 }
@@ -104,7 +104,7 @@ object GpxParser {
                 val description = wpt.getElementsByTagName("desc").item(0)?.textContent ?: ""
                 val latAttr = wpt.getAttribute("lat").toDoubleOrNull()
                 val lonAttr = wpt.getAttribute("lon").toDoubleOrNull()
-                if (latAttr != null && lonAttr != null) {
+                if (latAttr != null && lonAttr != null && latAttr.isFinite() && lonAttr.isFinite() && latAttr in -90.0..90.0 && lonAttr in -180.0..180.0) {
                     features.add(
                         ImportedFeature(
                             id = "gpx_wpt_${features.size}_${System.currentTimeMillis()}",

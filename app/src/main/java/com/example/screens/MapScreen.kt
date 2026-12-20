@@ -97,11 +97,12 @@ fun MapContent(viewModel: GeologyViewModel) {
     var mapMode by remember { mutableStateOf(if (hasInternetNow) MapMode.ONLINE else MapMode.OFFLINE) }
 
     DisposableEffect(context) {
-        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val appContext = context.applicationContext
+        val cm = appContext.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val callback = object : android.net.ConnectivityManager.NetworkCallback() {
             private fun refreshStatus() {
-                mainHandler.post { hasInternetNow = isInternetAvailable(context) }
+                mainHandler.post { hasInternetNow = isInternetAvailable(appContext) }
             }
             override fun onAvailable(network: android.net.Network) { refreshStatus() }
             override fun onLost(network: android.net.Network) { refreshStatus() }
@@ -124,7 +125,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     }
 
     var mapLayer by remember { mutableStateOf(MapLayerProvider.GOOGLE_ROADMAP) }
-    var mapboxTokenInput by remember { mutableStateOf("pk.eyJ1IjoiZmFyemFkZiIsImEiOiJjbHpiaXdwZ3cwMTF5MndzYzhvdzBoMHp1In0.6R0R9z84Vd-M208r_6oY7g") }
+    var mapboxTokenInput by remember { mutableStateOf("") }
     
     // UI Panel Panels states
     var activeMapPanel by remember { mutableStateOf<MapPanel?>(null) }
@@ -173,8 +174,12 @@ fun MapContent(viewModel: GeologyViewModel) {
     // Periodically check if GPS is enabled on physical smartphone
     LaunchedEffect(Unit) {
         while (true) {
-            val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
-            isDeviceGpsEnabled = locationManager?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ?: true
+            isDeviceGpsEnabled = try {
+                val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+                locationManager?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) ?: true
+            } catch (_: Exception) {
+                true
+            }
             kotlinx.coroutines.delay(3000L)
         }
     }
@@ -248,10 +253,16 @@ fun MapContent(viewModel: GeologyViewModel) {
     )
     val isAnyLocationPermissionGranted = locationPermissionsState.permissions.any { it.status.isGranted }
 
-    // Automatically trigger live GPS tracking on screen launch and auto-request permission if not granted
+    // Automatically trigger live GPS tracking on screen launch and auto-request permission safely
+    val launchLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         if (!isAnyLocationPermissionGranted) {
-            locationPermissionsState.launchMultiplePermissionRequest()
+            delay(150L)
+            if (launchLifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                try {
+                    locationPermissionsState.launchMultiplePermissionRequest()
+                } catch (_: Throwable) {}
+            }
         } else {
             isRealPositionEnabled = true
         }
@@ -267,7 +278,6 @@ fun MapContent(viewModel: GeologyViewModel) {
     var rotateMapUsingGnss by remember { mutableStateOf(true) }
     var displayLineFromPosition by remember { mutableStateOf(true) }
     var positioningStatus by remember { mutableStateOf(true) }
-    var trackRecording by remember { mutableStateOf(false) }
     var showUtmGrid by remember { mutableStateOf(true) }
 
     // Start location tracking if real position is chosen and permission is granted with lifecycle awareness to save battery
@@ -304,7 +314,9 @@ fun MapContent(viewModel: GeologyViewModel) {
     // GNSS linked rules
     fun onRealPositionChanged(enabled: Boolean) {
         if (enabled && !isAnyLocationPermissionGranted) {
-            locationPermissionsState.launchMultiplePermissionRequest()
+            try {
+                locationPermissionsState.launchMultiplePermissionRequest()
+            } catch (_: Throwable) {}
         }
         isRealPositionEnabled = enabled
         if (enabled) {
@@ -314,7 +326,6 @@ fun MapContent(viewModel: GeologyViewModel) {
         } else {
             if (isTrackRecordingEnabled) {
                 viewModel.stopRecordingTrack { _, _, _ -> }
-                trackRecording = false
             }
         }
     }
@@ -323,14 +334,17 @@ fun MapContent(viewModel: GeologyViewModel) {
     var tempTrackPointsJson by remember { mutableStateOf("") }
     var tempTrackLength by remember { mutableStateOf(0.0) }
     var tempTrackDuration by remember { mutableStateOf(0L) }
+    var tempTrackPointCount by remember { mutableStateOf(0) }
     var newTrackName by remember { mutableStateOf("") }
     var exportFormatChoice by remember { mutableStateOf("GPX") }
+    var showResetDbConfirmDialog by remember { mutableStateOf(false) }
 
     fun onTrackRecordingChanged(enabled: Boolean) {
         if (enabled && !isAnyLocationPermissionGranted) {
-            locationPermissionsState.launchMultiplePermissionRequest()
+            try {
+                locationPermissionsState.launchMultiplePermissionRequest()
+            } catch (_: Throwable) {}
         }
-        trackRecording = enabled
         if (enabled) {
             isRealPositionEnabled = true
             rotateMapUsingGnss = true
@@ -340,10 +354,12 @@ fun MapContent(viewModel: GeologyViewModel) {
             viewModel.startLocationTracking(context)
             viewModel.startRecordingTrack()
         } else {
+            val capturedCount = activePointsList.size
             viewModel.stopRecordingTrack { pointsJson, length, duration ->
                 tempTrackPointsJson = pointsJson
                 tempTrackLength = length.coerceAtLeast(0.0)
                 tempTrackDuration = duration.coerceAtLeast(0L)
+                tempTrackPointCount = parsePointsJson(pointsJson).size.takeIf { it > 0 } ?: capturedCount
                 newTrackName = "Track_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                 showSaveDialog = true
             }
@@ -421,25 +437,26 @@ fun MapContent(viewModel: GeologyViewModel) {
         }
     }
 
+    val currentLocSnapshot = liveLocation
     val currentLat = (if (isRealPositionEnabled) {
-        if (liveLocation != null) liveLocation!!.latitude else if (gpsState.isCaptured) gpsState.latitude else simulatorLat
+        if (currentLocSnapshot != null) currentLocSnapshot.latitude else if (gpsState.isCaptured) gpsState.latitude else simulatorLat
     } else {
         simulatorLat
     }) + rtkLatJitter
 
     val currentLon = (if (isRealPositionEnabled) {
-        if (liveLocation != null) liveLocation!!.longitude else if (gpsState.isCaptured) gpsState.longitude else simulatorLon
+        if (currentLocSnapshot != null) currentLocSnapshot.longitude else if (gpsState.isCaptured) gpsState.longitude else simulatorLon
     } else {
         simulatorLon
     }) + rtkLonJitter
 
     val currentHeading = if (isRealPositionEnabled) {
-        if (liveLocation != null) liveLocation!!.bearing.toDouble() else simulatorHeading
+        if (currentLocSnapshot != null) currentLocSnapshot.bearing.toDouble() else simulatorHeading
     } else {
         simulatorHeading
     }
     val currentAltitude = if (isRealPositionEnabled) {
-        if (liveLocation != null && liveLocation!!.hasAltitude()) liveLocation!!.altitude
+        if (currentLocSnapshot != null && currentLocSnapshot.hasAltitude()) currentLocSnapshot.altitude
         else if (gpsState.isCaptured && gpsState.elevation != 0.0) gpsState.elevation
         else UtmConverter.estimateElevationFromUtm(currentLat, currentLon)
     } else {
@@ -447,7 +464,7 @@ fun MapContent(viewModel: GeologyViewModel) {
     }
 
     val currentAccuracy = if (isRealPositionEnabled) {
-        if (liveLocation != null) liveLocation!!.accuracy.toDouble() else if (gpsState.isCaptured) gpsState.accuracy else gpsAccuracy
+        if (currentLocSnapshot != null) currentLocSnapshot.accuracy.toDouble() else if (gpsState.isCaptured) gpsState.accuracy else gpsAccuracy
     } else {
         gpsAccuracy
     }
@@ -568,6 +585,22 @@ fun MapContent(viewModel: GeologyViewModel) {
     var newContactType by remember { mutableStateOf("FORMATION_CONTACT") } // "FORMATION_CONTACT", "FAULT_CONTACT", "GRADATIONAL_CONTACT"
     var draftContactPoints by remember { mutableStateOf(listOf<Station>()) }
 
+    var lastActiveProjectId by remember { mutableStateOf<Int?>(activeProject?.id) }
+    LaunchedEffect(activeProject?.id) {
+        val currentPid = activeProject?.id
+        if (lastActiveProjectId != null && currentPid != lastActiveProjectId) {
+            val hasIncomingTarget = pendingMapFocus != null || pendingSoilNavTarget != null
+            inspectedStation = null
+            draftContactPoints = emptyList()
+            sectionAnchor = null
+            rulerAnchor = null
+            if (!hasIncomingTarget) {
+                navigationTargetStation = null
+            }
+        }
+        lastActiveProjectId = currentPid
+    }
+
     // Specialized quick logging variables
     var quickObsType by remember { mutableStateOf("Bedding") } // "Bedding", "Joint", "Fault", "Foliation"
     var quickStrike by remember { mutableStateOf("45") }
@@ -595,14 +628,17 @@ fun MapContent(viewModel: GeologyViewModel) {
         }
     }
 
-    val filteredStations = remember(stationsToShow, filteredObservations, showNonStructural, allObservationsList) {
+    val hasDipFilter = dipMinFilter > 0f || dipMaxFilter < 90f
+    val filteredStations = remember(stationsToShow, filteredObservations, showNonStructural, allObservationsList, hasDipFilter, structuralFilter) {
         stationsToShow.filter { station ->
-            val hasObs = filteredObservations.any { it.stationId == station.id }
+            val stationFilteredObs = filteredObservations.filter { it.stationId == station.id }
             val hasAnyStructuralData = allObservationsList.any { it.stationId == station.id && (it.strike != null || it.dip != null) }
-            if (showNonStructural) {
-                if (hasAnyStructuralData) hasObs else true
-            } else {
-                hasObs && hasAnyStructuralData
+            val hasMatchingStructural = stationFilteredObs.any { it.strike != null || it.dip != null }
+            when {
+                !showNonStructural -> hasMatchingStructural
+                hasAnyStructuralData && (structuralFilter != "ALL" || hasDipFilter) -> hasMatchingStructural
+                hasAnyStructuralData -> stationFilteredObs.isNotEmpty()
+                else -> true
             }
         }
     }
@@ -629,15 +665,16 @@ fun MapContent(viewModel: GeologyViewModel) {
             val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
                 Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
                 Math.sin(dLon / 2) * Math.sin(dLon / 2)
-            return r * 2.0 * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a))
+            return r * 2.0 * Math.atan2(Math.sqrt(a.coerceAtLeast(0.0)), Math.sqrt((1.0 - a).coerceAtLeast(0.0)))
         }
         val distToGps = distMeters(currentLat, currentLon, pannedCenterLat, pannedCenterLon)
+        val locSnap = liveLocation
         val hasRealGnssAlt = isRealPositionEnabled && (
-            (liveLocation != null && liveLocation!!.hasAltitude()) ||
+            (locSnap != null && locSnap.hasAltitude()) ||
                 (gpsState.isCaptured && gpsState.elevation != 0.0)
             )
         if (hasRealGnssAlt && distToGps <= 40.0) {
-            val gpsAlt = if (liveLocation != null && liveLocation!!.hasAltitude()) liveLocation!!.altitude else gpsState.elevation
+            val gpsAlt = if (locSnap != null && locSnap.hasAltitude()) locSnap.altitude else gpsState.elevation
             gpsAlt to "GPS"
         } else {
             val validStations = stationsToShow
@@ -655,7 +692,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         st.elevation * w to w
                     }
                     val totalW = weights.sumOf { it.second }
-                    val idwElev = if (totalW > 0.0) weights.sumOf { it.first } / totalW else validStations.first().first.elevation
+                    val idwElev = if (totalW > 0.0) weights.sumOf { it.first } / totalW else (validStations.firstOrNull()?.first?.elevation ?: 0.0)
                     idwElev to "IDW"
                 }
                 else -> UtmConverter.estimateElevationFromUtm(pannedCenterLat, pannedCenterLon) to "EST"
@@ -665,6 +702,18 @@ fun MapContent(viewModel: GeologyViewModel) {
 
     // Main Full-screen Box
     var activeGisTab by remember { mutableStateOf(GisTab.MAP) }
+
+    BackHandler(
+        enabled = activeMapPanel != null &&
+            activeGisTab == GisTab.MAP &&
+            !showUserMapImportCenter &&
+            !isAddPointDialogVisible &&
+            !showSaveDialog &&
+            !showEditDialog &&
+            !showFormatSelectDialog
+    ) {
+        activeMapPanel = null
+    }
 
     val liveSatelliteCount by viewModel.liveSatelliteCount.collectAsStateWithLifecycle()
     val activeSatelliteCount = if (isRealPositionEnabled) {
@@ -682,7 +731,7 @@ fun MapContent(viewModel: GeologyViewModel) {
         val a = Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
             Math.cos(phi1) * Math.cos(phi2) *
             Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2)
-        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+        val c = 2 * Math.atan2(Math.sqrt(a.coerceAtLeast(0.0)), Math.sqrt((1 - a).coerceAtLeast(0.0)))
         return r * c
     }
 
@@ -850,10 +899,14 @@ fun MapContent(viewModel: GeologyViewModel) {
         if (mapMode == MapMode.ONLINE || activeMbtilesMap.isNotEmpty() || calibratedMaps.isNotEmpty() || sasCacheStats.first > 0) {
             val useCustomProxied = useCustomTile && customTileUrl.isNotBlank()
             val effectiveBaseSource = remember(activeSasSourceId, sasCustomSources, useCustomProxied, customTileUrl) {
-                val targetId = if (useCustomProxied) "custom_xyz_server" else activeSasSourceId
-                SasZmpStorage.findSourceById(context, targetId)
-                    ?: SasZmpStorage.findSourceById(context, activeSasSourceId)
-                    ?: SasPlanetCatalog.builtInBaseMaps.first()
+                try {
+                    val targetId = if (useCustomProxied) "custom_xyz_server" else activeSasSourceId
+                    SasZmpStorage.findSourceById(context, targetId)
+                        ?: SasZmpStorage.findSourceById(context, activeSasSourceId)
+                        ?: SasPlanetCatalog.builtInBaseMaps.first()
+                } catch (_: Throwable) {
+                    SasPlanetCatalog.builtInBaseMaps.first()
+                }
             }
             val effectiveTileUrl = if (useCustomProxied && effectiveBaseSource.id == "custom_xyz_server") {
                 SasTileProxy.buildLocalTileUrl("custom_xyz_server")
@@ -903,6 +956,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                 showSoilGridOverlay = showSoilGridOnMap,
                 targetRanks = activeTargetRanking,
                 showTargetPriorityOverlay = showTargetPriorityRingsOnMap,
+                showStationsOverlay = showStationsOverlay,
+                showSymbolsOverlay = showSymbolsOverlay,
+                showContactsOverlay = showContactsOverlay,
                 onStationClicked = { stId ->
                     if (isTabletTwoPane) {
                         inspectedStation = stationsToShow.firstOrNull { it.id == stId }
@@ -918,8 +974,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                 val h = size.height
                 val strokeColor = if (isOutdoorMode) Color(0xFF94A3B8) else Color(0x3360A5FA)
 
-                val baseLat = if (lockGpsCenter && isRealPositionEnabled) currentLat else (if (filteredStations.isNotEmpty()) filteredStations.map { it.latitude }.average() else currentLat)
-                val baseLon = if (lockGpsCenter && isRealPositionEnabled) currentLon else (if (filteredStations.isNotEmpty()) filteredStations.map { it.longitude }.average() else currentLon)
+                val rawBaseLat = if (lockGpsCenter && isRealPositionEnabled) currentLat else (if (filteredStations.isNotEmpty()) filteredStations.map { it.latitude }.filter { it.isFinite() }.let { if (it.isNotEmpty()) it.average() else currentLat } else currentLat)
+                val rawBaseLon = if (lockGpsCenter && isRealPositionEnabled) currentLon else (if (filteredStations.isNotEmpty()) filteredStations.map { it.longitude }.filter { it.isFinite() }.let { if (it.isNotEmpty()) it.average() else currentLon } else currentLon)
+                val baseLat = if (rawBaseLat.isFinite() && rawBaseLat in -90.0..90.0) rawBaseLat else 35.69439
+                val baseLon = if (rawBaseLon.isFinite() && rawBaseLon in -180.0..180.0) rawBaseLon else 51.42151
 
                 // Mathematically projected UTM Coordinate Grid for Offline map representation
                 val centerUtm = UtmConverter.convertLatLngToUtm(baseLat, baseLon)
@@ -944,21 +1002,29 @@ fun MapContent(viewModel: GeologyViewModel) {
                     else                 -> 25000.0
                 }
 
-                if (showUtmGrid) {
-                    val halfWidthMeters = (w / 2) / pixelsPerMeter
-                    val halfHeightMeters = (h / 2) / pixelsPerMeter
+                if (showUtmGrid && pixelsPerMeter > 0f && pixelsPerMeter.isFinite() && centerUtm.easting.isFinite() && centerUtm.northing.isFinite()) {
+                    val halfWidthMeters = (w / 2f) / pixelsPerMeter
+                    val halfHeightMeters = (h / 2f) / pixelsPerMeter
+                    val stepLong = spacing.toLong().coerceAtLeast(1L)
                     
                     val eMin = centerUtm.easting - halfWidthMeters
                     val eMax = centerUtm.easting + halfWidthMeters
                     val nMin = centerUtm.northing - halfHeightMeters
                     val nMax = centerUtm.northing + halfHeightMeters
 
-                    val eStart = (Math.floor(eMin / spacing) * spacing).toLong()
-                    val eEnd = (Math.ceil(eMax / spacing) * spacing).toLong()
-                    val nStart = (Math.floor(nMin / spacing) * spacing).toLong()
-                    val nEnd = (Math.ceil(nMax / spacing) * spacing).toLong()
+                    val eStart = if (eMin.isFinite()) (Math.floor(eMin / stepLong) * stepLong).toLong() else 0L
+                    val eEnd = if (eMax.isFinite()) (Math.ceil(eMax / stepLong) * stepLong).toLong() else 0L
+                    val nStart = if (nMin.isFinite()) (Math.floor(nMin / stepLong) * stepLong).toLong() else 0L
+                    val nEnd = if (nMax.isFinite()) (Math.ceil(nMax / stepLong) * stepLong).toLong() else 0L
 
-                    for (e in eStart..eEnd step spacing.toLong()) {
+                    val labelPaint = android.graphics.Paint().apply {
+                        color = if (isOutdoorMode) android.graphics.Color.DKGRAY else android.graphics.Color.CYAN
+                        textSize = 16f
+                    }
+
+                    var eLines = 0
+                    var e = eStart
+                    while (e <= eEnd && eLines < 200) {
                         val cx = w / 2f + (e - centerUtm.easting).toFloat() * pixelsPerMeter
                         if (cx in 0f..w) {
                             drawLine(
@@ -968,19 +1034,15 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 strokeWidth = 0.5f,
                                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
                             )
-                            drawContext.canvas.nativeCanvas.drawText(
-                                "${e} E",
-                                cx + 4f,
-                                h - 10f,
-                                android.graphics.Paint().apply {
-                                    color = if (isOutdoorMode) android.graphics.Color.DKGRAY else android.graphics.Color.CYAN
-                                    textSize = 16f
-                                }
-                            )
+                            drawContext.canvas.nativeCanvas.drawText("${e} E", cx + 4f, h - 10f, labelPaint)
                         }
+                        e += stepLong
+                        eLines++
                     }
 
-                    for (n in nStart..nEnd step spacing.toLong()) {
+                    var nLines = 0
+                    var n = nStart
+                    while (n <= nEnd && nLines < 200) {
                         val cy = h / 2f - (n - centerUtm.northing).toFloat() * pixelsPerMeter
                         if (cy in 0f..h) {
                             drawLine(
@@ -990,16 +1052,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                                 strokeWidth = 0.5f,
                                 pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f)
                             )
-                            drawContext.canvas.nativeCanvas.drawText(
-                                "${n} N",
-                                10f,
-                                cy - 6f,
-                                android.graphics.Paint().apply {
-                                    color = if (isOutdoorMode) android.graphics.Color.DKGRAY else android.graphics.Color.CYAN
-                                    textSize = 16f
-                                }
-                            )
+                            drawContext.canvas.nativeCanvas.drawText("${n} N", 10f, cy - 6f, labelPaint)
                         }
+                        n += stepLong
+                        nLines++
                     }
                 } else {
                     for (x in 0..w.toInt() step 100) {
@@ -1018,7 +1074,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                 }
 
                 // Draw logged stations
-                filteredStations.forEach { station ->
+                if (showStationsOverlay) filteredStations.forEach { station ->
                     val cx = toCanvasX(station.longitude)
                     val cy = toCanvasY(station.latitude)
                     if (cx in 0f..w && cy in 0f..h) {
@@ -1031,7 +1087,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         val strike = obs?.strike
                         val dip = obs?.dip
                         val dipDir = obs?.dipDirection
-                        if (strike != null && dip != null && dipDir != null) {
+                        if (showSymbolsOverlay && strike != null && dip != null && dipDir != null) {
                             val rad = Math.toRadians((dipDir - 180).toDouble())
                             val L_line = 24f
                             val L_tick = 10f
@@ -1159,7 +1215,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                 }
 
                 // Draw custom geological contact lines in Canvas offline map
-                contactsList.forEach { contact ->
+                if (showContactsOverlay) contactsList.forEach { contact ->
                     if (contact.points.size > 1) {
                         for (i in 0 until contact.points.size - 1) {
                             val st1 = contact.points[i]
@@ -1260,14 +1316,16 @@ fun MapContent(viewModel: GeologyViewModel) {
                         )
                     }
 
-                    val pxAccRadius = (gpsAccuracy * (scale / 111320.0)).toFloat()
+                    val safeAcc = if (gpsAccuracy.isFinite() && gpsAccuracy >= 0.0) gpsAccuracy else 5.0
+                    val rawAccRadius = (safeAcc * (scale / 111320.0)).toFloat()
+                    val pxAccRadius = if (rawAccRadius.isFinite()) rawAccRadius.coerceIn(16f, w.coerceAtLeast(16f)) else 16f
                     drawCircle(
                         color = if (isRealPositionEnabled) {
                             if (isOutdoorMode) Color(0x280D47A1) else Color(0x1A60A5FA)
                         } else {
                             Color(0x1AFF9100)
                         },
-                        radius = Math.max(16f, pxAccRadius),
+                        radius = pxAccRadius,
                         center = androidx.compose.ui.geometry.Offset(cx, cy)
                     )
                     drawCircle(
@@ -1310,64 +1368,21 @@ fun MapContent(viewModel: GeologyViewModel) {
             "UTM" -> 2
             "WGS84_DDM" -> 3
             "MGRS" -> 4
+            "WEB_MERCATOR" -> 5
+            "CUSTOM_EPSG" -> 6
             else -> 2
         }
 
         fun formatDMS(value: Double, isLat: Boolean): String {
-            val direction = if (isLat) {
-                if (value >= 0) "N" else "S"
-            } else {
-                if (value >= 0) "E" else "W"
-            }
-            val absVal = Math.abs(value)
-            val degrees = absVal.toInt()
-            val minutesAndSec = (absVal - degrees) * 60.0
-            val minutes = minutesAndSec.toInt()
-            val seconds = (minutesAndSec - minutes) * 60.0
-            return String.format(Locale.US, "%d°%02d'%02.1f\"%s", degrees, minutes, seconds, direction)
+            return UtmConverter.formatDMS(value, isLat)
         }
 
         fun formatDDM(value: Double, isLat: Boolean): String {
-            val direction = if (isLat) {
-                if (value >= 0) "N" else "S"
-            } else {
-                if (value >= 0) "E" else "W"
-            }
-            val absVal = Math.abs(value)
-            val degrees = absVal.toInt()
-            val minutes = (absVal - degrees) * 60.0
-            return String.format(Locale.US, "%d°%07.4f'%s", degrees, minutes, direction)
+            return UtmConverter.formatDDM(value, isLat)
         }
 
         fun formatMGRS(latitude: Double, longitude: Double): String {
-            return try {
-                val utmCoord = UtmConverter.convertLatLngToUtm(latitude, longitude)
-                val z = utmCoord.zoneNumber
-                val band = utmCoord.zoneChar
-                
-                // 100km column letters (excluding I and O)
-                val colLetters = "ABCDEFGHJKLMNPQRSTUVXYZ"
-                val colIndex = (utmCoord.easting / 100000).toInt()
-                val colOffset = ((z - 1) % 3) * 8
-                val colLetter = colLetters[(colIndex - 1 + colOffset) % colLetters.length]
-                
-                // 100km row letters (excluding I and O)
-                val rowLetters = "ABCDEFGHJKLMNPQRSTUV"
-                val rowIndex = (utmCoord.northing / 100000).toInt() % 20
-                val rowOffset = if (z % 2 != 0) 0 else 5
-                val rowLetter = rowLetters[(rowIndex + rowOffset) % rowLetters.length]
-                
-                val eastMeters = (utmCoord.easting % 100000).toInt().coerceIn(0, 99999)
-                val northMeters = (utmCoord.northing % 100000).toInt().coerceIn(0, 99999)
-                
-                val eStr = String.format(Locale.US, "%05d", eastMeters)
-                val nStr = String.format(Locale.US, "%05d", northMeters)
-                
-                "$z$band $colLetter$rowLetter $eStr $nStr"
-            } catch (e: Exception) {
-                val zoneNum = (((longitude + 180) / 6).toInt() % 60) + 1
-                "${zoneNum}N VF 00000 00000"
-            }
+            return UtmConverter.formatMGRS(latitude, longitude)
         }
 
         val isAnyGisPanelOpen = isGisToolboxOpen || isMapLayerPanelVisible || isStructuralPanelVisible || 
@@ -1478,9 +1493,11 @@ fun MapContent(viewModel: GeologyViewModel) {
                         .clickable { 
                             val nextMode = when (coordinateFormatMode) {
                                 0 -> "WGS84_DMS"
-                                1 -> "UTM"
-                                2 -> "WGS84_DDM"
-                                3 -> "MGRS"
+                                1 -> "WGS84_DDM"
+                                2 -> "MGRS"
+                                3 -> "UTM"
+                                4 -> "WEB_MERCATOR"
+                                5 -> "CUSTOM_EPSG"
                                 else -> "WGS84_DECIMAL"
                             }
                             viewModel.setCoordSystemSetting(nextMode)
@@ -1495,7 +1512,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                             1 -> "DMS FORMAT"
                             2 -> "UTM METRIC ZONE"
                             3 -> "DEGREES MINS (DDM)"
-                            else -> "MGRS SYSTEM"
+                            4 -> "MGRS SYSTEM"
+                            5 -> "WEB MERCATOR (EPSG:3857)"
+                            else -> "CUSTOM EPSG:$customEpsgCode"
                         }
                         
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1518,7 +1537,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                             1 -> "LAT: ${formatDMS(pannedCenterLat, true)}\nLON: ${formatDMS(pannedCenterLon, false)}"
                             2 -> "UTM Grid: $utmResult"
                             3 -> "LAT: ${formatDDM(pannedCenterLat, true)}\nLON: ${formatDDM(pannedCenterLon, false)}"
-                            else -> "MGRS: ${formatMGRS(pannedCenterLat, pannedCenterLon)}"
+                            4 -> "MGRS: ${formatMGRS(pannedCenterLat, pannedCenterLon)}"
+                            5 -> UtmConverter.formatCoordinateDisplay(pannedCenterLat, pannedCenterLon, "${utmResult.zoneNumber}${utmResult.zoneChar}", utmResult.easting, utmResult.northing, "WEB_MERCATOR", customEpsgCode)
+                            else -> UtmConverter.formatCoordinateDisplay(pannedCenterLat, pannedCenterLon, "${utmResult.zoneNumber}${utmResult.zoneChar}", utmResult.easting, utmResult.northing, "CUSTOM_EPSG", customEpsgCode)
                         }
                         
                         Text(
@@ -1531,15 +1552,15 @@ fun MapContent(viewModel: GeologyViewModel) {
                         )
 
                         if (isRealPositionEnabled) {
+                            val gpsUtm = UtmConverter.convertLatLngToUtm(currentLat, currentLon)
                             val formattedGps = when (coordinateFormatMode) {
                                 0 -> "GPS: ${String.format(Locale.US, "%.8f°N", currentLat)} , ${String.format(Locale.US, "%.8f°E", currentLon)}"
                                 1 -> "GPS: ${formatDMS(currentLat, true)} , ${formatDMS(currentLon, false)}"
-                                2 -> {
-                                    val gpsUtm = UtmConverter.convertLatLngToUtm(currentLat, currentLon)
-                                    "GPS UTM: $gpsUtm"
-                                }
+                                2 -> "GPS UTM: $gpsUtm"
                                 3 -> "GPS: ${formatDDM(currentLat, true)} , ${formatDDM(currentLon, false)}"
-                                else -> "GPS MGRS: ${formatMGRS(currentLat, currentLon)}"
+                                4 -> "GPS MGRS: ${formatMGRS(currentLat, currentLon)}"
+                                5 -> "GPS ${UtmConverter.formatCoordinateDisplay(currentLat, currentLon, "${gpsUtm.zoneNumber}${gpsUtm.zoneChar}", gpsUtm.easting, gpsUtm.northing, "WEB_MERCATOR", customEpsgCode)}"
+                                else -> "GPS ${UtmConverter.formatCoordinateDisplay(currentLat, currentLon, "${gpsUtm.zoneNumber}${gpsUtm.zoneChar}", gpsUtm.easting, gpsUtm.northing, "CUSTOM_EPSG", customEpsgCode)}"
                             }
                             
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1680,8 +1701,9 @@ fun MapContent(viewModel: GeologyViewModel) {
         // -------------------------------------------------------------
         // IN-FIELD CROSS-SECTION A–A' LINE CONTROL CARD (TOP-CENTER)
         // -------------------------------------------------------------
-        if (sectionAnchor != null && activeGisTab == GisTab.MAP) {
-            val sx = sectionAnchor!!
+        val activeSectionAnchor = sectionAnchor
+        if (activeSectionAnchor != null && activeGisTab == GisTab.MAP) {
+            val sx = activeSectionAnchor
             val distM = calculateDistance(sx.lat, sx.lon, pannedCenterLat, pannedCenterLon)
             val azDeg = calculateBearing(sx.lat, sx.lon, pannedCenterLat, pannedCenterLon).toInt()
             Surface(
@@ -2599,9 +2621,28 @@ fun MapContent(viewModel: GeologyViewModel) {
                 viewModel.openStationDetailFromMap(st.id)
             },
             isRealPositionEnabled = isRealPositionEnabled,
-            onRealPositionChanged = { isRealPositionEnabled = it },
+            onRealPositionChanged = { onRealPositionChanged(it) },
             showStationsOverlay = showStationsOverlay,
             onShowStationsOverlayChange = { showStationsOverlay = it },
+            showSymbolsOverlay = showSymbolsOverlay,
+            onShowSymbolsOverlayChange = { showSymbolsOverlay = it },
+            showContactsOverlay = showContactsOverlay,
+            onShowContactsOverlayChange = { showContactsOverlay = it },
+            showTracksOverlay = showTracksOverlay,
+            onShowTracksOverlayChange = { showTracksOverlay = it },
+            isKalmanSmoothingEnabled = isKalmanSmoothingEnabled,
+            onKalmanSmoothingChange = { viewModel.setKalmanSmoothingEnabled(it) },
+            onNavigateToSurveyTarget = { targetLat, targetLon ->
+                lockGpsCenter = false
+                pannedCenterLat = targetLat
+                pannedCenterLon = targetLon
+                mapPanCommand = MapPanCommand(
+                    seq = System.nanoTime(),
+                    centerLat = targetLat,
+                    centerLon = targetLon,
+                    zoom = zoomLevel.coerceAtLeast(15)
+                )
+            },
             onPlotInStereonet = { launchStereonetFromMap() },
             isCrossSectionMode = sectionAnchor != null,
             onToggleCrossSectionMode = {
@@ -2821,31 +2862,77 @@ fun MapContent(viewModel: GeologyViewModel) {
                             }
                         }
 
-                        // TILE PROVIDER SOURCE
+                        // BASE MAP & OVERLAY SOURCES (Synced with SAS.Planet Catalog & Map Toolbox)
                         Card(
                             colors = CardDefaults.cardColors(containerColor = overlayCardColor),
                             border = BorderStroke(1.dp, overlayTextColor.copy(alpha = 0.1f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("MAP TILE PROVIDER SOURCE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
-                                MapLayerProvider.values().forEach { provider ->
+                                Text("BASE MAP SOURCE (SAS.PLANET CATALOG)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                val allBaseSources = sasCustomSources.filter { !it.isOverlay } + SasPlanetCatalog.builtInBaseMaps
+                                allBaseSources.forEach { src ->
+                                    val isSelected = !useCustomTile && activeSasSourceId == src.id
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { mapLayer = provider }
-                                            .padding(vertical = 8.dp),
+                                            .heightIn(min = 48.dp)
+                                            .clickable {
+                                                viewModel.setUseCustomTile(false)
+                                                viewModel.setActiveSasSourceId(src.id)
+                                            }
+                                            .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Column {
-                                            Text(provider.label, color = overlayTextColor, fontSize = 14.sp, fontWeight = if (mapLayer == provider) FontWeight.Bold else FontWeight.Normal)
-                                            Text(provider.url.take(35) + "...", color = overlayTextColor.copy(alpha = 0.5f), fontSize = 10.sp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(src.name, color = overlayTextColor, fontSize = 13.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                            Text("${src.category} • Zoom ${src.minZoom}–${src.maxZoom}", color = overlayTextColor.copy(alpha = 0.55f), fontSize = 10.sp)
                                         }
                                         RadioButton(
-                                            selected = mapLayer == provider,
-                                            onClick = { mapLayer = provider },
+                                            selected = isSelected,
+                                            onClick = {
+                                                viewModel.setUseCustomTile(false)
+                                                viewModel.setActiveSasSourceId(src.id)
+                                            },
                                             colors = RadioButtonDefaults.colors(selectedColor = accentColor)
+                                        )
+                                    }
+                                }
+                                HorizontalDivider(color = overlayTextColor.copy(alpha = 0.1f))
+                                Text("TRANSPARENT OVERLAYS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                val overlaySources = sasCustomSources.filter { it.isOverlay } + SasPlanetCatalog.builtInOverlays
+                                overlaySources.forEach { ov ->
+                                    val checked = activeSasOverlayIds.contains(ov.id)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .clickable { viewModel.toggleSasOverlay(ov.id) }
+                                            .padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(ov.name, color = overlayTextColor, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = { viewModel.toggleSasOverlay(ov.id) },
+                                            colors = CheckboxDefaults.colors(checkedColor = accentColor)
+                                        )
+                                    }
+                                }
+                                if (activeSasOverlayIds.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("Overlay Opacity", fontSize = 11.sp, color = overlayTextColor.copy(alpha = 0.7f))
+                                        Slider(
+                                            value = sasOverlayOpacity,
+                                            onValueChange = { viewModel.setSasOverlayOpacity(it) },
+                                            valueRange = 0.15f..1.0f,
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
@@ -2986,11 +3073,11 @@ fun MapContent(viewModel: GeologyViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("SURVEY FIELD PATHS RECORDS (${savedTracks.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
-                                if (savedTracks.isEmpty()) {
-                                    Text("No recorded tracks found.", fontSize = 12.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                Text("SURVEY FIELD PATHS RECORDS (${projectTracks.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accentColor)
+                                if (projectTracks.isEmpty()) {
+                                    Text("No recorded tracks found for this project.", fontSize = 12.sp, color = overlayTextColor.copy(alpha = 0.5f))
                                 } else {
-                                    savedTracks.forEach { track ->
+                                    projectTracks.forEach { track ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -3001,36 +3088,38 @@ fun MapContent(viewModel: GeologyViewModel) {
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(track.name, color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                Text("ID: ${track.id} | L: ${String.format(Locale.US, "%.0f", track.lengthMeters)} m | D: ${track.durationSeconds} s", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                                Text("L: ${String.format(Locale.US, "%.0f", track.lengthMeters)} m | D: ${track.durationSeconds} s", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
                                             }
-                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = { viewModel.openTrackElevationProfile(track) }
+                                                ) {
+                                                    Icon(Icons.Default.Terrain, contentDescription = "Track Elevation Profile", tint = Color(0xFF059669), modifier = Modifier.size(18.dp))
+                                                }
                                                 IconButton(
                                                     onClick = {
                                                         editTrackItem = track
                                                         editTrackItemName = track.name
                                                         showEditDialog = true
-                                                    },
-                                                    modifier = Modifier.size(28.dp)
+                                                    }
                                                 ) {
-                                                    Icon(Icons.Default.Edit, contentDescription = "Edit name & style", tint = accentColor, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Edit, contentDescription = "Edit name & style", tint = accentColor, modifier = Modifier.size(18.dp))
                                                 }
                                                 IconButton(
                                                     onClick = {
                                                         shareTrackTarget = track
                                                         showFormatSelectDialog = true
-                                                    },
-                                                    modifier = Modifier.size(28.dp)
+                                                    }
                                                 ) {
-                                                    Icon(Icons.Default.Share, contentDescription = "Share", tint = accentColor, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Share, contentDescription = "Share", tint = accentColor, modifier = Modifier.size(18.dp))
                                                 }
                                                 IconButton(
                                                     onClick = {
                                                         viewModel.deleteTrack(track.id)
                                                         Toast.makeText(context, "Track deleted", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    modifier = Modifier.size(28.dp)
+                                                    }
                                                 ) {
-                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFC62828), modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color(0xFFC62828), modifier = Modifier.size(18.dp))
                                                 }
                                             }
                                         }
@@ -3059,23 +3148,31 @@ fun MapContent(viewModel: GeologyViewModel) {
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column {
+                                            Column(modifier = Modifier.weight(1f)) {
                                                 Text("Station ${station.stationCode}", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                                Text("LAT: ${String.format(Locale.US, "%.8f", station.latitude)} | LON: ${String.format(Locale.US, "%.8f", station.longitude)}", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
+                                                Text("LAT: ${String.format(Locale.US, "%.6f", station.latitude)} | LON: ${String.format(Locale.US, "%.6f", station.longitude)}", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
                                             }
                                             Button(
                                                 onClick = {
                                                     navigationTargetStation = station
-                                                    lockGpsCenter = false // allow panning to target
+                                                    lockGpsCenter = false
+                                                    pannedCenterLat = station.latitude
+                                                    pannedCenterLon = station.longitude
+                                                    mapPanCommand = MapPanCommand(
+                                                        seq = System.nanoTime(),
+                                                        centerLat = station.latitude,
+                                                        centerLon = station.longitude,
+                                                        zoom = 17
+                                                    )
                                                     activeGisTab = GisTab.MAP
                                                     Toast.makeText(context, "Navigating to: ${station.stationCode}", Toast.LENGTH_SHORT).show()
                                                 },
                                                 colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = accentBtnContent),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                shape = RoundedCornerShape(4.dp),
-                                                modifier = Modifier.height(28.dp)
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                shape = RoundedCornerShape(6.dp),
+                                                modifier = Modifier.heightIn(min = 48.dp)
                                             ) {
-                                                Text("Compass Target", fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                                Text("Navigate", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -3109,7 +3206,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("EST HORIZ ACCY", fontSize = 10.sp, color = overlayTextColor.copy(alpha = 0.5f))
-                                        Text("±${String.format(Locale.US, "%.1f", gpsAccuracy)} m", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        Text("±${String.format(Locale.US, "%.1f", currentAccuracy)} m", color = overlayTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
@@ -3288,9 +3385,11 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     )
                                     val coordOptions = listOf(
                                         "WGS84_DECIMAL" to "WGS84 Decimal",
+                                        "WGS84_DMS" to "WGS84 DMS",
+                                        "WGS84_DDM" to "WGS84 DDM",
                                         "UTM" to "UTM",
                                         "MGRS" to "MGRS",
-                                        "WEB_MERCATOR" to "Web Mercator",
+                                        "WEB_MERCATOR" to "Web Mercator (EPSG:3857)",
                                         "CUSTOM_EPSG" to "Custom EPSG"
                                     )
                                     coordOptions.forEach { (coordId, label) ->
@@ -3379,7 +3478,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     }
                                     Switch(
                                         checked = isRealPositionEnabled,
-                                        onCheckedChange = { isRealPositionEnabled = it },
+                                        onCheckedChange = { onRealPositionChanged(it) },
                                         colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = accentColor)
                                     )
                                 }
@@ -3417,17 +3516,37 @@ fun MapContent(viewModel: GeologyViewModel) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("DATABASE MAIN MAINTENANCE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Red)
                                 Button(
-                                    onClick = {
-                                        viewModel.clearAllData()
-                                        Toast.makeText(context, "Full spatial database reset successfully completed!", Toast.LENGTH_SHORT).show()
-                                    },
+                                    onClick = { showResetDbConfirmDialog = true },
                                     colors = ButtonDefaults.buttonColors(containerColor = Color.Red, contentColor = Color.White),
                                     shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
                                     Text("Reset Core Local Databases", fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+                        if (showResetDbConfirmDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showResetDbConfirmDialog = false },
+                                title = { Text("Reset Local Database?", fontWeight = FontWeight.Bold) },
+                                text = { Text("This permanently deletes all projects, stations, observations, contacts, and saved tracks from this device.") },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            showResetDbConfirmDialog = false
+                                            viewModel.clearAllData()
+                                            Toast.makeText(context, "Full spatial database reset completed!", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Text("Delete All", color = Color.Red, fontWeight = FontWeight.Bold)
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showResetDbConfirmDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -4030,8 +4149,9 @@ fun MapContent(viewModel: GeologyViewModel) {
                         if (activeProj != null) {
                             OutlinedButton(
                                 onClick = {
-                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
+                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, currentAccuracy)
                                     viewModel.navigateTo(Screen.CreateStation(activeProj.id))
+                                    viewModel.navigateToTab(MainTab.GeologicalMapping)
                                     isAddPointDialogVisible = false
                                 },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp)
@@ -4040,33 +4160,47 @@ fun MapContent(viewModel: GeologyViewModel) {
                             }
                             Button(
                                 onClick = {
-                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, gpsAccuracy)
+                                    val finalStationCode = quickStationCode.trim()
+                                    if (finalStationCode.isBlank()) {
+                                        Toast.makeText(context, "Enter a station code first", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
+                                    val strikeInt = if (quickObsType == "None") null else quickStrike.trim().toIntOrNull()?.let { ((it % 360) + 360) % 360 }
+                                    val dipInt = if (quickObsType == "None") null else quickDip.trim().toIntOrNull()
+                                    val dipDirInt = if (quickObsType == "None") null else quickDipDir.trim().toIntOrNull()?.let { ((it % 360) + 360) % 360 }
+                                    if (quickObsType != "None" && dipInt != null && dipInt !in 0..90) {
+                                        Toast.makeText(context, "Dip must be between 0° and 90°", Toast.LENGTH_SHORT).show()
+                                        return@Button
+                                    }
+                                    val savedNotes = quickNotes
+                                    viewModel.setManualCoordinates(pannedCenterLat, pannedCenterLon, resolvedCrosshairElev.first, currentAccuracy)
                                     if (quickObsType == "None") {
-                                        viewModel.saveStation(activeProj.id, quickStationCode, quickStationPrefix) {
+                                        viewModel.saveStation(activeProj.id, finalStationCode, quickStationPrefix) {
+                                            quickNotes = ""
                                             isAddPointDialogVisible = false
-                                            Toast.makeText(context, "Logged $quickStationCode successfully!", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Logged $finalStationCode successfully!", Toast.LENGTH_SHORT).show()
                                         }
                                     } else {
                                         viewModel.saveStationWithObservation(
                                             projectId = activeProj.id,
-                                            stationCode = quickStationCode,
+                                            stationCode = finalStationCode,
                                             prefix = quickStationPrefix,
                                             obsType = if (quickObsType == "Fault") "Fault" else if (quickObsType == "Joint") "Joint" else "Structure",
-                                            notes = quickNotes,
+                                            notes = savedNotes,
                                             photoPath = null,
-                                            strike = quickStrike.toIntOrNull(),
-                                            dip = quickDip.toIntOrNull(),
-                                            dipDirection = quickDipDir.toIntOrNull(),
+                                            strike = strikeInt,
+                                            dip = dipInt,
+                                            dipDirection = dipDirInt,
                                             faultType = if (quickObsType == "Fault") "Fault Line/Dip Slip" else null,
                                             jointType = if (quickObsType == "Joint") "Joint Set" else null,
                                             structureType = if (quickObsType == "Foliation") "Foliation" else if (quickObsType == "Bedding") "Bedding" else null,
                                             onSaved = {
+                                                quickNotes = ""
                                                 isAddPointDialogVisible = false
-                                                Toast.makeText(context, "Logged $quickStationCode with $quickObsType orientation!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "Logged $finalStationCode with $quickObsType orientation!", Toast.LENGTH_SHORT).show()
                                             }
                                         )
                                     }
-                                    quickNotes = ""
                                 },
                                 modifier = Modifier.weight(1.2f).heightIn(min = 48.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText)
@@ -4136,7 +4270,7 @@ fun MapContent(viewModel: GeologyViewModel) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Estimated Length: ${tempTrackLength.toInt()} meters", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = fsAccent)
                             Text("Duration: ${tempTrackDuration / 60}m ${tempTrackDuration % 60}s", fontSize = 12.sp, color = fsText)
-                            Text("Captured Track Points: ${activePointsList.size} positions", fontSize = 12.sp, color = fsMuted)
+                            Text("Captured Track Points: $tempTrackPointCount positions", fontSize = 12.sp, color = fsMuted)
                         }
                     }
                     OutlinedTextField(
@@ -4165,9 +4299,10 @@ fun MapContent(viewModel: GeologyViewModel) {
                         }
                         Button(
                             onClick = {
-                                viewModel.saveTrack(newTrackName, tempTrackPointsJson, tempTrackLength, tempTrackDuration)
+                                val finalTrackName = newTrackName.trim().ifBlank { "Track_" + SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date()) }
+                                viewModel.saveTrack(finalTrackName, tempTrackPointsJson, tempTrackLength, tempTrackDuration)
                                 showSaveDialog = false
-                                Toast.makeText(context, "Track logged successfully as $newTrackName", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Track logged successfully as $finalTrackName", Toast.LENGTH_SHORT).show()
                             },
                             modifier = Modifier.weight(1.5f).heightIn(min = 48.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = fsAccent, contentColor = fsBtnText)
@@ -4183,8 +4318,9 @@ fun MapContent(viewModel: GeologyViewModel) {
     // -------------------------------------------------------------
     // FULL-SCREEN: EDIT TRACK & MAP STYLE
     // -------------------------------------------------------------
-    if (showEditDialog && editTrackItem != null) {
-        val targetTrack = editTrackItem!!
+    val activeEditTrack = editTrackItem
+    if (showEditDialog && activeEditTrack != null) {
+        val targetTrack = activeEditTrack
         var editColorHex by remember(targetTrack.id) { mutableStateOf(targetTrack.colorHex) }
         var editStrokeWidth by remember(targetTrack.id) { mutableStateOf(targetTrack.strokeWidth.coerceIn(1f, 12f)) }
         val trackColorChoices = listOf(
@@ -4328,8 +4464,9 @@ fun MapContent(viewModel: GeologyViewModel) {
     // -------------------------------------------------------------
     // FULL-SCREEN: TRACK SETTINGS & EXPORT
     // -------------------------------------------------------------
-    if (showFormatSelectDialog && shareTrackTarget != null) {
-        val track = shareTrackTarget!!
+    val activeShareTrack = shareTrackTarget
+    if (showFormatSelectDialog && activeShareTrack != null) {
+        val track = activeShareTrack
         var editName by remember(track) { mutableStateOf(track.name) }
         var selectedColorHex by remember(track) { mutableStateOf(track.colorHex) }
         var selectedStrokeWidth by remember(track) { mutableStateOf(track.strokeWidth.coerceIn(1f, 12f)) }
@@ -4438,7 +4575,9 @@ fun MapContent(viewModel: GeologyViewModel) {
 
                     OutlinedButton(
                         onClick = {
-                            viewModel.updateTrackStyling(track.id, editName, selectedColorHex, selectedStrokeWidth)
+                            val finalName = editName.trim().ifBlank { track.name }
+                            editName = finalName
+                            viewModel.updateTrackStyling(track.id, finalName, selectedColorHex, selectedStrokeWidth)
                             Toast.makeText(context, "Track style changes saved to DB", Toast.LENGTH_SHORT).show()
                         },
                         border = BorderStroke(1.dp, fsAccent),
@@ -4495,12 +4634,13 @@ fun MapContent(viewModel: GeologyViewModel) {
                                     Toast.makeText(context, "No points in track to export", Toast.LENGTH_SHORT).show()
                                     return@Button
                                 }
+                                val safeBaseName = editName.trim().ifBlank { track.name }.replace(Regex("[^A-Za-z0-9._-]"), "_")
                                 when (selectedFormat) {
-                                    "GPX" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.gpx", "application/gpx+xml", generateGpxString(editName, parsedPoints))
-                                    "KML" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.kml", "application/vnd.google-earth.kml+xml", generateKmlString(editName, parsedPoints))
-                                    "KMZ" -> shareKmzFileWithApps(context, "${editName.replace(" ", "_")}.kmz", generateKmlString(editName, parsedPoints))
-                                    "GeoJSON" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.geojson", "application/geo+json", generateGeoJsonString(editName, parsedPoints))
-                                    "TXT" -> shareFileWithApps(context, "${editName.replace(" ", "_")}.txt", "text/plain", generateTxtString(editName, parsedPoints, track.lengthMeters, track.durationSeconds))
+                                    "GPX" -> shareFileWithApps(context, "$safeBaseName.gpx", "application/gpx+xml", generateGpxString(editName.trim().ifBlank { track.name }, parsedPoints))
+                                    "KML" -> shareFileWithApps(context, "$safeBaseName.kml", "application/vnd.google-earth.kml+xml", generateKmlString(editName.trim().ifBlank { track.name }, parsedPoints))
+                                    "KMZ" -> shareKmzFileWithApps(context, "$safeBaseName.kmz", generateKmlString(editName.trim().ifBlank { track.name }, parsedPoints))
+                                    "GeoJSON" -> shareFileWithApps(context, "$safeBaseName.geojson", "application/geo+json", generateGeoJsonString(editName.trim().ifBlank { track.name }, parsedPoints))
+                                    "TXT" -> shareFileWithApps(context, "$safeBaseName.txt", "text/plain", generateTxtString(editName.trim().ifBlank { track.name }, parsedPoints, track.lengthMeters, track.durationSeconds))
                                 }
                                 showFormatSelectDialog = false
                             },

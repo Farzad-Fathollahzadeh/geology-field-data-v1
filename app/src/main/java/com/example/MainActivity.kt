@@ -259,27 +259,6 @@ fun MainScreenContent(
     val gpsMinDisplacement by viewModel.gpsMinDisplacement.collectAsStateWithLifecycle()
     val isKalmanSmoothingEnabled by viewModel.isKalmanSmoothingEnabled.collectAsStateWithLifecycle()
 
-    val utmBackgroundCoord by UtmBackgroundService.utmString.collectAsStateWithLifecycle()
-
-    val rootLocationPermissionsState = rememberMultiplePermissionsState(
-        permissions = listOf(
-            android.Manifest.permission.ACCESS_FINE_LOCATION,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-    )
-    val isRootLocationPermitted = rootLocationPermissionsState.permissions.any { it.status.isGranted }
-
-    LaunchedEffect(isRootLocationPermitted) {
-        if (isRootLocationPermitted) {
-            try {
-                val intent = Intent(context, UtmBackgroundService::class.java)
-                androidx.core.content.ContextCompat.startForegroundService(context, intent)
-            } catch (t: Throwable) {
-                t.printStackTrace()
-            }
-        }
-    }
-
     // Global Stats flows
     val allStations by viewModel.allStations.collectAsStateWithLifecycle()
     val allObservationsByState by viewModel.allObservations.collectAsStateWithLifecycle()
@@ -1012,7 +991,7 @@ fun GeoFieldSplashScreen() {
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                text = "OFFLINE-FIRST FIELD DATA LOGGER • v3.1.1",
+                text = "OFFLINE-FIRST FIELD DATA LOGGER • v${BuildConfig.VERSION_NAME}",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -456,7 +456,8 @@ fun BoreholeWorkspace(
         return !(codeErr || latErr || lonErr || elevErr || azErr || dipErr || plannedErr)
     }
 
-    if (activeBorehole == null) {
+    val currentActiveBorehole = activeBorehole
+    if (currentActiveBorehole == null) {
         BackHandler { onBack() }
         Box(modifier = modifier.fillMaxSize()) {
             Column(
@@ -1203,8 +1204,8 @@ fun BoreholeWorkspace(
                             }
                             Button(
                                 onClick = {
-                                    if (validateInputs() && editingBorehole != null) {
-                                        val currentBh = editingBorehole!!
+                                    val currentBh = editingBorehole
+                                    if (validateInputs() && currentBh != null) {
                                         viewModel.saveBorehole(
                                             currentBh.copy(
                                                 boreholeCode = code,
@@ -1236,7 +1237,7 @@ fun BoreholeWorkspace(
     } else {
         BoreholeLoggingDetailsWorkspace(
             viewModel = viewModel,
-            borehole = activeBorehole!!,
+            borehole = currentActiveBorehole,
             onNavigateToTab = onNavigateToTab,
             modifier = modifier
         )

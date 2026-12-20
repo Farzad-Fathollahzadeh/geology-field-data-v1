@@ -731,9 +731,10 @@ fun StationDetailScreen(
     }
 
     // Dedicated Full-Screen Edit Observation Editor
-    if (showEditObsDialog && editingObservation != null) {
+    val obsToEdit = editingObservation
+    if (showEditObsDialog && obsToEdit != null) {
         BackHandler { showEditObsDialog = false }
-        val type = editingObservation!!.observationType
+        val type = obsToEdit.observationType
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Surface(
